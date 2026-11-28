@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Plan d'entraînement</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1f6feb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Plan Running">
+  <link rel="apple-touch-icon" href="icone-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header><h1>Plan d'entraînement</h1></header>
+
+  <main>
+    <section class="reglages">
+      <label>Durée du plan (semaines)
+        <input type="number" id="semaines" value="8" min="1" max="52">
+      </label>
+      <label>Niveau
+        <select id="niveau">
+          <option value="debutant">Débutant</option>
+          <option value="intermediaire" selected>Intermédiaire</option>
+          <option value="avance">Avancé</option>
+        </select>
+      </label>
+      <label>Date de course (facultatif, remplace la durée)
+        <input type="date" id="course">
+      </label>
+      <label>Badminton
+        <select id="badminton">
+          <option value="aucun">Aucun</option>
+          <option value="mardi">Mardi uniquement</option>
+          <option value="jeudi">Jeudi uniquement</option>
+          <option value="deux" selected>Mardi et jeudi</option>
+        </select>
+      </label>
+      <label>Jour de repos
+        <select id="repos">
+          <option value="0">Lundi</option>
+          <option value="1">Mardi</option>
+          <option value="2">Mercredi</option>
+          <option value="3">Jeudi</option>
+          <option value="4" selected>Vendredi</option>
+          <option value="5">Samedi</option>
+        </select>
+      </label>
+      <fieldset>
+        <legend>Mon matériel</legend>
+        <label><input type="checkbox" name="materiel" value="velo" checked> Vélo d'appartement</label>
+        <label><input type="checkbox" name="materiel" value="rameur" checked> Rameur</label>
+        <label><input type="checkbox" name="materiel" value="corde" checked> Corde à sauter</label>
+        <label><input type="checkbox" name="materiel" value="boite" checked> Boîte de pliométrie</label>
+      </fieldset>
+      <button id="generer">Générer le plan</button>
+      <p id="message" role="status"></p>
+    </section>
+
+    <div id="zone-progression" class="cache">
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+      <p class="progress-texte" id="progress-texte"></p>
+    </div>
+
+    <button id="imprimer" class="cache">🖨 Imprimer</button>
+    <section id="plan"></section>
+  </main>
+
+  <div id="minuteur" class="cache" role="dialog" aria-label="Minuteur">
+    <p id="m-exo" aria-live="polite"></p>
+    <p id="m-temps"></p>
+    <p id="m-suivant"></p>
+    <div>
+      <button id="m-pause">Pause</button>
+      <button id="m-passer">Passer</button>
+      <button id="m-fermer">Fermer</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js")
+          .catch(err => console.warn("Échec SW :", err));
+      });
+    }
+  </script>
+</body>
+</html>
