@@ -4,9 +4,9 @@ const CLE_JOURNAL = "planEntrainementJournal";
 const CLE_BAD = "planEntrainementBad";
 const $ = id => document.getElementById(id);
 
-let cfg = null;
-let journal = {};
-let badSem = {};
+let cfg = null;      // réglages du plan affiché
+let journal = {};    // séances faites, ressenti, saisies, remplacements
+let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
 let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
@@ -50,6 +50,7 @@ function conseilAllure(type) {
   return "";
 }
 
+// Liste des exercices : un bloc par exercice, avec une ligne de saisie par tour
 function htmlExercices(j) {
   const blocs = [], vus = new Map();
   j.exos.forEach(e => {
@@ -70,7 +71,7 @@ function htmlExercices(j) {
         <input type="text" placeholder="charge" aria-label="Charge, tour ${t.tour}" data-k="${k}" data-champ="charge" value="${esc(v.charge)}">` : ""}</div>`;
     }).join("");
     return `<li class="exo"><strong>${esc(e.nom)}</strong> <span class="gris">${b.tours.length} × ${e.objectif}</span>
-      <p class="consigne">${esc(lib?.consigne)}</p>
+      <p class="consigne">${esc(lib.consigne)}</p>
       ${perf ? `<p class="perf">La fois précédente (${formatDate(lireDate(perf.date))}) : ${[perf.reps && esc(perf.reps) + " rép.", perf.charge && esc(perf.charge)].filter(Boolean).join(", ")}</p>` : ""}
       ${lignes}<button class="petit changer" data-base="${e.base}">🔄 Changer</button></li>`;
   }).join("");
@@ -88,11 +89,11 @@ function htmlJour(j, semaine) {
     d += `<label>Dénivelé réalisé (m)<input type="number" min="0" inputmode="numeric" class="dplus" value="${esc(data.dplus)}"></label>`;
   }
   if (["sortie_longue", "enchainement"].includes(j.type) && total >= 5400)
-    d += `<p class="consigne">🥤 Sortie de plus de 1 h 30 : emporte eau et ravitaillement, et teste ce que tu prendras le jour de la course.</p>`;
+    d += `<p class="consigne">🥤 Sortie de plus de 1 h 30 : emporte eau et ravitaillement, et teste ce que tu prendras le jour de la course. Vérifie aussi ton matériel (sac, chaussures, lampe).</p>`;
   if (j.exos.length) d += `<ol class="exos">${htmlExercices(j)}</ol>
     <p><strong>Durée estimée : ${formatDuree(Math.round(total / 60) * 60)}</strong></p>
     <button class="lancer">▶ Lancer le minuteur</button>`;
-  if (j.type === "pliometrie") d += `<p class="alerte"><strong>⚠️ Sécurité :</strong> commence par la boîte la plus basse, réceptionne en douceur et redescends en marchant.</p>`;
+  if (j.type === "pliometrie") d += `<p class="alerte"><strong>⚠️ Sécurité :</strong> commence par la boîte la plus basse, vérifie sa stabilité, réceptionne en douceur et redescends en marchant.</p>`;
   if (j.type !== "repos") {
     d += `<label class="fait"><input type="checkbox" class="seance-faite" ${data.fait ? "checked" : ""}> Séance faite</label>`;
     if (data.fait) d += `<div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
@@ -110,12 +111,14 @@ function htmlJour(j, semaine) {
     <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}</summary><div class="detail">${d}</div></details>`;
 }
 
+// Alerte si trois jours intenses se suivent
 function alerteIntensite(s) {
   let suite = 0;
   return s.jours.some(j => (suite = INTENSES.includes(j.type) ? suite + 1 : 0) >= 3)
     ? `<p class="alerte">⚠️ Trois jours intenses d'affilée : essaie de les espacer.</p>` : "";
 }
 
+// Bilan de la semaine : prévu et réalisé
 function bilan(s) {
   const seances = s.jours.filter(j => j.type !== "repos" && j.type !== "course");
   const faites = seances.filter(j => journal[j.cle]?.fait);
@@ -129,6 +132,7 @@ function bilan(s) {
     ${notes.length ? `<br>Ressenti : ${notes.join(", ")}` : ""}</div>`;
 }
 
+// Sélecteur de badminton propre à chaque semaine
 function htmlBadminton(s) {
   const cle = ecrireDate(s.date), actuel = s.badminton;
   const opt = (v, t) => `<option value="${v}" ${actuel === v ? "selected" : ""}>${t}</option>`;
@@ -160,6 +164,7 @@ function afficher() {
   majProgression();
 }
 
+// ===== PARTAGE =====
 async function partager(j) {
   const texte = `Séance faite : ${TYPES[j.type].nom}, le ${formatDate(j.date)} 💪`;
   try {
@@ -196,9 +201,9 @@ function generer() {
   if (!r.course && String(cal.semaines) !== r.semaines.trim())
     avis.push(`Durée ajustée à ${cal.semaines} semaines : choisis un nombre entre 1 et 52.`);
   const obj = OBJECTIFS[r.distance];
-  if (obj && cal.semaines < obj.semaines) avis.push(`Pour cette distance, ${obj.semaines} semaines au moins sont conseillées.`);
+  if (obj && cal.semaines < obj.semaines) avis.push(`Pour cette distance, ${obj.semaines} semaines au moins sont conseillées. Avec moins, vise surtout à finir sans te blesser, ou reporte l'objectif.`);
   if ((r.distance === "42.195" || obj?.trail) && r.niveau === "debutant") avis.push("Cette distance en niveau débutant est très exigeante : demande un avis médical et envisage d'abord un 10 km ou un semi.");
-  if (obj?.trail) avis.push("Trail long : le plan ne remplace pas un suivi médical et un entraîneur.");
+  if (obj?.trail) avis.push("Trail long : prévois du dénivelé et une base d'endurance solide. Le plan ne remplace pas un suivi médical et un entraîneur.");
   if (r.chrono.trim() && !allures(r.distRef, r.chrono, r.distance)) avis.push("Chrono non reconnu : écris par exemple 28:30 ou 1:02:00.");
   $("message").textContent = avis.join(" ");
   $("semaines").value = cal.semaines;
@@ -260,7 +265,7 @@ function suivant() {
   m.i++; m.reste = m.exos[m.i].duree * 1000; demarrer();
 }
 async function verrouiller() {
-  try { m.verrou = await navigator.wakeLock?.request("screen"); } catch { }
+  try { m.verrou = await navigator.wakeLock?.request("screen"); } catch { /* facultatif */ }
 }
 function ouvrir(exos) {
   pause();
@@ -288,7 +293,8 @@ function exporter() {
 async function importer(fichier) {
   try {
     const d = JSON.parse(await fichier.text());
-    if (![4, 5].includes(d.version) || typeof d.journal !== "object" || !d.journal) throw new Error();
+    const versionOk = d.version === 4 || d.version === 5;
+    if (!versionOk || typeof d.journal !== "object" || !d.journal) throw new Error();
     if (!confirm("Remplacer les données actuelles par cette sauvegarde ?")) return;
     ecrire(CLE_JOURNAL, d.journal);
     if (d.reglages) ecrire(CLE_REGLAGES, d.reglages);
@@ -300,7 +306,7 @@ async function importer(fichier) {
 // ===== INITIALISATION =====
 document.addEventListener("DOMContentLoaded", () => {
   journal = lire(CLE_JOURNAL, null);
-  if (!journal) {
+  if (!journal) { // reprend les séances cochées de l'ancienne version
     journal = {};
     lire("planEntrainementFaites", []).forEach(c => journal[c] = { fait: true });
   }
@@ -398,6 +404,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  // Impression : toutes les semaines, séances ouvertes, puis retour à l'affichage normal
   let avantImpression = null;
   window.addEventListener("beforeprint", () => {
     if (!plan.length) return;
@@ -418,3 +425,4 @@ document.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
   }
 });
+l
