@@ -8,18 +8,24 @@
   <meta name="theme-color" content="#1f6feb">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Plan Running">
+  <meta name="apple-mobile-web-app-title" content="Multisport">
   <link rel="apple-touch-icon" href="icone-192.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header><h1>Plan d'entraînement</h1></header>
-
   <main>
-    <section class="reglages">
-      <label>Durée du plan (semaines)
-        <input type="number" id="semaines" value="8" min="1" max="52">
+    <details id="reglages" class="carte" open>
+      <summary>⚙️ Mes réglages</summary>
+      <label>Objectif
+        <select id="distance">
+          <option value="">Forme générale</option>
+          <option value="5">5 km</option><option value="10">10 km</option>
+          <option value="21.1">Semi-marathon</option><option value="42.195">Marathon</option>
+        </select>
       </label>
+      <label>Date de course (facultatif, remplace la durée)<input type="date" id="course"></label>
+      <label>Durée du plan (semaines)<input type="number" id="semaines" value="8" min="1" max="52"></label>
       <label>Niveau
         <select id="niveau">
           <option value="debutant">Débutant</option>
@@ -27,25 +33,23 @@
           <option value="avance">Avancé</option>
         </select>
       </label>
-      <label>Date de course (facultatif, remplace la durée)
-        <input type="date" id="course">
-      </label>
+      <fieldset>
+        <legend>Chrono récent (facultatif, pour les allures)</legend>
+        <label>Distance courue
+          <select id="distRef"><option value="5">5 km</option><option value="10">10 km</option><option value="21.1">Semi-marathon</option></select>
+        </label>
+        <label>Temps<input type="text" id="chrono" placeholder="ex. 28:30"></label>
+      </fieldset>
       <label>Badminton
         <select id="badminton">
-          <option value="aucun">Aucun</option>
-          <option value="mardi">Mardi uniquement</option>
-          <option value="jeudi">Jeudi uniquement</option>
-          <option value="deux" selected>Mardi et jeudi</option>
+          <option value="aucun">Aucun</option><option value="mardi">Mardi uniquement</option>
+          <option value="jeudi">Jeudi uniquement</option><option value="deux" selected>Mardi et jeudi</option>
         </select>
       </label>
       <label>Jour de repos
         <select id="repos">
-          <option value="0">Lundi</option>
-          <option value="1">Mardi</option>
-          <option value="2">Mercredi</option>
-          <option value="3">Jeudi</option>
-          <option value="4" selected>Vendredi</option>
-          <option value="5">Samedi</option>
+          <option value="0">Lundi</option><option value="1">Mardi</option><option value="2">Mercredi</option>
+          <option value="3">Jeudi</option><option value="4" selected>Vendredi</option><option value="5">Samedi</option>
         </select>
       </label>
       <fieldset>
@@ -54,37 +58,44 @@
         <label><input type="checkbox" name="materiel" value="rameur" checked> Rameur</label>
         <label><input type="checkbox" name="materiel" value="corde" checked> Corde à sauter</label>
         <label><input type="checkbox" name="materiel" value="boite" checked> Boîte de pliométrie</label>
+        <label><input type="checkbox" name="materiel" value="chaise"> Chaise solide</label>
+        <label><input type="checkbox" name="materiel" value="elastique"> Bande élastique</label>
       </fieldset>
+      <label class="ligne"><input type="checkbox" id="recommencer"> Recommencer le plan à partir de lundi prochain</label>
       <button id="generer">Générer le plan</button>
-      <p id="message" role="status"></p>
-    </section>
-
+      <fieldset>
+        <legend>Mes données</legend>
+        <button id="exporter" class="petit">Exporter une sauvegarde</button>
+        <label>Importer une sauvegarde<input type="file" id="importer" accept=".json,application/json"></label>
+      </fieldset>
+    </details>
+    <p id="message" role="status"></p>
     <div id="zone-progression" class="cache">
-      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
-      <p class="progress-texte" id="progress-texte"></p>
+      <div class="progress-bar"><div id="progress-fill"></div></div>
+      <p id="progress-texte"></p>
     </div>
-
-    <button id="imprimer" class="cache">🖨 Imprimer</button>
+    <nav id="navigation" class="cache" aria-label="Semaines">
+      <button id="prec" aria-label="Semaine précédente">◀</button>
+      <button id="auj">Aujourd'hui</button>
+      <button id="suiv" aria-label="Semaine suivante">▶</button>
+      <button id="imprimer" aria-label="Imprimer">🖨</button>
+    </nav>
     <section id="plan"></section>
   </main>
-
   <div id="minuteur" class="cache" role="dialog" aria-label="Minuteur">
     <p id="m-exo" aria-live="polite"></p>
     <p id="m-temps"></p>
+    <p id="m-info"></p>
     <p id="m-suivant"></p>
-    <div>
-      <button id="m-pause">Pause</button>
-      <button id="m-passer">Passer</button>
-      <button id="m-fermer">Fermer</button>
-    </div>
+    <div><button id="m-pause">Pause</button> <button id="m-passer">Passer</button> <button id="m-fermer">Fermer</button></div>
   </div>
-
+  <script src="exercices.js"></script>
+  <script src="plan.js"></script>
   <script src="app.js"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js")
-          .catch(err => console.warn("Échec SW :", err));
+        navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
       });
     }
   </script>

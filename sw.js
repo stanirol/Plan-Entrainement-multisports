@@ -1,8 +1,8 @@
 // Change le numéro de version si tu ajoutes ou retires des fichiers
-const CACHE_NAME = "plan-entrainement-v3";
+const CACHE_NAME = "plan-entrainement-v4";
 
 const FICHIERS_A_CACHER = [
-  "./", "./index.html", "./style.css", "./app.js",
+  "./", "./index.html", "./style.css", "./app.js", "./exercices.js", "./plan.js",
   "./manifest.json", "./icone-192.png", "./icone-512.png"
 ];
 
