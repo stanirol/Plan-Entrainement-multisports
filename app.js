@@ -372,3 +372,56 @@ document.addEventListener("DOMContentLoaded", () => {
     const { champ, k } = e.target.dataset;
     if (!champ) return;
     const { j } = cont
+      $("plan").addEventListener("input", e => {
+    if (e.target.matches(".dplus")) {
+      entree(contexte(e.target).j.cle).dplus = e.target.value;
+      sauverJournal(); return;
+    }
+    const { champ, k } = e.target.dataset;
+    if (!champ) return;
+    const { j } = contexte(e.target);
+    const v = ((entree(j.cle).saisies ??= {})[k] ??= {});
+    v[champ] = champ === "coche" ? e.target.checked : e.target.value;
+    sauverJournal();
+  });
+
+  $("plan").addEventListener("change", e => {
+    if (e.target.matches(".seance-faite")) {
+      const { j } = contexte(e.target);
+      entree(j.cle).fait = e.target.checked;
+      sauverJournal(); afficher();
+    }
+    if (e.target.matches(".echanger") && e.target.value) {
+      const { j } = contexte(e.target);
+      cfg.echanges = [...(cfg.echanges || []), [ecrireDate(j.date), e.target.value]];
+      ecrire(CLE_REGLAGES, cfg); afficher();
+    }
+    if (e.target.matches(".bad-semaine")) {
+      badSem[e.target.dataset.lundi] = e.target.value;
+      ecrire(CLE_BAD, badSem);
+      afficher();
+    }
+  });
+
+  // Impression : toutes les semaines, séances ouvertes, puis retour à l'affichage normal
+  let avantImpression = null;
+  window.addEventListener("beforeprint", () => {
+    if (!plan.length) return;
+    avantImpression = [...ouverts];
+    $("plan").innerHTML = plan.map(htmlSemaine).join("");
+    document.querySelectorAll("#plan .jour").forEach(d => d.open = true);
+  });
+  window.addEventListener("afterprint", () => {
+    if (!avantImpression) return;
+    const garder = avantImpression;
+    avantImpression = null;
+    ouverts.clear();
+    garder.forEach(d => ouverts.add(d));
+    afficher();
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
+  }
+});
+
