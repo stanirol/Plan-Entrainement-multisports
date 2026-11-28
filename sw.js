@@ -1,5 +1,5 @@
 // Change le numéro de version si tu ajoutes ou retires des fichiers
-const CACHE_NAME = "plan-entrainement-v8";
+const CACHE_NAME = "plan-entrainement-v9";
 
 const FICHIERS_A_CACHER = [
   "./", "./index.html", "./style.css", "./app.js", "./exercices.js", "./plan.js",
@@ -17,25 +17,32 @@ self.addEventListener("activate", event => {
   self.clients.claim();
 });
 
-// Réseau d'abord (mises à jour visibles), cache si hors ligne ou réseau trop lent
-const DELAI_MS = 3000;
-
+// HTML et scripts : réseau d'abord, cache utilisé uniquement hors ligne.
 self.addEventListener("fetch", event => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
-  const reseau = fetch(req).then(async rep => {
-    if (rep.ok) {
+  const url = new URL(req.url);
+  const fichier = url.pathname.split("/").pop();
+  const dynamique = req.mode === "navigate" || /\.(?:html|js)$/.test(fichier);
+  if (dynamique) {
+    event.respondWith(fetch(req).then(rep => {
+      if (rep && rep.ok) {
+        const copie = rep.clone();
+        event.waitUntil(caches.open(CACHE_NAME).then(c => c.put(req, copie)));
+      }
+      return rep;
+    }).catch(async () => {
+      const cache = await caches.match(req) || (req.mode === "navigate" ? await caches.match("./index.html") : null);
+      if (cache) return cache;
+      return new Response("Ressource indisponible hors ligne", { status: 503, statusText: "Service Unavailable" });
+    }));
+    return;
+  }
+  event.respondWith(caches.match(req).then(cache => cache || fetch(req).then(rep => {
+    if (rep && rep.ok) {
       const copie = rep.clone();
-      await (await caches.open(CACHE_NAME)).put(req, copie);
+      event.waitUntil(caches.open(CACHE_NAME).then(c => c.put(req, copie)));
     }
     return rep;
-  });
-  event.waitUntil(reseau.catch(() => {}));
-  event.respondWith((async () => {
-    const enCache = (await caches.match(req)) ||
-      (req.mode === "navigate" ? await caches.match("./index.html") : undefined);
-    if (!enCache) return reseau;
-    const attente = new Promise(ok => setTimeout(() => ok(enCache), DELAI_MS));
-    return Promise.race([reseau.then(r => r.ok ? r : enCache), attente]).catch(() => enCache);
-  })());
+  })));
 });

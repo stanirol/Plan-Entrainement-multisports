@@ -223,7 +223,8 @@ function exercices(type, cfg, o) {
 
 // ===== AJUSTEMENT SELON LE RESSENTI (3 dernières séances notées) =====
 function ajustement(journal) {
-  const notes = Object.keys(journal).filter(k => journal[k].fait && journal[k].ressenti)
+  journal = journal && typeof journal === "object" && !Array.isArray(journal) ? journal : {};
+  const notes = Object.keys(journal).filter(k => journal[k] && journal[k].fait && journal[k].ressenti)
     .sort().slice(-3).map(k => journal[k].ressenti);
   if (notes.filter(n => n === "dur").length >= 2) return 0.85;
   if (notes.length === 3 && notes.every(n => n === "facile")) return 1.05;
@@ -299,6 +300,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
 function dernierePerf(journal, idExo, avant) {
   const cles = Object.keys(journal).filter(k => k.slice(0, 10) < avant).sort().reverse();
   for (const k of cles) {
+    if (!journal[k] || typeof journal[k] !== "object") continue;
     const valeurs = Object.entries(journal[k].saisies || {})
       .filter(([c, v]) => c.startsWith(idExo + "#") && (v.reps || v.charge))
       .sort(([a], [b]) => a.localeCompare(b));

@@ -18,17 +18,49 @@ function formatDuree(s) {
   return !m ? `${r} s` : r ? `${m} min ${r} s` : `${m} min`;
 }
 function lire(cle, defaut) {
-  try { return JSON.parse(localStorage.getItem(cle)) ?? defaut; } catch { return defaut; }
+  try {
+    const valeur = JSON.parse(localStorage.getItem(cle));
+    return valeur == null ? defaut : valeur;
+  } catch (err) { return defaut; }
+}
+function objetSain(valeur) {
+  return valeur && typeof valeur === "object" && !Array.isArray(valeur) ? valeur : {};
+}
+function lireJournal() {
+  const source = objetSain(lire(CLE_JOURNAL, {})), resultat = {};
+  Object.keys(source).forEach(k => {
+    const v = source[k];
+    resultat[k] = v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  });
+  return resultat;
+}
+function configSaine(source) {
+  source = objetSain(source);
+  const niveaux = ["debutant", "intermediaire", "avance"];
+  return {
+    semaines: Math.min(52, Math.max(1, parseInt(source.semaines, 10) || 8)),
+    niveau: niveaux.indexOf(source.niveau) >= 0 ? source.niveau : "intermediaire",
+    course: typeof source.course === "string" ? source.course : "",
+    badminton: ["aucun", "mardi", "jeudi", "deux"].indexOf(source.badminton) >= 0 ? source.badminton : "deux",
+    repos: Number.isInteger(Number(source.repos)) && Number(source.repos) >= 0 && Number(source.repos) <= 6 ? Number(source.repos) : 4,
+    distance: typeof source.distance === "string" ? source.distance : "",
+    distRef: typeof source.distRef === "string" ? source.distRef : "5",
+    chrono: typeof source.chrono === "string" ? source.chrono : "",
+    denivele: source.denivele == null ? "" : String(source.denivele),
+    debut: typeof source.debut === "string" && /^\d{4}-\d{2}-\d{2}$/.test(source.debut) ? source.debut : "",
+    materiel: Array.isArray(source.materiel) ? source.materiel.filter(x => typeof x === "string") : ["velo", "rameur", "corde", "boite"],
+    echanges: Array.isArray(source.echanges) ? source.echanges.filter(x => Array.isArray(x) && x.length === 2) : []
+  };
 }
 function ecrire(cle, v) {
   try { localStorage.setItem(cle, JSON.stringify(v)); }
   catch { $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?)."; }
 }
-const entree = cle => journal[cle] ??= {};
+const entree = cle => { if (!journal[cle] || typeof journal[cle] !== "object") journal[cle] = {}; return journal[cle]; };
 const sauverJournal = () => ecrire(CLE_JOURNAL, journal);
 
 function majProgression() {
-  const seances = plan.flatMap(s => s.jours).filter(j => j.type !== "repos");
+  const seances = []; plan.forEach(s => s.jours.forEach(j => { if (j.type !== "repos") seances.push(j); }));
   const n = seances.filter(j => journal[j.cle]?.fait).length;
   const pct = seances.length ? Math.round(100 * n / seances.length) : 0;
   $("progress-fill").style.width = pct + "%";
@@ -186,7 +218,7 @@ function allerAujourdhui() {
 const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele"];
 function appliquerReglages(r) {
   CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = r[id]; });
-  if (r.materiel) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
+  if (Array.isArray(r.materiel)) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
 }
 function majRepos() {
   const pris = { mardi: [1], jeudi: [3], deux: [1, 3], aucun: [] }[$("badminton").value] || [];
@@ -194,7 +226,8 @@ function majRepos() {
   if (pris.includes(Number($("repos").value))) $("repos").value = "4";
 }
 function generer() {
-  const r = Object.fromEntries(CHAMPS.map(id => [id, $(id).value]));
+  try {
+  const r = {}; CHAMPS.forEach(id => { r[id] = $(id).value; });
   const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
   if (cal.erreur) { $("message").textContent = cal.erreur; return; }
   const avis = [];
@@ -217,7 +250,11 @@ function generer() {
   allerAujourdhui();
   afficher();
   $("reglages").open = false;
-  $("zone-progression").scrollIntoView({ behavior: "smooth" });
+  if ($("zone-progression").scrollIntoView) $("zone-progression").scrollIntoView({ behavior: "smooth" });
+  } catch (err) {
+    console.error("Erreur lors de la génération du plan :", err);
+    $("message").textContent = "Impossible de générer le plan : " + (err && err.message ? err.message : "erreur inattendue.");
+  }
 }
 
 // ===== MINUTEUR =====
@@ -305,18 +342,18 @@ async function importer(fichier) {
 
 // ===== INITIALISATION =====
 document.addEventListener("DOMContentLoaded", () => {
-  journal = lire(CLE_JOURNAL, null);
-  if (!journal) { // reprend les séances cochées de l'ancienne version
-    journal = {};
-    lire("planEntrainementFaites", []).forEach(c => journal[c] = { fait: true });
+  journal = lireJournal();
+  if (!Object.keys(journal).length) { // reprend les séances cochées de l'ancienne version
+    const anciennes = lire("planEntrainementFaites", []);
+    if (Array.isArray(anciennes)) anciennes.forEach(c => { journal[c] = { fait: true }; });
   }
-  badSem = lire(CLE_BAD, {});
+  badSem = objetSain(lire(CLE_BAD, {}));
 
   const sauvegarde = lire(CLE_REGLAGES, null);
-  if (sauvegarde) appliquerReglages(sauvegarde);
+  if (sauvegarde) appliquerReglages(configSaine(sauvegarde));
   majRepos();
-  if (sauvegarde?.debut) {
-    cfg = { distance: "", distRef: "5", chrono: "", materiel: [], echanges: [], badminton: "aucun", ...sauvegarde };
+  if (sauvegarde && configSaine(sauvegarde).debut) {
+    cfg = configSaine(sauvegarde);
     $("reglages").open = false;
     allerAujourdhui(); afficher();
   }
