@@ -4,9 +4,9 @@ const CLE_JOURNAL = "planEntrainementJournal";
 const CLE_BAD = "planEntrainementBad";
 const $ = id => document.getElementById(id);
 
-let cfg = null;        // réglages du plan affiché
-let journal = {};      // séances faites, ressenti, saisies, remplacements
-let badSem = {};       // badminton par semaine : { lundi: "aucun" | "mardi" | "jeudi" | "deux" }
+let cfg = null;      // réglages du plan affiché
+let journal = {};    // séances faites, ressenti, saisies, remplacements
+let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
 let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
@@ -132,12 +132,11 @@ function bilan(s) {
     ${notes.length ? `<br>Ressenti : ${notes.join(", ")}` : ""}</div>`;
 }
 
-// Sélecteur de badminton propre à la semaine
+// Sélecteur de badminton propre à chaque semaine
 function htmlBadminton(s) {
-  const cle = ecrireDate(s.date);
-  const actuel = badSem[cle] || cfg.badminton;
+  const cle = ecrireDate(s.date), actuel = s.badminton;
   const opt = (v, t) => `<option value="${v}" ${actuel === v ? "selected" : ""}>${t}</option>`;
-  return `<label class="petit">🏸 Badminton cette semaine
+  return `<label class="bad-semaine-wrap">🏸 Badminton cette semaine
     <select class="bad-semaine" data-lundi="${cle}">
       ${opt("aucun", "Aucun")}${opt("mardi", "Mardi")}${opt("jeudi", "Jeudi")}${opt("deux", "Mardi et jeudi")}
     </select></label>`;
@@ -150,14 +149,12 @@ function htmlSemaine(s, i) {
   if (s.estCourse) titre += " 🎯";
   return `<article class="semaine${s.estCourse ? " semaine-course" : ""}" data-s="${i}">
     <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
-    ${htmlBadminton(s)}
-    ${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
+    ${htmlBadminton(s)}${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
 }
 
 function afficher() {
   plan = genererPlan(cfg, journal, new Date(), badSem);
   semaineVue = Math.min(Math.max(0, semaineVue), plan.length - 1);
-  // Seule la semaine affichée est dessinée
   $("plan").innerHTML = htmlSemaine(plan[semaineVue], semaineVue);
   ["zone-progression", "navigation"].forEach(id => $(id).classList.remove("cache"));
   $("prec").disabled = semaineVue === 0;
@@ -305,4 +302,73 @@ async function importer(fichier) {
 // ===== INITIALISATION =====
 document.addEventListener("DOMContentLoaded", () => {
   journal = lire(CLE_JOURNAL, null);
-  if (!journal) { // reprend les séances cochées avec l'
+  if (!journal) { // reprend les séances cochées de l'ancienne version
+    journal = {};
+    lire("planEntrainementFaites", []).forEach(c => journal[c] = { fait: true });
+  }
+  badSem = lire(CLE_BAD, {});
+
+  const sauvegarde = lire(CLE_REGLAGES, null);
+  if (sauvegarde) appliquerReglages(sauvegarde);
+  majRepos();
+  if (sauvegarde?.debut) {
+    cfg = { distance: "", distRef: "5", chrono: "", materiel: [], echanges: [], ...sauvegarde };
+    $("reglages").open = false;
+    allerAujourdhui(); afficher();
+  }
+
+  $("badminton").addEventListener("change", majRepos);
+  $("generer").addEventListener("click", generer);
+  $("prec").addEventListener("click", () => { semaineVue--; afficher(); });
+  $("suiv").addEventListener("click", () => { semaineVue++; afficher(); });
+  $("auj").addEventListener("click", () => { allerAujourdhui(); afficher(); });
+  $("imprimer").addEventListener("click", () => window.print());
+  $("exporter").addEventListener("click", exporter);
+  $("importer").addEventListener("change", e => e.target.files[0] && importer(e.target.files[0]));
+  $("m-pause").addEventListener("click", () => { if (m.id) { pause(); dessiner(); } else demarrer(); });
+  $("m-passer").addEventListener("click", suivant);
+   $ ("m-fermer").addEventListener("click", fermer);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && ! $ ("minuteur").classList.contains("cache")) verrouiller();
+  });
+
+  const contexte = el => {
+    const bloc = el.closest(".jour");
+    const s = plan[semaineVue];
+    return { s, j: s.jours.find(j => ecrireDate(j.date) === bloc.dataset.date) };
+  };
+
+  $("plan").addEventListener("toggle", e => {
+    const d = e.target.dataset?.date;
+    if (d) e.target.open ? ouverts.add(d) : ouverts.delete(d);
+  }, true);
+
+  $("plan").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const { j } = contexte(b);
+    if (b.matches(".lancer")) ouvrir(j.exos);
+    if (b.matches(".partager")) partager(j);
+    if (b.matches(".note")) { entree(j.cle).ressenti = b.dataset.note; sauverJournal(); afficher(); }
+    if (b.matches(".changer")) {
+      const base = b.dataset.base;
+      const presents = j.exos.filter(x => x.id && x.base !== base).map(x => x.id);
+      const actuel = j.exos.find(x => x.base === base).id;
+      const origine = trouverExo(base);
+      const liste = [origine, ...alternatives(origine, cfg.materiel, NIVEAUX[cfg.niveau].max)]
+        .filter(x => !presents.includes(x.id));
+      if (liste.length < 2) { alert("Aucune autre alternative avec ton matériel et ton niveau."); return; }
+      const suivantExo = liste[(liste.findIndex(x => x.id === actuel) + 1) % liste.length];
+      (entree(j.cle).remplacements ??= {})[base] = suivantExo.id;
+      sauverJournal(); afficher();
+    }
+  });
+
+  $("plan").addEventListener("input", e => {
+    if (e.target.matches(".dplus")) {
+      entree(contexte(e.target).j.cle).dplus = e.target.value;
+      sauverJournal(); return;
+    }
+    const { champ, k } = e.target.dataset;
+    if (!champ) return;
+    const { j } = cont
