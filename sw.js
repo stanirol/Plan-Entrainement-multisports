@@ -1,4 +1,4 @@
-// Change le numéro de version à chaque modification des fichiers
+// Change le numéro de version si tu ajoutes ou retires des fichiers
 const CACHE_NAME = "plan-entrainement-v8";
 
 const FICHIERS_A_CACHER = [
