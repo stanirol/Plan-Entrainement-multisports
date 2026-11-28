@@ -1,427 +1,227 @@
-// ===== INTERFACE =====
-const CLE_REGLAGES = "planEntrainement";
-const CLE_JOURNAL = "planEntrainementJournal";
-const CLE_BAD = "planEntrainementBad";
-const $ = id => document.getElementById(id);
+// ===== CONSTANTES =====
+const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+const INTENSES = ["fractionne", "seuil", "cotes", "pliometrie", "enchainement"];
 
-let cfg = null;      // réglages du plan affiché
-let journal = {};    // séances faites, ressenti, saisies, remplacements
-let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
-let plan = [];
-let semaineVue = 0;
-const ouverts = new Set();
+const TYPES = {
+  repos: { nom: "Repos", desc: "Journée de récupération. Étirements légers si besoin.", effort: "" },
+  endurance: { nom: "Endurance fondamentale", desc: "Course facile, tu dois pouvoir parler.", effort: "Modéré (60-70%)" },
+  fractionne: { nom: "Fractionné", desc: "Alternance de sprints et de récupération active.", effort: "Élevé (85-95%)" },
+  seuil: { nom: "Seuil", desc: "Blocs soutenus pour améliorer la vitesse.", effort: "Soutenu (80-90%)" },
+  cotes: { nom: "Côtes", desc: "Montées courtes et explosives.", effort: "Élevé" },
+  sortie_longue: { nom: "Sortie longue", desc: "Le pilier de la semaine. Rythme régulier.", effort: "Modéré" },
+  badminton: { nom: "Badminton", desc: "Sport de raquette. Cardio et agilité.", effort: "Variable" },
+  renfo: { nom: "Renforcement musculaire", desc: "Circuit de renforcement complet.", effort: "Modéré" },
+  gainage: { nom: "Gainage", desc: "Renforcement profond de la sangle abdominale.", effort: "Modéré" },
+  pliometrie: { nom: "Pliométrie", desc: "Sauts et explosivité.", effort: "Élevé" },
+  corde: { nom: "Corde à sauter", desc: "Cardio et coordination.", effort: "Modéré" },
+  rameur: { nom: "Rameur", desc: "Cardio complet sans impact.", effort: "Modéré" },
+  velo: { nom: "Vélo", desc: "Endurance sans impact.", effort: "Modéré" },
+  enchainement: { nom: "Enchaînement", desc: "Multi-activités pour habituer le corps.", effort: "Modéré à élevé" },
+  course: { nom: "Course", desc: "C'est le grand jour !", effort: "Max" }
+};
 
-const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const formatDate = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-function formatDuree(s) {
-  const m = Math.floor(s / 60), r = s % 60;
-  return !m ? `${r} s` : r ? `${m} min ${r} s` : `${m} min`;
-}
-function lire(cle, defaut) {
-  try { return JSON.parse(localStorage.getItem(cle)) ?? defaut; } catch { return defaut; }
-}
-function ecrire(cle, v) {
-  try { localStorage.setItem(cle, JSON.stringify(v)); }
-  catch { $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?)."; }
-}
-const entree = cle => journal[cle] ??= {};
-const sauverJournal = () => ecrire(CLE_JOURNAL, journal);
+const NIVEAUX = {
+  debutant: { longue: 30, max: 1 },
+  intermediaire: { longue: 45, max: 2 },
+  avance: { longue: 60, max: 3 }
+};
 
-function majProgression() {
-  const seances = plan.flatMap(s => s.jours).filter(j => j.type !== "repos");
-  const n = seances.filter(j => journal[j.cle]?.fait).length;
-  const pct = seances.length ? Math.round(100 * n / seances.length) : 0;
-  $("progress-fill").style.width = pct + "%";
-  const a = ajustement(journal);
-  $("progress-texte").textContent = `${n} / ${seances.length} séances faites (${pct} %)` +
-    (a < 1 ? " · Séances à venir allégées selon ton ressenti" : a > 1 ? " · Séances à venir un peu renforcées" : "");
-}
+const OBJECTIFS = {
+  "5": { semaines: 6, longue: { debutant: [20, 40], intermediaire: [30, 60], avance: [40, 70] } },
+  "10": { semaines: 8, longue: { debutant: [30, 60], intermediaire: [45, 80], avance: [60, 100] } },
+  "21.1": { semaines: 12, longue: { debutant: [50, 90], intermediaire: [60, 120], avance: [80, 150] } },
+  "42.195": { semaines: 16, longue: { debutant: [60, 120], intermediaire: [80, 180], avance: [100, 210] } },
+  trail60: { semaines: 12, trail: true, longue: { debutant: [60, 120], intermediaire: [90, 180], avance: [120, 240] } },
+  trail80: { semaines: 16, trail: true, longue: { debutant: [90, 150], intermediaire: [120, 210], avance: [150, 300] } },
+  trail100: { semaines: 20, trail: true, longue: { debutant: [90, 180], intermediaire: [120, 240], avance: [150, 360] } },
+  trail130: { semaines: 24, trail: true, longue: { debutant: [120, 210], intermediaire: [150, 270], avance: [180, 420] } }
+};
 
-function conseilAllure(type) {
-  const a = allures(cfg.distRef, cfg.chrono, cfg.distance);
-  if (!a) return "";
-  const facile = `${formatAllure(a.facile[0])} à ${formatAllure(a.facile[1])}`;
-  if (type === "endurance") return `Allure repère : ${facile}`;
-  if (type === "sortie_longue" && OBJECTIFS[cfg.distance]?.trail) return "Trail : fie-toi à l'effort plutôt qu'à l'allure, et teste ton eau et ton alimentation.";
-  if (type === "sortie_longue") return `Allure repère : ${facile}` + (a.course ? ` · allure de course estimée : ${formatAllure(a.course)}` : "");
-  if (type === "fractionne") return `Parties rapides : environ ${formatAllure(a.rapide)}`;
-  if (type === "seuil") return `Bloc soutenu : environ ${formatAllure(a.seuil)}`;
-  if (type === "course" && a.course) return `Allure de course estimée : ${formatAllure(a.course)}`;
-  return "";
+// ===== UTILITAIRES DATES =====
+function lireDate(str) {
+  const [a, m, j] = str.split("-").map(Number);
+  return new Date(a, m - 1, j);
 }
-
-// Liste des exercices : un bloc par exercice, avec une ligne de saisie par tour
-function htmlExercices(j) {
-  const blocs = [], vus = new Map();
-  j.exos.forEach(e => {
-    if (!e.id) {
-      if (!/^(Repos|Pause)/.test(e.nom)) blocs.push({ simple: e });
-    } else if (vus.has(e.base)) vus.get(e.base).tours.push(e);
-    else { const b = { ex: e, tours: [e] }; vus.set(e.base, b); blocs.push(b); }
-  });
-  return blocs.map(b => {
-    if (b.simple) return `<li class="exo">${esc(b.simple.nom)} <span class="gris">(${formatDuree(b.simple.duree)})</span></li>`;
-    const e = b.ex, lib = trouverExo(e.id);
-    const saisies = journal[j.cle]?.saisies || {};
-    const perf = dernierePerf(journal, e.id, j.cle.slice(0, 10));
-    const lignes = b.tours.map(t => {
-      const k = `${t.id}#${t.tour}`, v = saisies[k] || {};
-      return `<div class="tour"><label><input type="checkbox" data-k="${k}" data-champ="coche" ${v.coche ? "checked" : ""}> Tour ${t.tour}</label>
-        ${t.reps ? `<input type="number" min="0" inputmode="numeric" placeholder="rép." aria-label="Répétitions, tour ${t.tour}" data-k="${k}" data-champ="reps" value="${esc(v.reps)}">
-        <input type="text" placeholder="charge" aria-label="Charge, tour ${t.tour}" data-k="${k}" data-champ="charge" value="${esc(v.charge)}">` : ""}</div>`;
-    }).join("");
-    return `<li class="exo"><strong>${esc(e.nom)}</strong> <span class="gris">${b.tours.length} × ${e.objectif}</span>
-      <p class="consigne">${esc(lib.consigne)}</p>
-      ${perf ? `<p class="perf">La fois précédente (${formatDate(lireDate(perf.date))}) : ${[perf.reps && esc(perf.reps) + " rép.", perf.charge && esc(perf.charge)].filter(Boolean).join(", ")}</p>` : ""}
-      ${lignes}<button class="petit changer" data-base="${e.base}">🔄 Changer</button></li>`;
-  }).join("");
+function ecrireDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function ajouterJours(d, n) {
+  const c = new Date(d);
+  c.setDate(c.getDate() + n);
+  return c;
+}
+function ecartJours(a, b) {
+  return Math.round((b - a) / (1000 * 60 * 60 * 24));
 }
 
-function htmlJour(j, semaine) {
-  const info = TYPES[j.type], data = journal[j.cle] || {};
-  const total = j.exos.reduce((t, e) => t + e.duree, 0);
-  const date = ecrireDate(j.date), aujourdhui = date === ecrireDate(new Date());
-  const allure = conseilAllure(j.type);
-  let d = `<p><em>${info.desc}</em>${info.effort ? `<br><span class="gris">Effort : ${info.effort}</span>` : ""}</p>`;
-  if (allure) d += `<p class="perf">${allure}</p>`;
-  if (j.type === "sortie_longue" && OBJECTIFS[cfg.distance]?.trail) {
-    if (j.dplus) d += `<p class="perf">Repère de dénivelé : environ ${j.dplus} m D+</p>`;
-    d += `<label>Dénivelé réalisé (m)<input type="number" min="0" inputmode="numeric" class="dplus" value="${esc(data.dplus)}"></label>`;
+// ===== CALENDRIER =====
+function calendrier(semaines, dateCourse, aujourdhui, dernierDebut) {
+  let debut;
+  if (dateCourse) {
+    const c = lireDate(dateCourse);
+    if (c < aujourdhui) return { erreur: "La date de course est passée." };
+    const jours = ecartJours(aujourdhui, c);
+    semaines = Math.max(1, Math.floor(jours / 7) - 1);
+    // On commence un lundi pour simplifier la grille
+    debut = new Date(c);
+    debut.setDate(debut.getDate() - (semaines * 7) + 1);
+    while (debut.getDay() !== 1) debut.setDate(debut.getDate() - 1);
+  } else {
+    if (!semaines || semaines < 1 || semaines > 52) return { erreur: "Choisis une durée entre 1 et 52 semaines." };
+    if (dernierDebut) {
+      debut = lireDate(dernierDebut);
+    } else {
+      debut = new Date(aujourdhui);
+      while (debut.getDay() !== 1) debut.setDate(debut.getDate() + 1); // lundi prochain
+    }
   }
-  if (["sortie_longue", "enchainement"].includes(j.type) && total >= 5400)
-    d += `<p class="consigne">🥤 Sortie de plus de 1 h 30 : emporte eau et ravitaillement, et teste ce que tu prendras le jour de la course. Vérifie aussi ton matériel (sac, chaussures, lampe).</p>`;
-  if (j.exos.length) d += `<ol class="exos">${htmlExercices(j)}</ol>
-    <p><strong>Durée estimée : ${formatDuree(Math.round(total / 60) * 60)}</strong></p>
-    <button class="lancer">▶ Lancer le minuteur</button>`;
-  if (j.type === "pliometrie") d += `<p class="alerte"><strong>⚠️ Sécurité :</strong> commence par la boîte la plus basse, vérifie sa stabilité, réceptionne en douceur et redescends en marchant.</p>`;
-  if (j.type !== "repos") {
-    d += `<label class="fait"><input type="checkbox" class="seance-faite" ${data.fait ? "checked" : ""}> Séance faite</label>`;
-    if (data.fait) d += `<div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
-      `<button class="petit note" data-note="${r}" aria-pressed="${data.ressenti === r}">${r}</button>`).join("")}</div>
-      <button class="petit partager">📤 Partager</button>`;
-  }
-  const deplacable = !data.fait && j.type !== "course" && !(cfg.course && ecartJours(j.date, lireDate(cfg.course)) <= 6);
-  if (deplacable) {
-    const autres = semaine.jours.filter(x => x !== j && x.type !== "course" && !journal[x.cle]?.fait
-      && !(cfg.course && ecartJours(x.date, lireDate(cfg.course)) <= 6));
-    d += `<label class="deplacer">Échanger avec un autre jour<select class="echanger"><option value="">Choisir…</option>${autres.map(x =>
-      `<option value="${ecrireDate(x.date)}">${x.jour} (${TYPES[x.type].nom})</option>`).join("")}</select></label>`;
-  }
-  return `<details class="jour${data.fait ? " faite" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
-    <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}</summary><div class="detail">${d}</div></details>`;
+  return { semaines, debut };
 }
 
-// Alerte si trois jours intenses se suivent
-function alerteIntensite(s) {
-  let suite = 0;
-  return s.jours.some(j => (suite = INTENSES.includes(j.type) ? suite + 1 : 0) >= 3)
-    ? `<p class="alerte">⚠️ Trois jours intenses d'affilée : essaie de les espacer.</p>` : "";
-}
+// ===== PLANIFICATION =====
+function planSemaine(cfg, numeroSemaine, allege, affutage) {
+  const t = Array(7).fill("repos");
+  const n = NIVEAUX[cfg.niveau].max;
+  
+  // Placement du repos principal
+  t[cfg.repos] = "repos";
 
-// Bilan de la semaine : prévu et réalisé
-function bilan(s) {
-  const seances = s.jours.filter(j => j.type !== "repos" && j.type !== "course");
-  const faites = seances.filter(j => journal[j.cle]?.fait);
-  const minutes = liste => Math.round(liste.reduce((t, j) => t + j.exos.reduce((u, e) => u + e.duree, 0), 0) / 60);
-  const notes = ["facile", "correct", "dur"]
-    .map(r => [r, faites.filter(j => journal[j.cle].ressenti === r).length])
-    .filter(([, n]) => n).map(([r, n]) => `${n} ${r}`);
-  return `<div class="bilan"><strong>Bilan de la semaine</strong>
-    <progress max="${seances.length || 1}" value="${faites.length}" aria-label="Séances faites cette semaine"></progress>
-    ${faites.length} / ${seances.length} séances · ${formatDuree(minutes(faites) * 60)} sur ${formatDuree(minutes(seances) * 60)}
-    ${notes.length ? `<br>Ressenti : ${notes.join(", ")}` : ""}</div>`;
-}
+  // Badminton (mardi=1, jeudi=3)
+  if (cfg.badminton === "mardi" || cfg.badminton === "deux") t[1] = "badminton";
+  if (cfg.badminton === "jeudi" || cfg.badminton === "deux") t[3] = "badminton";
 
-// Sélecteur de badminton propre à chaque semaine
-function htmlBadminton(s) {
-  const cle = ecrireDate(s.date), actuel = s.badminton;
-  const opt = (v, t) => `<option value="${v}" ${actuel === v ? "selected" : ""}>${t}</option>`;
-  return `<label class="bad-semaine-wrap">🏸 Badminton cette semaine
-    <select class="bad-semaine" data-lundi="${cle}">
-      ${opt("aucun", "Aucun")}${opt("mardi", "Mardi")}${opt("jeudi", "Jeudi")}${opt("deux", "Mardi et jeudi")}
-    </select></label>`;
-}
-
-function htmlSemaine(s, i) {
-  let titre = `Semaine ${s.numero} / ${plan.length}`;
-  if (s.allege) titre += " (allégée)";
-  if (s.affutage && !s.estCourse) titre += " (affûtage)";
-  if (s.estCourse) titre += " 🎯";
-  return `<article class="semaine${s.estCourse ? " semaine-course" : ""}" data-s="${i}">
-    <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
-    ${htmlBadminton(s)}${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
-}
-
-function afficher() {
-  if (!cfg) return;
-  plan = genererPlan(cfg, journal, new Date(), badSem);
-  if (!plan.length) return;
-  semaineVue = Math.min(Math.max(0, semaineVue), plan.length - 1);
-  $("plan").innerHTML = htmlSemaine(plan[semaineVue], semaineVue);
-  ["zone-progression", "navigation"].forEach(id => $(id).classList.remove("cache"));
-  $("prec").disabled = semaineVue === 0;
-  $("suiv").disabled = semaineVue === plan.length - 1;
-  majProgression();
-}
-
-// ===== PARTAGE =====
-async function partager(j) {
-  const texte = `Séance faite : ${TYPES[j.type].nom}, le ${formatDate(j.date)} 💪`;
-  try {
-    if (navigator.share) await navigator.share({ text: texte });
-    else { await navigator.clipboard.writeText(texte); alert("Texte copié : colle-le dans un message."); }
-  } catch (err) {
-    if (err.name !== "AbortError") alert("Partage impossible sur cet appareil.");
-  }
-}
-
-function allerAujourdhui() {
-  if (!cfg?.debut) return;
-  const jours = ecartJours(lireDate(cfg.debut), lireDate(ecrireDate(new Date())));
-  semaineVue = Math.max(0, Math.floor(jours / 7));
-  ouverts.add(ecrireDate(new Date()));
-}
-
-// ===== RÉGLAGES =====
-const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele"];
-function appliquerReglages(r) {
-  CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = r[id]; });
-  if (r.materiel) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
-}
-function majRepos() {
-  const pris = { mardi: [1], jeudi: [3], deux: [1, 3], aucun: [] }[$("badminton").value] || [];
-  [...$("repos").options].forEach(o => o.disabled = pris.includes(Number(o.value)));
-  if (pris.includes(Number($("repos").value))) $("repos").value = "4";
-}
-function generer() {
-  const r = Object.fromEntries(CHAMPS.map(id => [id, $(id).value]));
-  const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
-  if (cal.erreur) { $("message").textContent = cal.erreur; return; }
-  const avis = [];
-  if (!r.course && String(cal.semaines) !== r.semaines.trim())
-    avis.push(`Durée ajustée à ${cal.semaines} semaines : choisis un nombre entre 1 et 52.`);
-  const obj = OBJECTIFS[r.distance];
-  if (obj && cal.semaines < obj.semaines) avis.push(`Pour cette distance, ${obj.semaines} semaines au moins sont conseillées. Avec moins, vise surtout à finir sans te blesser, ou reporte l'objectif.`);
-  if ((r.distance === "42.195" || obj?.trail) && r.niveau === "debutant") avis.push("Cette distance en niveau débutant est très exigeante : demande un avis médical et envisage d'abord un 10 km ou un semi.");
-  if (obj?.trail) avis.push("Trail long : prévois du dénivelé et une base d'endurance solide. Le plan ne remplace pas un suivi médical et un entraîneur.");
-  if (r.chrono.trim() && !allures(r.distRef, r.chrono, r.distance)) avis.push("Chrono non reconnu : écris par exemple 28:30 ou 1:02:00.");
-  $("message").textContent = avis.join(" ");
-  $("semaines").value = cal.semaines;
-  const debut = ecrireDate(cal.debut);
-  const memeRepartition = cfg && ["niveau", "badminton", "repos", "distance"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
-  cfg = { ...r, semaines: cal.semaines, repos: Number(r.repos), debut,
-    materiel: [...document.querySelectorAll("[name=materiel]:checked")].map(c => c.value),
-    echanges: memeRepartition ? cfg.echanges || [] : [] };
-  $("recommencer").checked = false;
-  ecrire(CLE_REGLAGES, cfg);
-  allerAujourdhui();
-  afficher();
-  $("reglages").open = false;
-  $("zone-progression").scrollIntoView({ behavior: "smooth" });
-}
-
-// ===== MINUTEUR =====
-const m = { exos: [], i: 0, reste: 0, fin: 0, id: null, audio: null, verrou: null };
-function bip() {
-  navigator.vibrate?.(200);
-  if (!m.audio) return;
-  const o = m.audio.createOscillator();
-  o.connect(m.audio.destination); o.frequency.value = 880;
-  o.start(); o.stop(m.audio.currentTime + 0.25);
-}
-function dessiner() {
-  const e = m.exos[m.i], s = m.exos[m.i + 1];
-  if (!e) return;
-  const r = Math.max(0, Math.ceil(m.reste / 1000));
-  $("m-temps").textContent = e.manuel ? e.objectif : `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
-  $("m-exo").textContent = e.nom + (e.tour ? ` (tour ${e.tour})` : "");
-  $("m-info").textContent = !e.manuel && e.objectif?.includes("côté") ? "Change de côté à mi-temps" : "";
-  $("m-suivant").textContent = s ? `Ensuite : ${s.nom}` : "Dernière étape";
-  $("m-pause").textContent = m.id ? "Pause" : "Reprendre";
-  $("m-pause").hidden = !!e.manuel;
-  $("m-passer").textContent = e.manuel ? "Terminé ✓" : "Passer";
-}
-function pause() {
-  if (m.id) m.reste = m.fin - Date.now();
-  clearInterval(m.id); m.id = null;
-}
-function demarrer() {
-  if (!m.exos[m.i] || m.exos[m.i].manuel) { dessiner(); return; }
-  m.fin = Date.now() + m.reste;
-  m.id = setInterval(() => {
-    m.reste = m.fin - Date.now();
-    if (m.reste <= 0) { bip(); suivant(); } else dessiner();
-  }, 250);
-  dessiner();
-}
-function suivant() {
-  pause();
-  if (m.i + 1 >= m.exos.length) {
-    $("m-exo").textContent = "Séance terminée 👏";
-    ["m-temps", "m-info", "m-suivant"].forEach(id => $(id).textContent = "");
-    $("m-pause").hidden = $("m-passer").hidden = true;
-    return;
-  }
-  m.i++; m.reste = m.exos[m.i].duree * 1000; demarrer();
-}
-async function verrouiller() {
-  try { m.verrou = await navigator.wakeLock?.request("screen"); } catch { /* facultatif */ }
-}
-function ouvrir(exos) {
-  pause();
-  const Audio = window.AudioContext || window.webkitAudioContext;
-  if (Audio && !m.audio) m.audio = new Audio();
-  m.audio?.resume();
-  Object.assign(m, { exos, i: 0, reste: exos[0].duree * 1000 });
-  $("m-passer").hidden = false;
-  $("minuteur").classList.remove("cache");
-  demarrer(); verrouiller();
-}
-function fermer() {
-  pause(); $("minuteur").classList.add("cache");
-  m.verrou?.release(); m.verrou = null;
-}
-
-// ===== SAUVEGARDE EN FICHIER =====
-function exporter() {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 5, reglages: cfg, journal, badminton: badSem })], { type: "application/json" }));
-  a.download = `sauvegarde-entrainement-${ecrireDate(new Date())}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-async function importer(fichier) {
-  try {
-    const d = JSON.parse(await fichier.text());
-    const versionOk = d.version === 4 || d.version === 5;
-    if (!versionOk || typeof d.journal !== "object" || !d.journal) throw new Error();
-    if (!confirm("Remplacer les données actuelles par cette sauvegarde ?")) return;
-    ecrire(CLE_JOURNAL, d.journal);
-    if (d.reglages) ecrire(CLE_REGLAGES, d.reglages);
-    if (d.badminton) ecrire(CLE_BAD, d.badminton);
-    location.reload();
-  } catch { $("message").textContent = "Ce fichier n'est pas une sauvegarde valide."; }
-}
-
-// ===== INITIALISATION =====
-document.addEventListener("DOMContentLoaded", () => {
-  journal = lire(CLE_JOURNAL, null);
-  if (!journal) { // reprend les séances cochées de l'ancienne version
-    journal = {};
-    lire("planEntrainementFaites", []).forEach(c => journal[c] = { fait: true });
-  }
-  badSem = lire(CLE_BAD, {});
-
-  const sauvegarde = lire(CLE_REGLAGES, null);
-  if (sauvegarde) appliquerReglages(sauvegarde);
-  majRepos();
-  if (sauvegarde?.debut) {
-    cfg = { distance: "", distRef: "5", chrono: "", materiel: [], echanges: [], badminton: "aucun", ...sauvegarde };
-    $("reglages").open = false;
-    allerAujourdhui(); afficher();
+  // Course à pied
+  const joursDispo = [0, 2, 4, 5, 6].filter(i => t[i] === "repos" && i !== cfg.repos);
+  if (joursDispo.length >= 3) {
+    t[joursDispo[0]] = allege ? "endurance" : "fractionne";
+    t[joursDispo[1]] = "endurance";
+    t[joursDispo[2]] = "sortie_longue";
+  } else if (joursDispo.length > 0) {
+    t[joursDispo[0]] = "endurance";
+    if (joursDispo[1]) t[joursDispo[1]] = "sortie_longue";
   }
 
-  $("badminton").addEventListener("change", majRepos);
-  $("generer").addEventListener("click", generer);
-  $("prec").addEventListener("click", () => { semaineVue--; afficher(); });
-  $("suiv").addEventListener("click", () => { semaineVue++; afficher(); });
-  $("auj").addEventListener("click", () => { allerAujourdhui(); afficher(); });
-  $("imprimer").addEventListener("click", () => window.print());
-  $("exporter").addEventListener("click", exporter);
-  $("importer").addEventListener("change", e => e.target.files[0] && importer(e.target.files[0]));
-  $("m-pause").addEventListener("click", () => { if (m.id) { pause(); dessiner(); } else demarrer(); });
-  $("m-passer").addEventListener("click", suivant);
-  $("m-fermer").addEventListener("click", fermer);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !$("minuteur").classList.contains("cache")) verrouiller();
+  // Renfo / gainage selon niveau
+  const joursRestants = [0, 2, 4, 5, 6].filter(i => t[i] === "repos" && i !== cfg.repos);
+  if (joursRestants.length > 0 && !affutage) t[joursRestants[0]] = "renfo";
+  if (joursRestants.length > 1 && n >= 2 && !allege) t[joursRestants[1]] = "gainage";
+
+  return t;
+}
+
+// ===== GÉNÉRATION DES EXERCICES D'UNE SÉANCE =====
+function exercices(type, cfg, opts) {
+  const dureeBase = opts.facteur ? 60 * 60 * opts.facteur : 3600;
+  const liste = [];
+
+  if (type === "repos") return [{ nom: "Repos", duree: 0 }];
+
+  if (type === "sortie_longue") {
+    const sec = Math.round(opts.longue * 60 * (opts.facteur || 1));
+    liste.push({ nom: "Échauffement", duree: 300 });
+    liste.push({ nom: "Course facile", duree: Math.max(0, sec - 600), manuel: true, objectif: `${Math.round(sec/60)} min` });
+    liste.push({ nom: "Retour au calme", duree: 300 });
+    return liste;
+  }
+
+  if (["endurance", "fractionne", "seuil", "cotes", "enchainement"].includes(type)) {
+    liste.push({ nom: "Échauffement", duree: 600 });
+    liste.push({ nom: TYPES[type].nom, duree: Math.round(dureeBase * 0.6), manuel: true, objectif: "À l'effort" });
+    liste.push({ nom: "Retour au calme", duree: 300 });
+    return liste;
+  }
+
+  if (["corde", "rameur", "velo", "badminton"].includes(type)) {
+    liste.push({ nom: "Échauffement", duree: 300 });
+    liste.push({ nom: TYPES[type].nom, duree: Math.round(dureeBase * 0.8) });
+    return liste;
+  }
+
+  // Renfo / gainage / pliometrie
+  let base = type === "renfo" ? (SCHEMA_RENFO[cfg.niveau] || SCHEMA_RENFO.intermediaire) 
+           : type === "gainage" ? GAINAGE_SCHEMA 
+           : ["box_jump"]; // pliometrie
+
+  // Filtrage matériel
+  base = base.filter(id => {
+    const e = trouverExo(id);
+    return e && e.materiel.every(m => (cfg.materiel || []).includes(m));
   });
 
-  const contexte = el => {
-    const bloc = el.closest(".jour");
-    const s = plan[semaineVue];
-    if (!bloc || !s) return { s: null, j: null };
-    return { s, j: s.jours.find(j => ecrireDate(j.date) === bloc.dataset.date) };
+  const tours = opts.leger ? 2 : 3;
+  const repsBase = type === "renfo" ? 12 : 8;
+
+  base.forEach(id => {
+    const e = trouverExo(id);
+    if (!e) return;
+    const remplace = opts.remplacements?.[id];
+    const exoFinal = remplace ? trouverExo(remplace) : e;
+
+    for (let t = 1; t <= tours; t++) {
+      liste.push({
+        id: exoFinal.id,
+        base: exoFinal.id,
+        nom: exoFinal.nom,
+        consigne: exoFinal.consigne,
+        tour: t,
+        duree: exoFinal.mode === "temps" ? (e.niveau === 3 ? 45 : 30) : 40,
+        reps: exoFinal.mode === "reps" ? Math.round(repsBase * (opts.facteur || 1)) : null,
+        objectif: exoFinal.mode === "reps" ? `${Math.round(repsBase * (opts.facteur || 1))} rép.` : "Temps"
+      });
+    }
+    liste.push({ nom: "Pause", duree: 60 });
+  });
+
+  return liste;
+}
+
+// ===== ALLURES ET AJUSTEMENTS =====
+function allures(distRef, chrono, distance) {
+  if (!chrono || !/^(\d+:)?\d+:\d+$/.test(chrono.trim())) return null;
+  const parts = chrono.split(":").map(Number);
+  let sec = 0;
+  if (parts.length === 3) sec = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  else if (parts.length === 2) sec = parts[0] * 60 + parts[1];
+  else return null;
+
+  const allureBase = sec / parseFloat(distRef); // sec/km
+  return {
+    facile: [allureBase + 30, allureBase + 60],
+    rapide: allureBase - 15,
+    seuil: allureBase - 5,
+    course: distance && distance !== "" ? allureBase : null
   };
+}
 
-  $("plan").addEventListener("toggle", e => {
-    const d = e.target.dataset?.date;
-    if (d) e.target.open ? ouverts.add(d) : ouverts.delete(d);
-  }, true);
+function formatAllure(secParKm) {
+  if (!secParKm || isNaN(secParKm)) return "--:--";
+  const m = Math.floor(secParKm / 60);
+  const s = Math.round(secParKm % 60);
+  return `${m}:${String(s).padStart(2, "0")}/km`;
+}
 
-  $("plan").addEventListener("click", e => {
-    const b = e.target.closest("button");
-    if (!b) return;
-    const { j } = contexte(b);
-    if (!j) return;
-    if (b.matches(".lancer")) ouvrir(j.exos);
-    if (b.matches(".partager")) partager(j);
-    if (b.matches(".note")) { entree(j.cle).ressenti = b.dataset.note; sauverJournal(); afficher(); }
-    if (b.matches(".changer")) {
-      const base = b.dataset.base;
-      const presents = j.exos.filter(x => x.id && x.base !== base).map(x => x.id);
-      const actuel = j.exos.find(x => x.base === base)?.id;
-      const origine = trouverExo(base);
-      const liste = [origine, ...alternatives(origine, cfg.materiel, NIVEAUX[cfg.niveau].max)]
-        .filter(x => !presents.includes(x.id));
-      if (liste.length < 2) { alert("Aucune autre alternative avec ton matériel et ton niveau."); return; }
-      const suivantExo = liste[(liste.findIndex(x => x.id === actuel) + 1) % liste.length];
-      (entree(j.cle).remplacements ??= {})[base] = suivantExo.id;
-      sauverJournal(); afficher();
+function ajustement(journal) {
+  const seances = Object.values(journal).filter(e => e.ressenti);
+  if (seances.length < 2) return 1;
+  const durs = seances.filter(e => e.ressenti === "dur").length;
+  const faciles = seances.filter(e => e.ressenti === "facile").length;
+  if (durs > faciles && durs >= 2) return 0.9;
+  if (faciles > durs && faciles >= 2) return 1.05;
+  return 1;
+}
+
+function dernierePerf(journal, exoId, dateAvant) {
+  const cles = Object.keys(journal).filter(k => k.startsWith(dateAvant) || k < dateAvant).sort().reverse();
+  for (const k of cles) {
+    const saisies = journal[k]?.saisies;
+    if (!saisies) continue;
+    for (const [cle, val] of Object.entries(saisies)) {
+      if (cle.startsWith(exoId + "#") && (val.reps || val.charge)) {
+        return { date: k.split("|")[0], ...val };
+      }
     }
-  });
-
-  $("plan").addEventListener("input", e => {
-    if (e.target.matches(".dplus")) {
-      entree(contexte(e.target).j.cle).dplus = e.target.value;
-      sauverJournal(); return;
-    }
-    const { champ, k } = e.target.dataset;
-    if (!champ) return;
-    const { j } = contexte(e.target);
-    if (!j) return;
-    const v = ((entree(j.cle).saisies ??= {})[k] ??= {});
-    v[champ] = champ === "coche" ? e.target.checked : e.target.value;
-    sauverJournal();
-  });
-
-  $("plan").addEventListener("change", e => {
-    if (e.target.matches(".seance-faite")) {
-      const { j } = contexte(e.target);
-      if (!j) return;
-      entree(j.cle).fait = e.target.checked;
-      sauverJournal(); afficher();
-    }
-    if (e.target.matches(".echanger") && e.target.value) {
-      const { j } = contexte(e.target);
-      if (!j) return;
-      cfg.echanges = [...(cfg.echanges || []), [ecrireDate(j.date), e.target.value]];
-      ecrire(CLE_REGLAGES, cfg); afficher();
-    }
-    if (e.target.matches(".bad-semaine")) {
-      badSem[e.target.dataset.lundi] = e.target.value;
-      ecrire(CLE_BAD, badSem);
-      afficher();
-    }
-  });
-
-  // Impression : toutes les semaines, séances ouvertes, puis retour à l'affichage normal
-  let avantImpression = null;
-  window.addEventListener("beforeprint", () => {
-    if (!plan.length) return;
-    avantImpression = [...ouverts];
-    $("plan").innerHTML = plan.map(htmlSemaine).join("");
-    document.querySelectorAll("#plan .jour").forEach(d => d.open = true);
-  });
-  window.addEventListener("afterprint", () => {
-    if (!avantImpression) return;
-    const garder = avantImpression;
-    avantImpression = null;
-    ouverts.clear();
-    garder.forEach(d => ouverts.add(d));
-    afficher();
-  });
-
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
   }
-});
+  return null;
+}
+
+if (typeof module !== "undefined") module.exports = { genererPlan, lireDate, ecrireDate, ajouterJours, ecartJours, calendrier, planSemaine, exercices, allures, formatAllure, ajustement, dernierePerf, OBJECTIFS, NIVEAUX, TYPES, JOURS, INTENSES };
