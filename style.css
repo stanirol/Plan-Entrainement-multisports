@@ -2,12 +2,14 @@
 body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #fafafa; color: #222; }
 header { background: #1f6feb; color: white; padding: calc(16px + env(safe-area-inset-top)) 16px 16px; text-align: center; }
 header h1 { margin: 0; font-size: 1.4em; }
+header p { margin: 4px 0 0; font-size: .9em; }
 main { max-width: 720px; margin: 0 auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
 .carte, .semaine { background: white; padding: 12px 16px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
 #reglages > summary { cursor: pointer; font-weight: bold; padding: 4px 0; }
 label { display: block; margin-top: 12px; }
 input:not([type=checkbox]), select { width: 100%; padding: 8px; margin-top: 4px; font-size: 16px; border: 1px solid #ccc; border-radius: 6px; background: white; color: inherit; }
 input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
+input[type=date] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; min-height: 40px; }
 fieldset { border: 1px solid #ccc; border-radius: 6px; margin: 12px 0 0; }
 button { padding: 12px 16px; font-size: 1em; font-weight: bold; background: #1f6feb; color: white; border: none; border-radius: 8px; cursor: pointer; margin-top: 8px; }
 button:disabled { opacity: .4; }
@@ -21,8 +23,13 @@ button:disabled { opacity: .4; }
 #progress-texte { text-align: center; font-size: .9em; color: #555; }
 nav { display: flex; gap: 8px; }
 nav button { flex: 1; margin: 0; }
-.semaine { display: none; margin-top: 12px; }
-.semaine.visible { display: block; }
+.semaine { margin-top: 12px; }
+.bilan { font-size: .9em; background: #eef4ff; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.bilan progress { display: block; width: 100%; margin: 6px 0; accent-color: #1f6feb; }
+.bad-semaine-wrap { font-size: .9em; margin: 0 0 8px; }
+.bad-semaine-wrap select { width: auto; min-width: 180px; }
+footer { text-align: center; margin-top: 20px; color: #555; }
+footer a { color: #14508f; }
 .semaine h3 { margin: 0 0 8px; color: #1f6feb; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; font-size: 1.1em; }
 .semaine-course { border: 2px solid #1f6feb; }
 .gris { color: #666; font-size: .85em; font-weight: normal; }
@@ -51,6 +58,6 @@ nav button { flex: 1; margin: 0; }
 .cache, #minuteur.cache { display: none; }
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
 @media print {
-  header, #reglages, #message, #zone-progression, nav, button, .deplacer, #minuteur { display: none !important; }
-  .semaine { display: block; box-shadow: none; border: 1px solid #ddd; }
+  header, footer, .bilan progress, #reglages, #message, #zone-progression, nav, button, .deplacer, .bad-semaine-wrap, #minuteur { display: none !important; }
+  .semaine { box-shadow: none; border: 1px solid #ddd; }
 }
