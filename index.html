@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Plan d'entraînement</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Multisport – Plan d'entraînement</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1f6feb">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,7 +14,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header><h1>Plan d'entraînement</h1></header>
+  <header><h1>Multisport</h1><p>Plan d'entraînement</p></header>
   <main>
     <details id="reglages" class="carte" open>
       <summary>⚙️ Mes réglages</summary>
@@ -22,6 +23,8 @@
           <option value="">Forme générale</option>
           <option value="5">5 km</option><option value="10">10 km</option>
           <option value="21.1">Semi-marathon</option><option value="42.195">Marathon</option>
+          <option value="trail60">Trail 60 km</option><option value="trail80">Trail 80 km</option>
+          <option value="trail100">Trail 100 km</option><option value="trail130">Trail 130 km</option>
         </select>
       </label>
       <label>Date de course (facultatif, remplace la durée)<input type="date" id="course"></label>
@@ -33,14 +36,17 @@
           <option value="avance">Avancé</option>
         </select>
       </label>
+      <label>Dénivelé positif de la course en mètres (trail, facultatif)
+        <input type="number" id="denivele" min="0" max="15000" inputmode="numeric" placeholder="ex. 3000">
+      </label>
       <fieldset>
         <legend>Chrono récent (facultatif, pour les allures)</legend>
         <label>Distance courue
-          <select id="distRef"><option value="5">5 km</option><option value="10">10 km</option><option value="21.1">Semi-marathon</option></select>
+          <select id="distRef"><option value="5">5 km</option><option value="10">10 km</option><option value="21.1">Semi-marathon</option><option value="42.195">Marathon</option></select>
         </label>
         <label>Temps<input type="text" id="chrono" placeholder="ex. 28:30"></label>
       </fieldset>
-      <label>Badminton
+      <label>Badminton par défaut (chaque semaine peut être modifiée ensuite)
         <select id="badminton">
           <option value="aucun">Aucun</option><option value="mardi">Mardi uniquement</option>
           <option value="jeudi">Jeudi uniquement</option><option value="deux" selected>Mardi et jeudi</option>
@@ -81,6 +87,8 @@
       <button id="imprimer" aria-label="Imprimer">🖨</button>
     </nav>
     <section id="plan"></section>
+    <footer><a href="https://github.com/stanirol/Plan-Entrainement-multisports/issues/new" target="_blank" rel="noopener">Donner un avis ou signaler un problème</a>
+      <br><small>Page publique GitHub, compte requis. N'y écris aucune information de santé.</small></footer>
   </main>
   <div id="minuteur" class="cache" role="dialog" aria-label="Minuteur">
     <p id="m-exo" aria-live="polite"></p>
@@ -92,12 +100,5 @@
   <script src="exercices.js"></script>
   <script src="plan.js"></script>
   <script src="app.js"></script>
-  <script>
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
-      });
-    }
-  </script>
 </body>
 </html>
