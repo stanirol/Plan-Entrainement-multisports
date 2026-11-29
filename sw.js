@@ -1,9 +1,9 @@
 // Change le numéro de version si tu ajoutes ou retires des fichiers
-const CACHE_NAME = "plan-entrainement-v10";
+const CACHE_NAME = "plan-entrainement-v11";
 
 const FICHIERS_A_CACHER = [
   "./", "./index.html", "./style.css", "./app.js", "./comptes.js", "./config.js", "./exercices.js", "./plan.js",
-  "./manifest.json", "./icone-192.png", "./icone-512.png"
+  "./manifest.json", "./icone-192.png", "./icone-512.png", "./supabase.sql", "./GUIDE-COMPTES.md"
 ];
 
 self.addEventListener("install", event => {
