@@ -23,9 +23,6 @@ const BIBLIOTHEQUE = [
   { id: "step_ups", nom: "Step-ups", zone: "bas", niveau: 2, materiel: ["boite"], mode: "reps",
     consigne: "Monte sur la boîte en poussant avec la jambe d'appui, redescends contrôlé." },
 
-  { id: "descente_lente", nom: "Descentes de marche lentes", zone: "bas", niveau: 1, materiel: [], mode: "reps",
-    consigne: "Sur une marche stable, descends un pied vers le sol en 3 secondes, remonte avec les deux pieds. Utile pour les descentes en trail." },
-
   // --- Haut du corps ---
   { id: "pompes", nom: "Pompes", zone: "haut", niveau: 1, materiel: [], mode: "reps",
     consigne: "Corps gainé de la tête aux talons, descends poitrine près du sol." },
@@ -72,7 +69,7 @@ const GAINAGE_SCHEMA = ["planche", "planche_laterale", "dead_bug", "bird_dog", "
 
 // Exercices travaillés un côté après l'autre
 const PAR_COTE = ["fentes", "fentes_marchees", "pont_unijambiste", "mollets_unijambiste",
-  "step_ups", "descente_lente", "planche_laterale", "dead_bug", "bird_dog"];
+  "step_ups", "planche_laterale", "dead_bug", "bird_dog"];
 
 // Exercices de même zone, compatibles avec le matériel et le niveau
 function alternatives(exo, materiel, niveauMax) {

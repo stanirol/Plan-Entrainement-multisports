@@ -12,14 +12,12 @@ const TYPES = {
   rameur:        { nom: "🚣 Rameur",             desc: "Cardio souple", effort: "4-5/10" },
   velo:          { nom: "🚴 Vélo d'appartement", desc: "Cardio à faible impact", effort: "3-4/10" },
   corde:         { nom: "🪢 Corde à sauter",     desc: "Intervalles courts", effort: "5-6/10" },
-  cotes:         { nom: "⛰️ Côtes",             desc: "Montées répétées sur une pente régulière, retour en descente souple", effort: "7-8/10 en montée" },
-  enchainement:  { nom: "🥾 Enchaînement trail", desc: "Veille de la sortie longue : habituer les jambes à courir fatiguées. Reste très facile.", effort: "3/10" },
   badminton:     { nom: "🏸 Badminton",          desc: "Match ou entraînement, échauffement inclus", effort: "compte comme une séance intense" },
   course:        { nom: "🎯 Jour de course",     desc: "C'est le grand jour, pars tranquillement !", effort: "" },
   repos:         { nom: "🛌 Repos",              desc: "Journée de récupération complète", effort: "" }
 };
 const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
-const INTENSES = ["badminton", "fractionne", "seuil", "cotes", "course"];
+const INTENSES = ["badminton", "fractionne", "seuil", "course"];
 
 const NIVEAUX = {
   debutant:      { endurance: 25, longue: 35, reps: 4, tours: 2, base: 8,  max: 1 },
@@ -31,11 +29,7 @@ const OBJECTIFS = {
   "5":      { km: 5,      semaines: 6,  longue: { debutant: [30, 45], intermediaire: [45, 60], avance: [60, 75] } },
   "10":     { km: 10,     semaines: 8,  longue: { debutant: [35, 60], intermediaire: [50, 75], avance: [65, 90] } },
   "21.1":   { km: 21.1,   semaines: 10, longue: { debutant: [40, 95], intermediaire: [60, 110], avance: [75, 120] } },
-  "42.195": { km: 42.195, semaines: 16, longue: { debutant: [45, 135], intermediaire: [65, 150], avance: [80, 165] } },
-  "trail60":  { km: 60,  trail: true, semaines: 16, longue: { debutant: [60, 180], intermediaire: [90, 240], avance: [105, 270] } },
-  "trail80":  { km: 80,  trail: true, semaines: 20, longue: { debutant: [60, 210], intermediaire: [90, 270], avance: [120, 300] } },
-  "trail100": { km: 100, trail: true, semaines: 24, longue: { debutant: [75, 240], intermediaire: [100, 300], avance: [120, 330] } },
-  "trail130": { km: 130, trail: true, semaines: 28, longue: { debutant: [75, 270], intermediaire: [110, 330], avance: [130, 360] } }
+  "42.195": { km: 42.195, semaines: 16, longue: { debutant: [45, 135], intermediaire: [65, 150], avance: [80, 165] } }
 };
 
 // ===== DATES (à midi pour éviter les soucis de changement d'heure) =====
@@ -77,10 +71,7 @@ function lireChrono(texte) {
   return p.reduce((t, x) => t * 60 + x, 0);
 }
 function allures(distRef, texte, objectif) {
-  let t = lireChrono(texte);
-  const d = Number(distRef);
-  // Sur semi et marathon, "4:15" signifie 4 h 15
-  if (t && d > 20 && String(texte).trim().split(/[:h']/).length === 2 && t < 600) t *= 60;
+  const t = lireChrono(texte), d = Number(distRef);
   if (!t || !d || t / d < 150 || t / d > 720) return null;
   const temps = km => t * Math.pow(km / d, 1.06);
   const cinq = temps(5) / 5;
@@ -89,7 +80,7 @@ function allures(distRef, texte, objectif) {
     facile: [temps(10) / 10 * 1.2, temps(10) / 10 * 1.35],
     seuil: 3600 / heure,
     rapide: cinq,
-    course: OBJECTIFS[objectif] && !OBJECTIFS[objectif].trail ? temps(OBJECTIFS[objectif].km) / OBJECTIFS[objectif].km : null
+    course: OBJECTIFS[objectif] ? temps(OBJECTIFS[objectif].km) / OBJECTIFS[objectif].km : null
   };
 }
 function formatAllure(s) {
@@ -98,14 +89,11 @@ function formatAllure(s) {
 }
 
 // ===== RÉPARTITION D'UNE SEMAINE =====
-function planSemaine(cfg, numero, allege, affutage = false) {
-  const { niveau, badminton, materiel } = cfg;
+function planSemaine(cfg, numero, allege) {
+  const { niveau, badminton, repos, materiel } = cfg;
   const j = Array(7).fill(null);
-  const joursBad = badminton === "deux" ? [1, 3] : badminton === "mardi" ? [1] : badminton === "jeudi" ? [3] : [];
-  let repos = Number(cfg.repos);
-  if (!Number.isInteger(repos) || repos < 0 || repos > 6 || joursBad.includes(repos))
-    repos = [4, 0, 2, 5, 6].find(i => !joursBad.includes(i)) ?? 4;
-  joursBad.forEach(i => { j[i] = "badminton"; });
+  if (badminton === "mardi" || badminton === "deux") j[1] = "badminton";
+  if (badminton === "jeudi" || badminton === "deux") j[3] = "badminton";
   j[repos] = "repos";
   j[6] = "sortie_longue";
 
@@ -117,7 +105,7 @@ function planSemaine(cfg, numero, allege, affutage = false) {
   // Une seule séance de course intense, jamais à côté d'un jour de badminton.
   // Avec deux badmintons, l'intensité est déjà suffisante.
   if (niveau !== "debutant" && !allege && badminton !== "deux") {
-    placer([1, 3, 2, 4], numero % 2 ? (OBJECTIFS[cfg.distance]?.trail ? "cotes" : "fractionne") : "seuil",
+    placer([1, 3, 2, 4], numero % 2 ? "fractionne" : "seuil",
       i => j[i - 1] !== "badminton" && j[i + 1] !== "badminton");
   }
   const force = placer(badminton === "aucun" ? [3, 2, 0, 4, 1] : [0, 2, 4, 3, 1, 5], "renfo");
@@ -133,8 +121,6 @@ function planSemaine(cfg, numero, allege, affutage = false) {
   const choix = ["velo", "rameur", "corde"].filter(t =>
     materiel.includes(t) && !(t === "corde" && (niveau === "debutant" || allege)));
   if (niveau !== "debutant" && choix.length) placer([5, 0, 4, 2, 3, 1], choix[(numero - 1) % choix.length]);
-  // Deux sorties de suite une semaine de charge sur deux (trail, hors débutant)
-  if (OBJECTIFS[cfg.distance]?.trail && niveau !== "debutant" && !allege && !affutage && numero % 2 === 1 && repos !== 5) j[5] = "enchainement";
   return j.map(t => t || "repos");
 }
 
@@ -178,15 +164,9 @@ function exercices(type, cfg, o) {
   const tours = leger ? Math.max(1, n.tours - 1) : n.tours;
 
   switch (type) {
-    case "endurance": return [etape(o.trail ? "Footing vallonné, montées en marche active" : "Course facile", min(n.endurance * facteur))];
-    case "enchainement": return [etape("Footing trail très facile, marche dans les montées", min(o.longue * 0.5)),
-      ...circuit(["planche", "planche_laterale"], 1, cfg, facteur, remplacements)];
-    case "cotes": return [etape("Échauffement", 900),
-      ...repeter(Math.min(10, Math.max(4, Math.round(n.reps * facteur))), [etape("Montée soutenue", 90), etape("Descente souple", 120)]),
-      etape("Retour au calme", 600)];
+    case "endurance": return [etape("Course facile", min(n.endurance * facteur))];
     case "sortie_longue": {
       const total = min(o.longue);
-      if (o.trail) return [etape("Sortie longue trail : terrain vallonné, marche dans les montées", total)];
       if (o.finCourse && total > 1800) return [etape("Course longue à allure aisée", total - 900),
         etape("Fin à l'allure de course", 600), etape("Retour au calme", 300)];
       return [etape("Course longue à allure aisée", total)];
@@ -202,11 +182,8 @@ function exercices(type, cfg, o) {
     case "renfo":
     case "pliometrie": {
       const sauts = type === "pliometrie" ? repeter(2, [etape("Box jumps : 6 répétitions", 45), etape("Repos", 75)]) : [];
-      const corde = cfg.materiel.includes("corde")
-        ? [etape("Corde à sauter", 120, { id: "corde", base: "corde", tour: 1, objectif: "120 s", manuel: false })]
-        : [];
-      return [etape("Échauffement articulaire et cardio", 300), ...corde, ...sauts,
-        ...circuit(o.trail ? [...SCHEMA_RENFO[cfg.niveau], "descente_lente"] : SCHEMA_RENFO[cfg.niveau], type === "pliometrie" ? Math.max(1, tours - 1) : tours, cfg, facteur, remplacements),
+      return [etape("Échauffement articulaire et cardio", 300), ...sauts,
+        ...circuit(SCHEMA_RENFO[cfg.niveau], type === "pliometrie" ? Math.max(1, tours - 1) : tours, cfg, facteur, remplacements),
         etape("Étirements", 240)];
     }
     case "gainage":
@@ -223,8 +200,7 @@ function exercices(type, cfg, o) {
 
 // ===== AJUSTEMENT SELON LE RESSENTI (3 dernières séances notées) =====
 function ajustement(journal) {
-  journal = journal && typeof journal === "object" && !Array.isArray(journal) ? journal : {};
-  const notes = Object.keys(journal).filter(k => journal[k] && journal[k].fait && journal[k].ressenti)
+  const notes = Object.keys(journal).filter(k => journal[k].fait && journal[k].ressenti)
     .sort().slice(-3).map(k => journal[k].ressenti);
   if (notes.filter(n => n === "dur").length >= 2) return 0.85;
   if (notes.length === 3 && notes.every(n => n === "facile")) return 1.05;
@@ -232,11 +208,8 @@ function ajustement(journal) {
 }
 
 // ===== GÉNÉRATION DU PLAN =====
-function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
-  if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
-  const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
-  cfg = { semaines: 8, badminton: "aucun", repos: 4, distance: "", course: "", denivele: 0, echanges: [], ...cfg, materiel };
-  const debut = cfg.debut ? lireDate(cfg.debut) : lundiDe(aujourdhui);
+function genererPlan(cfg, journal = {}, aujourdhui = new Date()) {
+  const debut = lireDate(cfg.debut);
   const course = cfg.course ? lireDate(cfg.course) : null;
   const obj = OBJECTIFS[cfg.distance];
   const n = NIVEAUX[cfg.niveau];
@@ -249,15 +222,14 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
 
   for (let s = 1; s <= cfg.semaines; s++) {
     const lundi = ajouterJours(debut, (s - 1) * 7);
-    const affutage = course !== null && cfg.semaines - s <= (obj?.trail ? 2 : 1);
+    const affutage = course !== null && cfg.semaines - s <= 1;
     const allege = !affutage && s % 4 === 0;
     let facteur = Math.min(1.4, 1 + 0.08 * montee);
     let longueSemaine = longue;
     if (allege || affutage) { facteur *= 0.7; longueSemaine *= 0.7; }
     else { montee++; longue = Math.min(longueMax, longue * 1.1); }
 
-    const bad = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[ecrireDate(lundi)]) ? badSem[ecrireDate(lundi)] : cfg.badminton;
-    const types = planSemaine({ ...cfg, badminton: bad }, s, allege, affutage);
+    const types = planSemaine(cfg, s, allege);
     // Séances déplacées par l'utilisateur
     (cfg.echanges || []).forEach(([a, b]) => {
       const i = ecartJours(lundi, lireDate(a)), k = ecartJours(lundi, lireDate(b));
@@ -273,7 +245,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
         else if (reste < 0 || reste === 1) type = "repos";
         else if (reste <= 6) {
           leger = special = true;
-          if (["fractionne", "seuil", "sortie_longue", "cotes", "enchainement"].includes(type)) type = "endurance";
+          if (["fractionne", "seuil", "sortie_longue"].includes(type)) type = "endurance";
           else if (["renfo", "pliometrie", "corde", "rameur"].includes(type)) type = "gainage";
           if (type === "badminton" && reste < 3) type = "repos";
         }
@@ -282,16 +254,13 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
       // Le ressenti n'ajuste que les séances à venir
       const a = ecrireDate(date) > ajd && !journal[cle]?.fait ? ajuste : 1;
       const exos = exercices(type, cfg, {
-        facteur: (special ? 0.6 : facteur) * a, leger: leger || a < 1, longue: longueSemaine * a, trail: obj?.trail,
-        finCourse: obj && !obj.trail && cfg.niveau !== "debutant" && !leger && !affutage && s % 2 === 1,
+        facteur: (special ? 0.6 : facteur) * a, leger: leger || a < 1, longue: longueSemaine * a,
+        finCourse: obj && cfg.niveau !== "debutant" && !leger && !affutage && s % 2 === 1,
         remplacements: journal[cle]?.remplacements
       });
-      // Repère de dénivelé : monte avec la durée, jusqu'à 40 % de celui de la course
-      const dplus = obj?.trail && type === "sortie_longue" && Number(cfg.denivele) > 0
-        ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, longueSemaine * a / longueMax) / 50) * 50 : 0;
-      return { jour: JOURS[i], date, cle, type, exos, dplus };
+      return { jour: JOURS[i], date, cle, type, exos };
     });
-    plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: bad, jours });
+    plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), jours });
   }
   return plan;
 }
@@ -300,7 +269,6 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
 function dernierePerf(journal, idExo, avant) {
   const cles = Object.keys(journal).filter(k => k.slice(0, 10) < avant).sort().reverse();
   for (const k of cles) {
-    if (!journal[k] || typeof journal[k] !== "object") continue;
     const valeurs = Object.entries(journal[k].saisies || {})
       .filter(([c, v]) => c.startsWith(idExo + "#") && (v.reps || v.charge))
       .sort(([a], [b]) => a.localeCompare(b));
@@ -310,5 +278,5 @@ function dernierePerf(journal, idExo, avant) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  TYPES, INTENSES, OBJECTIFS, NIVEAUX, calendrier, genererPlan, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices
+  TYPES, INTENSES, OBJECTIFS, calendrier, genererPlan, planSemaine, allures, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours
 };
