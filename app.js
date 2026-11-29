@@ -383,8 +383,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("suiv").addEventListener("click", () => { semaineVue++; afficher(); });
   $("auj").addEventListener("click", () => { allerAujourdhui(); afficher(); });
   $("imprimer").addEventListener("click", () => window.print());
-  $("exporter").addEventListener("click", exporter);
-  $("importer").addEventListener("change", e => e.target.files[0] && importer(e.target.files[0]));
   $("m-pause").addEventListener("click", () => { if (m.id) { pause(); dessiner(); } else demarrer(); });
   $("m-passer").addEventListener("click", suivant);
   $("m-fermer").addEventListener("click", fermer);
