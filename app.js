@@ -10,6 +10,24 @@ let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
 let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
+window.planApp = {
+  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), plan: JSON.parse(JSON.stringify(plan)) }; },
+  load(data) {
+    const d = data || {};
+    cfg = d.cfg ? configSaine(d.cfg) : null;
+    journal = lireJournalDepuis(d.journal);
+    badSem = objetSain(d.badSem);
+    semaineVue = 0; ouverts.clear();
+    if (cfg) { appliquerReglages(cfg); $("reglages").open = false; allerAujourdhui(); afficher(); }
+    else { plan=[]; $("plan").innerHTML=""; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=true; }
+    window.dispatchEvent(new Event("plan-data-changed"));
+  }
+};
+function lireJournalDepuis(source) {
+  source = objetSain(source); const resultat={};
+  Object.keys(source).forEach(k=>{const v=source[k]; resultat[k]=v&&typeof v==="object"&&!Array.isArray(v)?v:{ };});
+  return resultat;
+}
 
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const formatDate = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
@@ -53,7 +71,7 @@ function configSaine(source) {
   };
 }
 function ecrire(cle, v) {
-  try { localStorage.setItem(cle, JSON.stringify(v)); }
+  try { localStorage.setItem(cle, JSON.stringify(v)); window.dispatchEvent(new Event("plan-data-changed")); }
   catch { $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?)."; }
 }
 const entree = cle => { if (!journal[cle] || typeof journal[cle] !== "object") journal[cle] = {}; return journal[cle]; };
@@ -249,6 +267,7 @@ function generer() {
   ecrire(CLE_REGLAGES, cfg);
   allerAujourdhui();
   afficher();
+  window.dispatchEvent(new Event("plan-data-changed"));
   $("reglages").open = false;
   if ($("zone-progression").scrollIntoView) $("zone-progression").scrollIntoView({ behavior: "smooth" });
   } catch (err) {
@@ -439,6 +458,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ecrire(CLE_BAD, badSem);
       afficher();
     }
+    window.dispatchEvent(new Event("plan-data-changed"));
   });
 
   // Impression : toutes les semaines, séances ouvertes, puis retour à l'affichage normal

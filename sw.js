@@ -1,8 +1,8 @@
 // Change le numéro de version si tu ajoutes ou retires des fichiers
-const CACHE_NAME = "plan-entrainement-v9";
+const CACHE_NAME = "plan-entrainement-v10";
 
 const FICHIERS_A_CACHER = [
-  "./", "./index.html", "./style.css", "./app.js", "./exercices.js", "./plan.js",
+  "./", "./index.html", "./style.css", "./app.js", "./comptes.js", "./config.js", "./exercices.js", "./plan.js",
   "./manifest.json", "./icone-192.png", "./icone-512.png"
 ];
 
@@ -20,6 +20,8 @@ self.addEventListener("activate", event => {
 // HTML et scripts : réseau d'abord, cache utilisé uniquement hors ligne.
 self.addEventListener("fetch", event => {
   const req = event.request;
+  // Les API Supabase sont toujours réseau uniquement : aucune réponse de compte n’est mise en cache.
+  if (/\.supabase\.co(?:[:/]|$)/i.test(new URL(req.url).hostname + new URL(req.url).pathname)) return;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
   const url = new URL(req.url);
   const fichier = url.pathname.split("/").pop();

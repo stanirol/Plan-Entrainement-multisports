@@ -59,3 +59,41 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   header, footer, .bilan progress, #reglages, #message, #zone-progression, nav, button, .deplacer, #minuteur { display: none !important; }
   .semaine { box-shadow: none; border: 1px solid #ddd; }
 }
+
+/* Espace compte : carnet d'entraînement, vert forêt et papier chaud */
+:root { --encre:#18352d; --foret:#17664f; --menthe:#e7f2eb; --papier:#f5f6f0; }
+body { background: radial-gradient(ellipse at 85% 2%, #e6efe6 0, transparent 34%), #f5f6f0; color:var(--encre); }
+header { background:linear-gradient(112deg,#163a30,#17664f 70%,#348263); text-align:left; padding-left:max(16px,calc((100% - 688px)/2)); }
+header h1 { font-family:Georgia,serif; font-size:1.7em; letter-spacing:-.04em; }
+.carte,.semaine { border-radius:14px; box-shadow:0 7px 24px rgba(23,55,43,.07); }
+button { background:var(--foret); border-radius:9px; transition:transform .16s ease,background .16s ease; }
+button:hover { background:#104b3a; transform:translateY(-1px); }
+.petit { background:var(--menthe); color:var(--foret); }
+.petit:hover { background:#d5e9db; }
+#message.erreur,#compte-message.erreur { color:#9b322c; }
+.compte-carte { margin:0 0 16px; border:1px solid #dce8dc; padding:18px; }
+.compte-entete,.plans-entete { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.compte-entete h2,.plans-entete h3 { margin:0; font-family:Georgia,serif; color:#163a30; }
+.sur-titre { margin:0 0 4px; color:#5a826e; font-size:.68rem; letter-spacing:.16em; font-weight:800; }
+.mode-badge { flex:none; border-radius:999px; padding:6px 10px; background:#e5f0e8; color:#17664f; font-size:.76rem; font-weight:700; }
+.mode-local { background:#fff0d9; color:#805117; }
+#compte-message { font-size:.9em; margin:10px 0; color:#49685a; }
+.boutons-compte { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.boutons-compte button { margin-top:8px; }
+.lien-bouton { background:transparent; color:#376654; text-decoration:underline; padding:8px; font-size:.85em; }
+.lien-bouton:hover { background:#e9f1e9; }
+#profils-local { border-top:1px solid #e6ece4; margin-top:16px; padding-top:12px; }
+#profils-local summary { cursor:pointer; font-weight:700; }
+#profils-local small { display:block; color:#62776b; margin:8px 0; line-height:1.45; }
+#profil-select { margin-bottom:4px; }
+#profil-nouveau-nom { flex:1; min-width:130px; margin:8px 0 0; }
+.plans-entete { border-top:1px solid #e6ece4; margin-top:16px; padding-top:14px; align-items:flex-start; }
+.plans-entete h3 { padding-top:8px; }
+.plans-entete button { margin:0; font-size:.86em; }
+.plan-enregistre { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 0; border-bottom:1px solid #e9eee7; }
+.plan-enregistre strong,.plan-enregistre small { display:block; }
+.plan-enregistre small { color:#65776a; margin-top:4px; font-size:.78em; }
+.actions-plan { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+.actions-plan button { margin:0; padding:7px 8px; font-size:.75em; }
+.actions-plan .danger { background:#f9e7e3; color:#963d32; }
+@media(max-width:540px) { .compte-entete { align-items:flex-start; } .plans-entete { align-items:center; } .plan-enregistre { align-items:flex-start; flex-direction:column; } .actions-plan { justify-content:flex-start; } }

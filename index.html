@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Multisport – Plan d'entraînement</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1f6feb">
@@ -16,6 +16,24 @@
 <body>
   <header><h1>Multisport</h1><p>Plan d'entraînement</p></header>
   <main>
+    <section id="comptes" class="carte compte-carte" aria-labelledby="titre-compte">
+      <div class="compte-entete"><div><p class="sur-titre">ESPACE PERSONNEL</p><h2 id="titre-compte">Mon compte</h2></div><span id="mode-badge" class="mode-badge">Mode local</span></div>
+      <p id="compte-message" role="status" aria-live="polite">Tes données restent sur cet appareil.</p>
+      <div id="auth-form">
+        <label>Adresse e-mail<input id="auth-email" type="email" autocomplete="email" placeholder="nom@exemple.fr"></label>
+        <label>Mot de passe<input id="auth-password" type="password" autocomplete="current-password" placeholder="8 caractères minimum"></label>
+        <div class="boutons-compte"><button id="connexion" type="button">Connexion</button><button id="inscription" type="button" class="petit">Créer un compte</button><button id="oubli" type="button" class="lien-bouton">Mot de passe oublié ?</button></div>
+      </div>
+      <div id="connecte" class="cache"><p>Connecté·e : <strong id="compte-identite"></strong></p><button id="deconnexion" type="button" class="petit">Se déconnecter</button></div>
+      <div id="reset-finish" class="cache"><p>Choisis un nouveau mot de passe.</p><label>Nouveau mot de passe<input id="auth-new-password" type="password" autocomplete="new-password" minlength="8"></label><button id="save-new-password" type="button">Enregistrer le nouveau mot de passe</button></div>
+      <details id="profils-local"><summary>Profils locaux sur cet appareil</summary>
+        <label>Profil actif<select id="profil-select"></select></label>
+        <div class="boutons-compte"><input id="profil-nouveau-nom" type="text" maxlength="40" placeholder="Nom du profil"><button id="profil-creer" type="button" class="petit">Ajouter un profil</button></div>
+        <small>Sans compte ni mot de passe : ces profils ne sont disponibles que sur cet appareil.</small>
+      </details>
+      <div class="plans-entete"><h3>Mes plans</h3><button id="enregistrer-plan" type="button">Enregistrer ce plan</button></div>
+      <div id="liste-plans" aria-live="polite"><p class="gris">Génère un plan pour commencer.</p></div>
+    </section>
     <details id="reglages" class="carte" open>
       <summary>⚙️ Mes réglages</summary>
       <label>Objectif
@@ -97,8 +115,11 @@
     <p id="m-suivant"></p>
     <div><button id="m-pause">Pause</button> <button id="m-passer">Passer</button> <button id="m-fermer">Fermer</button></div>
   </div>
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="exercices.js"></script>
   <script src="plan.js"></script>
   <script src="app.js"></script>
+  <script src="comptes.js"></script>
 </body>
 </html>
