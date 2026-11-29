@@ -101,14 +101,23 @@ function formatAllure(s) {
 // ===== RÉPARTITION D'UNE SEMAINE =====
 function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0) {
   const { niveau, badminton, materiel } = cfg;
+  const sansBadminton = cfg.badmintonAbsent === true;
   const j = Array(7).fill(null);
-  const joursBad = badminton === "deux" ? [1, 3] : badminton === "mardi" ? [1] : badminton === "jeudi" ? [3] : [];
+  const joursBadChoisis = badminton === "deux" ? [1, 3] : badminton === "mardi" ? [1] : badminton === "jeudi" ? [3] : [];
+  const joursBad = sansBadminton ? [] : joursBadChoisis;
+  const badmintonPlanifie = sansBadminton ? "aucun" : badminton;
   let repos = Number(cfg.repos);
   if (!Number.isInteger(repos) || repos < 0 || repos > 6 || joursBad.includes(repos))
     repos = [4, 0, 2, 5, 6].find(i => !joursBad.includes(i)) ?? 4;
   joursBad.forEach(i => { j[i] = "badminton"; });
   j[repos] = "repos";
   j[6] = "sortie_longue";
+  // Sans badminton, garder ses créneaux habituels comme alternatives, sans toucher au repos.
+  if (sansBadminton) {
+    const alternatives = materiel.includes("velo") ? ["velo", "renfo", "corde"]
+      : materiel.includes("corde") ? ["corde", "renfo"] : ["renfo"];
+    joursBadChoisis.forEach((i, k) => { if (!j[i]) j[i] = alternatives[(numero + k - 1) % alternatives.length]; });
+  }
 
   const placer = (preferences, type, condition = () => true) => {
     const i = preferences.find(i => !j[i] && condition(i));
@@ -117,11 +126,11 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0) {
   };
   // Une seule séance de course intense, jamais à côté d'un jour de badminton.
   // Avec deux badmintons, l'intensité est déjà suffisante.
-  if (niveau !== "debutant" && !allege && badminton !== "deux" && Number(nbNatation) < 2) {
+  if (niveau !== "debutant" && !allege && badmintonPlanifie !== "deux" && Number(nbNatation) < 2) {
     placer([1, 3, 2, 4], numero % 2 ? (OBJECTIFS[cfg.distance]?.trail ? "cotes" : "fractionne") : "seuil",
       i => j[i - 1] !== "badminton" && j[i + 1] !== "badminton");
   }
-  const force = placer(badminton === "aucun" ? [3, 2, 0, 4, 1] : [0, 2, 4, 3, 1, 5], "renfo");
+  const force = placer(badmintonPlanifie === "aucun" ? [3, 2, 0, 4, 1] : [0, 2, 4, 3, 1, 5], "renfo");
   placer([2, 3, 1, 4, 0, 5], "endurance");
   placer([5, 0, 4, 2, 3, 1], "gainage");
 
@@ -278,7 +287,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     if (allege || affutage) { facteur *= 0.7; longueSemaine *= 0.7; }
     else { montee++; longue = Math.min(longueMax, longue * 1.1); }
 
-    const bad = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[ecrireDate(lundi)]) ? badSem[ecrireDate(lundi)] : cfg.badminton;
+    const bad = cfg.badmintonAbsent === true ? cfg.badminton : (["aucun", "mardi", "jeudi", "deux"].includes(badSem[ecrireDate(lundi)]) ? badSem[ecrireDate(lundi)] : cfg.badminton);
     const natation = cfg.natationActive === false ? 0 : Number.isInteger(Number(natSem[ecrireDate(lundi)])) ? Math.max(0, Math.min(6, Number(natSem[ecrireDate(lundi)]))) : Math.max(0, Math.min(6, Number(cfg.natation) || 0));
     const types = planSemaine({ ...cfg, badminton: bad }, s, allege, affutage, natation);
     // Séances déplacées par l'utilisateur

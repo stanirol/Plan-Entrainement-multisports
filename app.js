@@ -68,6 +68,7 @@ function configSaine(source) {
     niveau: niveaux.indexOf(source.niveau) >= 0 ? source.niveau : "intermediaire",
     course: typeof source.course === "string" ? source.course : "",
     badminton: ["aucun", "mardi", "jeudi", "deux"].indexOf(source.badminton) >= 0 ? source.badminton : "deux",
+    badmintonAbsent: source.badmintonAbsent === true,
     repos: Number.isInteger(Number(source.repos)) && Number(source.repos) >= 0 && Number(source.repos) <= 6 ? Number(source.repos) : 4,
     distance: typeof source.distance === "string" ? source.distance : "",
     distRef: typeof source.distRef === "string" ? source.distRef : "5",
@@ -203,6 +204,7 @@ function bilan(s) {
 function htmlBadminton(s) {
   const cle = ecrireDate(s.date), actuel = s.badminton;
   const opt = (v, t) => `<option value="${v}" ${actuel === v ? "selected" : ""}>${t}</option>`;
+  if (cfg?.badmintonAbsent) return "";
   return `<label class="bad-semaine-wrap">🏸 Badminton cette semaine
     <select class="bad-semaine" data-lundi="${cle}">
       ${opt("aucun", "Aucun")}${opt("mardi", "Mardi")}${opt("jeudi", "Jeudi")}${opt("deux", "Mardi et jeudi")}
@@ -279,17 +281,30 @@ function allerAujourdhui() {
 const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele"];
 function appliquerReglages(r) {
   CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = r[id]; });
+  $("badmintonAbsent").checked = r.badmintonAbsent === true;
+  majBadminton();
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
   if (Array.isArray(r.materiel)) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
 }
+function majBadminton() {
+  const absent = $("badmintonAbsent").checked;
+  $("badminton").disabled = absent;
+  document.querySelectorAll(".bad-semaine-wrap").forEach(w => {
+    w.hidden = absent;
+    const select = w.querySelector(".bad-semaine");
+    if (select) select.disabled = absent;
+  });
+  majRepos();
+}
 function majRepos() {
-  const pris = { mardi: [1], jeudi: [3], deux: [1, 3], aucun: [] }[$("badminton").value] || [];
+  const pris = $("badmintonAbsent").checked ? [] : ({ mardi: [1], jeudi: [3], deux: [1, 3], aucun: [] }[$("badminton").value] || []);
   [...$("repos").options].forEach(o => o.disabled = pris.includes(Number(o.value)));
   if (pris.includes(Number($("repos").value))) $("repos").value = "4";
 }
 function generer() {
   try {
   const r = {}; CHAMPS.forEach(id => { r[id] = $(id).value; });
+  r.badmintonAbsent = $("badmintonAbsent").checked;
   r.natationActive = $("natationActive").checked;
   const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
   if (cal.erreur) { $("message").textContent = cal.erreur; return; }
@@ -304,7 +319,7 @@ function generer() {
   $("message").textContent = avis.join(" ");
   $("semaines").value = cal.semaines;
   const debut = ecrireDate(cal.debut);
-  const memeRepartition = cfg && ["niveau", "badminton", "natationActive", "repos", "distance"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
+  const memeRepartition = cfg && ["niveau", "badminton", "badmintonAbsent", "natationActive", "repos", "distance"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
   cfg = { ...r, semaines: cal.semaines, repos: Number(r.repos), debut,
     materiel: [...document.querySelectorAll("[name=materiel]:checked")].map(c => c.value),
     echanges: memeRepartition ? cfg.echanges || [] : [] };
@@ -436,6 +451,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   $("badminton").addEventListener("change", majRepos);
+  $("badmintonAbsent").addEventListener("change", majBadminton);
   $("generer").addEventListener("click", generer);
   $("prec").addEventListener("click", () => { semaineVue--; afficher(); });
   $("suiv").addEventListener("click", () => { semaineVue++; afficher(); });
