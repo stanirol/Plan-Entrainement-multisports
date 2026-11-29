@@ -112,15 +112,20 @@
       <button id="imprimer" aria-label="Imprimer">🖨</button>
     </nav>
     <section id="plan"></section>
-    <section class="carte nage-libre" aria-labelledby="titre-nage-libre">
-      <h2 id="titre-nage-libre">🏊 Séance de natation hors plan</h2>
-      <p class="aide-sport">Enregistre une nage libre sans modifier ton programme hebdomadaire.</p>
+    <dialog id="dialog-nage" class="dialog-nage" aria-labelledby="titre-dialog-nage">
       <form id="form-nage-libre">
+        <h2 id="titre-dialog-nage">🏊 J'ai nagé</h2>
+        <p class="aide-sport">Saisis la nage effectuée ce jour.</p>
         <label>Date<input type="date" id="nage-date" required></label>
         <label>Durée (minutes)<input type="number" id="nage-duree" min="1" max="1440" step="1" inputmode="numeric" placeholder="ex. 35" required></label>
         <label>Distance (m, facultatif)<input type="number" id="nage-distance" min="0" step="1" inputmode="numeric" placeholder="ex. 1200"></label>
-        <button type="submit">Enregistrer la séance</button>
+        <div class="actions-dialog"><button type="submit">Enregistrer la séance</button><button type="button" id="fermer-dialog-nage" class="petit">Annuler</button></div>
       </form>
+    </dialog>
+    <section class="carte nage-libre" aria-labelledby="titre-nage-libre">
+      <h2 id="titre-nage-libre">🏊 Séance de natation hors plan</h2>
+      <p class="aide-sport">Enregistre une nage libre sans modifier ton programme hebdomadaire.</p>
+      <button type="button" class="petit" id="ajouter-nage-libre">＋ Ajouter une nage libre</button>
       <div id="nage-libre-liste" aria-live="polite"></div>
     </section>
     <footer><small>Application autonome : aucune donnée de profil n’est envoyée en ligne.</small></footer>

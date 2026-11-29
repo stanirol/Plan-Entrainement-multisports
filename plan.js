@@ -254,7 +254,7 @@ function ajustement(journal) {
 }
 
 // ===== GÉNÉRATION DU PLAN =====
-function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}) {
+function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
   const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
   cfg = { semaines: 8, badminton: "aucun", natation: 0, repos: 4, distance: "", course: "", denivele: 0, echanges: [], ...cfg, materiel };
@@ -286,12 +286,16 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       const i = ecartJours(lundi, lireDate(a)), k = ecartJours(lundi, lireDate(b));
       if (i >= 0 && i < 7 && k >= 0 && k < 7) [types[i], types[k]] = [types[k], types[i]];
     });
+    const natJoursExplicites = cfg.natationActive === false ? null : Object.prototype.hasOwnProperty.call(natJoursSem || {}, ecrireDate(lundi))
+      ? (Array.isArray(natJoursSem[ecrireDate(lundi)]) ? [...new Set(natJoursSem[ecrireDate(lundi)].filter(i => Number.isInteger(i) && i >= 0 && i <= 6))] : [])
+      : null;
 
     const jours = types.map((prevu, i) => {
       const date = ajouterJours(lundi, i);
       const reste = course ? ecartJours(date, course) : null;
-      let type = prevu, leger = allege, special = false;
-      if (course) {
+      let type = natJoursExplicites === null ? prevu : (natJoursExplicites.includes(i) ? "natation" : (prevu === "natation" ? "repos" : prevu));
+      let leger = allege, special = false;
+      if (course && !(natJoursExplicites && natJoursExplicites.includes(i))) {
         if (reste === 0) type = "course";
         else if (reste < 0 || reste === 1) type = "repos";
         else if (reste <= 6) {
@@ -314,7 +318,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
         ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, longueSemaine * a / longueMax) / 50) * 50 : 0;
       return { jour: JOURS[i], date, cle, type, exos, dplus };
     });
-    plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: bad, natation, natationDemandee: natation, jours });
+    plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: bad, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, jours });
   }
   return plan;
 }

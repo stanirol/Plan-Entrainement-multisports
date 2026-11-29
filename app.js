@@ -3,23 +3,26 @@ const CLE_REGLAGES = "planEntrainement";
 const CLE_JOURNAL = "planEntrainementJournal";
 const CLE_BAD = "planEntrainementBad";
 const CLE_NAT = "planEntrainementNatation";
+const CLE_NAT_JOURS = "planEntrainementNatationJours";
 const $ = id => document.getElementById(id);
 
 let cfg = null;      // réglages du plan affiché
 let journal = {};    // séances faites, ressenti, saisies, remplacements
 let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
-let natSem = {};     // natation par semaine { "2026-11-30": 2 }
+let natSem = {};     // nombre de séances natation/semaine (anciens profils)
+let natJoursSem = {}; // jours explicites par semaine, [] = aucun, absent = placement automatique
 let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
 window.planApp = {
-  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), plan: JSON.parse(JSON.stringify(plan)) }; },
+  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), plan: JSON.parse(JSON.stringify(plan)) }; },
   load(data) {
     const d = data || {};
     cfg = d.cfg ? configSaine(d.cfg) : null;
     journal = lireJournalDepuis(d.journal);
     badSem = objetSain(d.badSem);
     natSem = objetSain(d.natSem);
+    natJoursSem = objetSain(d.natJoursSem);
     semaineVue = 0; ouverts.clear();
     if (cfg) { appliquerReglages(cfg); $("reglages").open = false; allerAujourdhui(); afficher(); }
     else { plan=[]; $("plan").innerHTML=""; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=true; }
@@ -162,6 +165,9 @@ function htmlJour(j, semaine) {
     d += `<label class="deplacer">Échanger avec un autre jour<select class="echanger"><option value="">Choisir…</option>${autres.map(x =>
       `<option value="${ecrireDate(x.date)}">${x.jour} (${TYPES[x.type].nom})</option>`).join("")}</select></label>`;
   }
+  const nages = Object.entries(journal).filter(([cle, v]) => v?.sportLibre === "natation" && cle.split("|")[1] === date);
+  const detailsNages = nages.map(([cle, v]) => `<p class="nage-faite"><strong>🏊 Nage faite</strong> · ${esc(v.dureeMinutes)} min${Number(v.distanceMetres) > 0 ? ` · ${esc(v.distanceMetres)} m` : ""} <button type="button" class="petit" data-supprimer-nage="${esc(cle)}">Supprimer</button></p>`).join("");
+  d += `${detailsNages}<button type="button" class="petit j-ai-nage" data-date-nage="${date}">🏊 J'ai nagé</button>`;
   return `<details class="jour type-${j.type}${data.fait ? " faite" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
     <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}</summary><div class="detail">${d}</div></details>`;
 }
@@ -182,10 +188,14 @@ function bilan(s) {
     .map(r => [r, faites.filter(j => journal[j.cle].ressenti === r).length])
     .filter(([, n]) => n).map(([r, n]) => `${n} ${r}`);
   const nNatation = s.jours.filter(j => j.type === "natation").length;
+  const lundi = ecrireDate(s.date), dimanche = ecrireDate(ajouterJours(s.date, 6));
+  const nagesLibres = Object.entries(journal).filter(([cle, v]) => v?.sportLibre === "natation" && cle.split("|")[1] >= lundi && cle.split("|")[1] <= dimanche).map(([, v]) => v);
+  const dureeNages = nagesLibres.reduce((t, v) => t + (Number(v.dureeMinutes) || 0), 0);
   return `<div class="bilan"><strong>Bilan de la semaine</strong>
     <progress max="${seances.length || 1}" value="${faites.length}" aria-label="Séances faites cette semaine"></progress>
     ${faites.length} / ${seances.length} séances · ${formatDuree(minutes(faites) * 60)} sur ${formatDuree(minutes(seances) * 60)}
-    ${nNatation ? `<br>🏊 Natation : ${nNatation} séance(s) prévue(s)` : ""}
+    ${nNatation ? `<br>🏊 Natation prévue : ${nNatation} séance(s)` : ""}
+    ${nagesLibres.length ? `<br>🏊 Nage(s) enregistrée(s) : ${nagesLibres.length} · ${formatDuree(dureeNages * 60)}` : ""}
     ${notes.length ? `<br>Ressenti : ${notes.join(", ")}` : ""}</div>`;
 }
 
@@ -200,10 +210,22 @@ function htmlBadminton(s) {
 }
 
 function htmlNatation(s) {
-  const cle = ecrireDate(s.date);
-  const actuel = Object.prototype.hasOwnProperty.call(natSem, cle) ? Math.max(0, Math.min(6, Number(natSem[cle]) || 0)) : Math.max(0, Math.min(6, Number(cfg?.natation) || 0));
+  const cle = ecrireDate(s.date), explicite = Object.prototype.hasOwnProperty.call(natJoursSem, cle);
+  const joursAuto = s.jours.filter(j => j.type === "natation").map(j => j.date.getDay() === 0 ? 6 : j.date.getDay() - 1);
+  const actuel = explicite ? (Array.isArray(natJoursSem[cle]) ? natJoursSem[cle] : []) : null;
+  const noms = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+  const choix = [];
+  for (let masque = 0; masque < 128; masque++) {
+    const jours = noms.map((_, i) => i).filter(i => masque & (1 << i));
+    if (!jours.length) continue;
+    const libelle = jours.length === 1 ? noms[jours[0]] : jours.length === 2 ? `${noms[jours[0]]} et ${noms[jours[1]].toLowerCase()}` : jours.slice(0,-1).map(i=>noms[i]).join(", ") + " et " + noms[jours[jours.length-1]].toLowerCase();
+    choix.push(`<option value="${jours.join(",")}" ${explicite && jours.join(",") === actuel.join(",") ? "selected" : ""}>${libelle}</option>`);
+  }
+  const autoSel = !explicite ? "selected" : "";
+  const aucunSel = explicite && !actuel.length ? "selected" : "";
+  const jourAutoLabel = joursAuto.length ? `Automatique (${joursAuto.length} séance${joursAuto.length>1?"s":""})` : "Automatique (aucune séance)";
   return `<label class="nat-semaine-wrap">🏊 Natation cette semaine
-    <select class="nat-semaine" data-lundi="${cle}">${Array.from({length:7}, (_,n) => `<option value="${n}" ${actuel === n ? "selected" : ""}>${n} séance${n > 1 ? "s" : ""}</option>`).join("")}</select></label>`;
+    <select class="nat-semaine" data-lundi="${cle}"><option value="auto" ${autoSel}>${jourAutoLabel}</option><option value="aucun" ${aucunSel}>Aucun jour</option>${choix.join("")}</select></label>`;
 }
 
 function natationActive() {
@@ -225,7 +247,7 @@ function htmlSemaine(s, i) {
 
 function afficher() {
   if (!cfg) return;
-  plan = genererPlan(cfg, journal, new Date(), badSem, natSem);
+  plan = genererPlan(cfg, journal, new Date(), badSem, natSem, natJoursSem);
   if (!plan.length) return;
   semaineVue = Math.min(Math.max(0, semaineVue), plan.length - 1);
   $("plan").innerHTML = htmlSemaine(plan[semaineVue], semaineVue);
@@ -402,6 +424,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   badSem = objetSain(lire(CLE_BAD, {}));
   natSem = objetSain(lire(CLE_NAT, {}));
+  natJoursSem = objetSain(lire(CLE_NAT_JOURS, {}));
 
   const sauvegarde = lire(CLE_REGLAGES, null);
   if (sauvegarde) appliquerReglages(configSaine(sauvegarde));
@@ -440,6 +463,14 @@ document.addEventListener("DOMContentLoaded", () => {
   $("plan").addEventListener("click", e => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.matches("[data-supprimer-nage]")) { delete journal[b.dataset.supprimerNage]; sauverJournal(); afficher(); afficherNagesLibres(); return; }
+    if (b.matches(".j-ai-nage")) {
+      const form = $("form-nage-libre"), dateInput = $("nage-date");
+      dateInput.value = b.dataset.dateNage; $("nage-duree").value = ""; $("nage-distance").value = "";
+      const modal = $("dialog-nage");
+      if (modal?.showModal) modal.showModal(); else { modal?.setAttribute("open", ""); form?.scrollIntoView({behavior:"smooth",block:"center"}); $("nage-duree").focus(); }
+      return;
+    }
     const { j } = contexte(b);
     if (!j) return;
     if (b.matches(".lancer")) ouvrir(j.exos);
@@ -492,8 +523,10 @@ document.addEventListener("DOMContentLoaded", () => {
       afficher();
     }
     if (e.target.matches(".nat-semaine")) {
-      natSem[e.target.dataset.lundi] = Number(e.target.value);
-      ecrire(CLE_NAT, natSem);
+      const cle = e.target.dataset.lundi, valeur = e.target.value;
+      if (valeur === "auto") delete natJoursSem[cle];
+      else natJoursSem[cle] = valeur === "aucun" ? [] : valeur.split(",").map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6);
+      ecrire(CLE_NAT_JOURS, natJoursSem);
       afficher();
     }
     window.dispatchEvent(new Event("plan-data-changed"));
@@ -519,6 +552,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // Natation libre : journalisée dans le même stockage que les autres séances, sans toucher au plan.
   const dateNage = $("nage-date");
   if (dateNage) dateNage.value = ecrireDate(new Date());
+  const fermerNage = () => { const modal = $("dialog-nage"); if (modal?.open) { if (modal.close) modal.close(); else modal.removeAttribute("open"); } };
+  $("fermer-dialog-nage")?.addEventListener("click", fermerNage);
+  $("ajouter-nage-libre")?.addEventListener("click", () => {
+    dateNage.value = ecrireDate(new Date()); $("nage-duree").value = ""; $("nage-distance").value = "";
+    const modal = $("dialog-nage"); if (modal?.showModal) modal.showModal(); else { modal?.setAttribute("open", ""); $("nage-duree").focus(); }
+  });
+  $("dialog-nage")?.addEventListener("click", e => { if (e.target === e.currentTarget) fermerNage(); });
   afficherNagesLibres();
   window.addEventListener("plan-data-changed", afficherNagesLibres);
   $("form-nage-libre").addEventListener("submit", e => {
@@ -527,7 +567,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(duree) || duree < 1 || duree > 1440 || (distance !== "" && (!Number.isFinite(Number(distance)) || Number(distance) < 0))) return;
     const cle = `extra|${date}|natation|${Date.now()}`;
     journal[cle] = { fait: true, sportLibre: "natation", dureeMinutes: duree, distanceMetres: distance === "" ? null : Number(distance) };
-    sauverJournal(); $("nage-duree").value = ""; $("nage-distance").value = ""; afficherNagesLibres();
+    sauverJournal(); $("nage-duree").value = ""; $("nage-distance").value = ""; fermerNage(); afficherNagesLibres(); afficher();
   });
   $("nage-libre-liste").addEventListener("click", e => {
     const b = e.target.closest("button[data-supprimer-nage]"); if (!b) return;

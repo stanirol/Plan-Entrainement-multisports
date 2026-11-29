@@ -137,3 +137,13 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 .nage-libre-items { list-style:none; padding:0; margin:12px 0 0; }
 .nage-libre-items li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 0; border-top:1px solid #e5eeee; }
 .nage-libre-items button { flex:none; }
+
+/* Saisie de nage contextuelle, utilisable au doigt sur iPhone et iPad */
+.dialog-nage { width:min(92vw, 440px); max-height:88vh; overflow:auto; border:1px solid #cfe3e8; border-radius:16px; padding:20px; color:var(--encre); box-shadow:0 18px 60px rgba(15,45,56,.28); }
+.dialog-nage::backdrop { background:rgba(13,32,36,.55); backdrop-filter:blur(2px); }
+.dialog-nage h2 { margin:0; color:#155d6b; font:700 1.2em Georgia,serif; }
+.actions-dialog { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.actions-dialog button { margin:0; min-height:44px; }
+.nage-faite { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; background:#e5f3f5; color:#155d6b; }
+.nage-faite button { margin:0; }
+.j-ai-nage { min-height:44px; }
