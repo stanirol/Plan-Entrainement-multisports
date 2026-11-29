@@ -5,12 +5,15 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const ready = () => window.planApp;
   let client = null, user = null, activeProfile = null, cloudMode = false, activeCloudId = null, plansCache = [];
+  let authUserId = null, restoringAccountData = false;
   const localProfiles = () => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY)) || {}; } catch { return {}; } };
   const writeProfiles = p => localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
   const note = (text, error=false) => { $("compte-message").textContent = text; $("compte-message").classList.toggle("erreur", error); };
   const mode = text => { $("mode-badge").textContent = text; $("mode-badge").className = "mode-badge" + (/local|hors ligne/i.test(text) ? " mode-local" : " mode-cloud"); };
   const clone = x => JSON.parse(JSON.stringify(x));
   function currentData() { return ready()?.snapshot() || {cfg:null,journal:{},badSem:{},plan:[]}; }
+  function loadWithoutSavingLocal(data) { restoringAccountData = true; try { ready().load(data); } finally { restoringAccountData = false; } }
+  function clearDisplayedAccountData() { loadWithoutSavingLocal({cfg:null,journal:{},badSem:{},plan:[]}); }
   function ensureProfile() {
     const profiles = localProfiles();
     let id = localStorage.getItem(ACTIVE_KEY);
@@ -66,8 +69,10 @@
   }
   async function authAction(action) {
     const email=$("auth-email").value.trim(), password=$("auth-password").value;
-    if (!client) return note("Supabase n'est pas configuré. Utilise les profils locaux.",true);
+    if (!client) return note(typeof window.SUPABASE_URL === "string" && window.SUPABASE_URL ? "Le service de compte ne s'est pas chargé. Vérifie ta connexion ou réessaie plus tard ; tes profils locaux restent disponibles." : "Supabase n'est pas configuré. Utilise les profils locaux sur cet appareil.",true);
     if (!navigator.onLine) return note("Connexion internet nécessaire pour gérer un compte Supabase.",true);
+    if ((action === "login" || action === "signup") && password.length < 8) return note("Choisis un mot de passe d'au moins 8 caractères.",true);
+    if ((action === "login" || action === "signup" || action === "reset") && !email) return note("Saisis ton adresse e-mail.",true);
     try {
       let result;
       if(action==="signup") result=await client.auth.signUp({email,password});
@@ -135,8 +140,37 @@
     }
     cloudMode=!!client&&navigator.onLine; mode(cloudMode?"Supabase · prêt":client?"Hors ligne · local":"Mode local");
     showAuth(); listPlans();
-    if(client) client.auth.getSession().then(({data,error})=>{if(error)throw error;user=data.session?.user||null;showAuth(); if(user&&navigator.onLine){mode("Compte en ligne");loadLatest();} else listPlans();}).catch(e=>{console.warn(e);mode("Hors ligne · local");});
-    if(client) client.auth.onAuthStateChange((event,session)=>{user=session?.user||null;showAuth();if(user){cloudMode=navigator.onLine;mode(cloudMode?"Compte en ligne":"Hors ligne · local");if(cloudMode)loadLatest();}else{activeCloudId=null;mode(navigator.onLine&&client?"Supabase · prêt":"Mode local");listPlans();}});
+    if (typeof window.SUPABASE_URL === "string" && window.SUPABASE_URL && !client) note("Supabase est configuré, mais son module n'a pas pu être chargé. Les profils locaux restent disponibles.", true);
+    if (client) {
+      const applySession = sessionUser => {
+        const nextId = sessionUser?.id || null;
+        const changed = nextId !== authUserId;
+        user = sessionUser || null;
+        authUserId = nextId;
+        showAuth();
+        if (changed) {
+          activeCloudId = null;
+          plansCache = [];
+          clearDisplayedAccountData();
+        }
+        if (user) {
+          cloudMode = navigator.onLine;
+          mode(cloudMode ? "Compte en ligne" : "Hors ligne · local");
+          if (cloudMode && changed) loadLatest();
+          else if (!cloudMode) listPlans();
+        } else {
+          cloudMode = false;
+          mode(navigator.onLine ? "Supabase · prêt" : "Hors ligne · local");
+          const local = localProfiles()[activeProfile];
+          loadWithoutSavingLocal(local?.data || {cfg:null,journal:{},badSem:{},plan:[]});
+          plansCache = local?.plans || [];
+          renderPlans();
+        }
+      };
+      client.auth.onAuthStateChange((_event, session) => { setTimeout(() => applySession(session?.user || null), 0); });
+      client.auth.getSession().then(({data,error})=>{ if(error) throw error; applySession(data.session?.user || null); })
+        .catch(e=>{ console.warn("Lecture de session impossible",e); mode("Hors ligne · local"); note("Session du compte inaccessible : "+(e.message||"réessaie plus tard."),true); });
+    }
     $("connexion").onclick=()=>authAction("login"); $("inscription").onclick=()=>authAction("signup"); $("oubli").onclick=()=>authAction("reset");
     $("save-new-password").onclick=async()=>{const password=$("auth-new-password").value;if(password.length<8)return note("Choisis un mot de passe d'au moins 8 caractères.",true);try{const {error}=await client.auth.updateUser({password});if(error)throw error;history.replaceState(null,"",location.pathname+location.search);showAuth();note("Mot de passe modifié.");}catch(e){note("Modification impossible : "+e.message,true);}};
     $("deconnexion").onclick=async()=>{if(!client)return;try{const {error}=await client.auth.signOut();if(error)throw error;}catch(e){note("Déconnexion impossible : "+e.message,true);}};
@@ -145,13 +179,13 @@
     $("profil-creer").onclick=()=>{const name=$("profil-nouveau-nom").value.trim();if(!name)return note("Saisis un nom pour le profil.",true);storeLocal();const profiles=localProfiles(),id="profil-"+Date.now().toString(36);profiles[id]={name,data:{cfg:null,journal:{},badSem:{},plan:[]},plans:[]};writeProfiles(profiles);localStorage.setItem(ACTIVE_KEY,id);activeProfile=id;refreshProfiles();ready().load({cfg:null,journal:{},badSem:{}});plansCache=[];renderPlans();$("profil-nouveau-nom").value="";note("Profil local créé.");};
     let cloudSaveTimer=null;
     window.addEventListener("plan-data-changed",()=>{
-      storeLocal();
+      if (!restoringAccountData) storeLocal();
       if(activeCloudId && ready()?.snapshot().cfg) {
         const profiles=localProfiles(), lp=profiles[activeProfile];
         if(String(activeCloudId).startsWith("local-")) {
           if(lp?.plans) { const snap=currentData(); lp.plans=lp.plans.map(p=>p.id===activeCloudId?{...p,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem},date_course:snap.cfg?.course||null,updated_at:new Date().toISOString()}:p); writeProfiles(profiles); plansCache=lp.plans; }
         } else if(user&&client&&navigator.onLine) {
-          clearTimeout(cloudSaveTimer); cloudSaveTimer=setTimeout(async()=>{const snap=currentData();const {error}=await client.from("plans").update({parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem},date_course:snap.cfg?.course||null,updated_at:new Date().toISOString()}).eq("id",activeCloudId);if(error)note("Plan non synchronisé : "+error.message,true);},800);
+          clearTimeout(cloudSaveTimer); cloudSaveTimer=setTimeout(async()=>{try{const snap=currentData();const {error}=await client.from("plans").update({parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem},date_course:snap.cfg?.course||null,updated_at:new Date().toISOString()}).eq("id",activeCloudId);if(error)throw error;}catch(e){console.warn("Synchronisation du plan impossible",e);note("Plan non synchronisé : "+(e.message||"réessaie plus tard."),true);}},800);
         }
       }
     });
@@ -159,10 +193,15 @@
     window.addEventListener("offline",()=>{cloudMode=false;mode("Hors ligne · local");listPlans();});
   }
   function switchProfile(id) {
-    storeLocal(); const p=localProfiles()[id]; if(!p)return; activeProfile=id;localStorage.setItem(ACTIVE_KEY,id);ready().load(p.data||{cfg:null,journal:{},badSem:{}});plansCache=p.plans||[];renderPlans();note("Profil local activé.");
+    try {
+      storeLocal(); const p=localProfiles()[id]; if(!p)return;
+      activeProfile=id; activeCloudId=null; localStorage.setItem(ACTIVE_KEY,id);
+      loadWithoutSavingLocal(p.data||{cfg:null,journal:{},badSem:{}});
+      plansCache=p.plans||[];renderPlans();note("Profil local activé.");
+    } catch(e) { note("Impossible de changer de profil : "+(e.message||"stockage local indisponible."),true); }
   }
   async function loadLatest() {
-    try {const {data,error}=await client.from("plans").select("*").order("updated_at",{ascending:false}).limit(1);if(error)throw error; if(data?.length){plansCache=data;await openPlan(data[0]);note("Dernier plan chargé depuis ton compte.");} else {plansCache=[];renderPlans();note("Compte prêt. Enregistre ton premier plan.");} await listPlans();}
+    try {const {data,error}=await client.from("plans").select("*").order("updated_at",{ascending:false}).limit(1);if(error)throw error; if(data?.length){plansCache=data;await openPlan(data[0]);note("Dernier plan chargé depuis ton compte.");} else {activeCloudId=null;clearDisplayedAccountData();plansCache=[];renderPlans();note("Compte prêt. Aucun plan enregistré : génère ou enregistre ton premier plan.");} await listPlans();}
     catch(e){console.warn("Chargement du dernier plan impossible",e);mode("Hors ligne · local");await listPlans();note("Le dernier plan Supabase n'a pas pu être chargé : "+(e.message||"connexion indisponible."),true);}
   }
   document.addEventListener("DOMContentLoaded",bind);
