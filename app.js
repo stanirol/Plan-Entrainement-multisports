@@ -1,0 +1,484 @@
+// ===== INTERFACE =====
+const CLE_REGLAGES = "planEntrainement";
+const CLE_JOURNAL = "planEntrainementJournal";
+const CLE_BAD = "planEntrainementBad";
+const $ = id => document.getElementById(id);
+
+let cfg = null;      // réglages du plan affiché
+let journal = {};    // séances faites, ressenti, saisies, remplacements
+let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
+let plan = [];
+let semaineVue = 0;
+const ouverts = new Set();
+window.planApp = {
+  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), plan: JSON.parse(JSON.stringify(plan)) }; },
+  load(data) {
+    const d = data || {};
+    cfg = d.cfg ? configSaine(d.cfg) : null;
+    journal = lireJournalDepuis(d.journal);
+    badSem = objetSain(d.badSem);
+    semaineVue = 0; ouverts.clear();
+    if (cfg) { appliquerReglages(cfg); $("reglages").open = false; allerAujourdhui(); afficher(); }
+    else { plan=[]; $("plan").innerHTML=""; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=true; }
+    window.dispatchEvent(new Event("plan-data-changed"));
+  }
+};
+function lireJournalDepuis(source) {
+  source = objetSain(source); const resultat={};
+  Object.keys(source).forEach(k=>{const v=source[k]; resultat[k]=v&&typeof v==="object"&&!Array.isArray(v)?v:{ };});
+  return resultat;
+}
+
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const formatDate = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+function formatDuree(s) {
+  const m = Math.floor(s / 60), r = s % 60;
+  return !m ? `${r} s` : r ? `${m} min ${r} s` : `${m} min`;
+}
+function lire(cle, defaut) {
+  try {
+    const valeur = JSON.parse(localStorage.getItem(cle));
+    return valeur == null ? defaut : valeur;
+  } catch (err) { return defaut; }
+}
+function objetSain(valeur) {
+  return valeur && typeof valeur === "object" && !Array.isArray(valeur) ? valeur : {};
+}
+function lireJournal() {
+  const source = objetSain(lire(CLE_JOURNAL, {})), resultat = {};
+  Object.keys(source).forEach(k => {
+    const v = source[k];
+    resultat[k] = v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  });
+  return resultat;
+}
+function configSaine(source) {
+  source = objetSain(source);
+  const niveaux = ["debutant", "intermediaire", "avance"];
+  return {
+    semaines: Math.min(52, Math.max(1, parseInt(source.semaines, 10) || 8)),
+    niveau: niveaux.indexOf(source.niveau) >= 0 ? source.niveau : "intermediaire",
+    course: typeof source.course === "string" ? source.course : "",
+    badminton: ["aucun", "mardi", "jeudi", "deux"].indexOf(source.badminton) >= 0 ? source.badminton : "deux",
+    repos: Number.isInteger(Number(source.repos)) && Number(source.repos) >= 0 && Number(source.repos) <= 6 ? Number(source.repos) : 4,
+    distance: typeof source.distance === "string" ? source.distance : "",
+    distRef: typeof source.distRef === "string" ? source.distRef : "5",
+    chrono: typeof source.chrono === "string" ? source.chrono : "",
+    denivele: source.denivele == null ? "" : String(source.denivele),
+    debut: typeof source.debut === "string" && /^\d{4}-\d{2}-\d{2}$/.test(source.debut) ? source.debut : "",
+    materiel: Array.isArray(source.materiel) ? source.materiel.filter(x => typeof x === "string") : ["velo", "rameur", "corde", "boite"],
+    echanges: Array.isArray(source.echanges) ? source.echanges.filter(x => Array.isArray(x) && x.length === 2) : []
+  };
+}
+function ecrire(cle, v) {
+  try { localStorage.setItem(cle, JSON.stringify(v)); window.dispatchEvent(new Event("plan-data-changed")); }
+  catch { $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?)."; }
+}
+const entree = cle => { if (!journal[cle] || typeof journal[cle] !== "object") journal[cle] = {}; return journal[cle]; };
+const sauverJournal = () => ecrire(CLE_JOURNAL, journal);
+
+function majProgression() {
+  const seances = []; plan.forEach(s => s.jours.forEach(j => { if (j.type !== "repos") seances.push(j); }));
+  const n = seances.filter(j => journal[j.cle]?.fait).length;
+  const pct = seances.length ? Math.round(100 * n / seances.length) : 0;
+  $("progress-fill").style.width = pct + "%";
+  const a = ajustement(journal);
+  $("progress-texte").textContent = `${n} / ${seances.length} séances faites (${pct} %)` +
+    (a < 1 ? " · Séances à venir allégées selon ton ressenti" : a > 1 ? " · Séances à venir un peu renforcées" : "");
+}
+
+function conseilAllure(type) {
+  const a = allures(cfg.distRef, cfg.chrono, cfg.distance);
+  if (!a) return "";
+  const facile = `${formatAllure(a.facile[0])} à ${formatAllure(a.facile[1])}`;
+  if (type === "endurance") return `Allure repère : ${facile}`;
+  if (type === "sortie_longue" && OBJECTIFS[cfg.distance]?.trail) return "Trail : fie-toi à l'effort plutôt qu'à l'allure, et teste ton eau et ton alimentation.";
+  if (type === "sortie_longue") return `Allure repère : ${facile}` + (a.course ? ` · allure de course estimée : ${formatAllure(a.course)}` : "");
+  if (type === "fractionne") return `Parties rapides : environ ${formatAllure(a.rapide)}`;
+  if (type === "seuil") return `Bloc soutenu : environ ${formatAllure(a.seuil)}`;
+  if (type === "course" && a.course) return `Allure de course estimée : ${formatAllure(a.course)}`;
+  return "";
+}
+
+// Liste des exercices : un bloc par exercice, avec une ligne de saisie par tour
+function htmlExercices(j) {
+  const blocs = [], vus = new Map();
+  j.exos.forEach(e => {
+    if (!e.id) {
+      if (!/^(Repos|Pause)/.test(e.nom)) blocs.push({ simple: e });
+    } else if (vus.has(e.base)) vus.get(e.base).tours.push(e);
+    else { const b = { ex: e, tours: [e] }; vus.set(e.base, b); blocs.push(b); }
+  });
+  return blocs.map(b => {
+    if (b.simple) return `<li class="exo">${esc(b.simple.nom)} <span class="gris">(${formatDuree(b.simple.duree)})</span></li>`;
+    const e = b.ex, lib = trouverExo(e.id);
+    const saisies = journal[j.cle]?.saisies || {};
+    const perf = dernierePerf(journal, e.id, j.cle.slice(0, 10));
+    const lignes = b.tours.map(t => {
+      const k = `${t.id}#${t.tour}`, v = saisies[k] || {};
+      return `<div class="tour"><label><input type="checkbox" data-k="${k}" data-champ="coche" ${v.coche ? "checked" : ""}> Tour ${t.tour}</label>
+        ${t.reps ? `<input type="number" min="0" inputmode="numeric" placeholder="rép." aria-label="Répétitions, tour ${t.tour}" data-k="${k}" data-champ="reps" value="${esc(v.reps)}">
+        <input type="text" placeholder="charge" aria-label="Charge, tour ${t.tour}" data-k="${k}" data-champ="charge" value="${esc(v.charge)}">` : ""}</div>`;
+    }).join("");
+    return `<li class="exo"><strong>${esc(e.nom)}</strong> <span class="gris">${b.tours.length} × ${e.objectif}</span>
+      <p class="consigne">${esc(lib.consigne)}</p>
+      ${perf ? `<p class="perf">La fois précédente (${formatDate(lireDate(perf.date))}) : ${[perf.reps && esc(perf.reps) + " rép.", perf.charge && esc(perf.charge)].filter(Boolean).join(", ")}</p>` : ""}
+      ${lignes}<button class="petit changer" data-base="${e.base}">🔄 Changer</button></li>`;
+  }).join("");
+}
+
+function htmlJour(j, semaine) {
+  const info = TYPES[j.type], data = journal[j.cle] || {};
+  const total = j.exos.reduce((t, e) => t + e.duree, 0);
+  const date = ecrireDate(j.date), aujourdhui = date === ecrireDate(new Date());
+  const allure = conseilAllure(j.type);
+  let d = `<p><em>${info.desc}</em>${info.effort ? `<br><span class="gris">Effort : ${info.effort}</span>` : ""}</p>`;
+  if (allure) d += `<p class="perf">${allure}</p>`;
+  if (j.type === "sortie_longue" && OBJECTIFS[cfg.distance]?.trail) {
+    if (j.dplus) d += `<p class="perf">Repère de dénivelé : environ ${j.dplus} m D+</p>`;
+    d += `<label>Dénivelé réalisé (m)<input type="number" min="0" inputmode="numeric" class="dplus" value="${esc(data.dplus)}"></label>`;
+  }
+  if (["sortie_longue", "enchainement"].includes(j.type) && total >= 5400)
+    d += `<p class="consigne">🥤 Sortie de plus de 1 h 30 : emporte eau et ravitaillement, et teste ce que tu prendras le jour de la course. Vérifie aussi ton matériel (sac, chaussures, lampe).</p>`;
+  if (j.exos.length) d += `<ol class="exos">${htmlExercices(j)}</ol>
+    <p><strong>Durée estimée : ${formatDuree(Math.round(total / 60) * 60)}</strong></p>
+    <button class="lancer">▶ Lancer le minuteur</button>`;
+  if (j.type === "pliometrie") d += `<p class="alerte"><strong>⚠️ Sécurité :</strong> commence par la boîte la plus basse, vérifie sa stabilité, réceptionne en douceur et redescends en marchant.</p>`;
+  if (j.type !== "repos") {
+    d += `<label class="fait"><input type="checkbox" class="seance-faite" ${data.fait ? "checked" : ""}> Séance faite</label>`;
+    if (data.fait) d += `<div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
+      `<button class="petit note" data-note="${r}" aria-pressed="${data.ressenti === r}">${r}</button>`).join("")}</div>
+      <button class="petit partager">📤 Partager</button>`;
+  }
+  const deplacable = !data.fait && j.type !== "course" && !(cfg.course && ecartJours(j.date, lireDate(cfg.course)) <= 6);
+  if (deplacable) {
+    const autres = semaine.jours.filter(x => x !== j && x.type !== "course" && !journal[x.cle]?.fait
+      && !(cfg.course && ecartJours(x.date, lireDate(cfg.course)) <= 6));
+    d += `<label class="deplacer">Échanger avec un autre jour<select class="echanger"><option value="">Choisir…</option>${autres.map(x =>
+      `<option value="${ecrireDate(x.date)}">${x.jour} (${TYPES[x.type].nom})</option>`).join("")}</select></label>`;
+  }
+  return `<details class="jour${data.fait ? " faite" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
+    <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}</summary><div class="detail">${d}</div></details>`;
+}
+
+// Alerte si trois jours intenses se suivent
+function alerteIntensite(s) {
+  let suite = 0;
+  return s.jours.some(j => (suite = INTENSES.includes(j.type) ? suite + 1 : 0) >= 3)
+    ? `<p class="alerte">⚠️ Trois jours intenses d'affilée : essaie de les espacer.</p>` : "";
+}
+
+// Bilan de la semaine : prévu et réalisé
+function bilan(s) {
+  const seances = s.jours.filter(j => j.type !== "repos" && j.type !== "course");
+  const faites = seances.filter(j => journal[j.cle]?.fait);
+  const minutes = liste => Math.round(liste.reduce((t, j) => t + j.exos.reduce((u, e) => u + e.duree, 0), 0) / 60);
+  const notes = ["facile", "correct", "dur"]
+    .map(r => [r, faites.filter(j => journal[j.cle].ressenti === r).length])
+    .filter(([, n]) => n).map(([r, n]) => `${n} ${r}`);
+  return `<div class="bilan"><strong>Bilan de la semaine</strong>
+    <progress max="${seances.length || 1}" value="${faites.length}" aria-label="Séances faites cette semaine"></progress>
+    ${faites.length} / ${seances.length} séances · ${formatDuree(minutes(faites) * 60)} sur ${formatDuree(minutes(seances) * 60)}
+    ${notes.length ? `<br>Ressenti : ${notes.join(", ")}` : ""}</div>`;
+}
+
+// Sélecteur de badminton propre à chaque semaine
+function htmlBadminton(s) {
+  const cle = ecrireDate(s.date), actuel = s.badminton;
+  const opt = (v, t) => `<option value="${v}" ${actuel === v ? "selected" : ""}>${t}</option>`;
+  return `<label class="bad-semaine-wrap">🏸 Badminton cette semaine
+    <select class="bad-semaine" data-lundi="${cle}">
+      ${opt("aucun", "Aucun")}${opt("mardi", "Mardi")}${opt("jeudi", "Jeudi")}${opt("deux", "Mardi et jeudi")}
+    </select></label>`;
+}
+
+function htmlSemaine(s, i) {
+  let titre = `Semaine ${s.numero} / ${plan.length}`;
+  if (s.allege) titre += " (allégée)";
+  if (s.affutage && !s.estCourse) titre += " (affûtage)";
+  if (s.estCourse) titre += " 🎯";
+  return `<article class="semaine${s.estCourse ? " semaine-course" : ""}" data-s="${i}">
+    <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
+    ${htmlBadminton(s)}${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
+}
+
+function afficher() {
+  if (!cfg) return;
+  plan = genererPlan(cfg, journal, new Date(), badSem);
+  if (!plan.length) return;
+  semaineVue = Math.min(Math.max(0, semaineVue), plan.length - 1);
+  $("plan").innerHTML = htmlSemaine(plan[semaineVue], semaineVue);
+  ["zone-progression", "navigation"].forEach(id => $(id).classList.remove("cache"));
+  $("prec").disabled = semaineVue === 0;
+  $("suiv").disabled = semaineVue === plan.length - 1;
+  majProgression();
+}
+
+// ===== PARTAGE =====
+async function partager(j) {
+  const texte = `Séance faite : ${TYPES[j.type].nom}, le ${formatDate(j.date)} 💪`;
+  try {
+    if (navigator.share) await navigator.share({ text: texte });
+    else { await navigator.clipboard.writeText(texte); alert("Texte copié : colle-le dans un message."); }
+  } catch (err) {
+    if (err.name !== "AbortError") alert("Partage impossible sur cet appareil.");
+  }
+}
+
+function allerAujourdhui() {
+  if (!cfg?.debut) return;
+  const jours = ecartJours(lireDate(cfg.debut), lireDate(ecrireDate(new Date())));
+  semaineVue = Math.max(0, Math.floor(jours / 7));
+  ouverts.add(ecrireDate(new Date()));
+}
+
+// ===== RÉGLAGES =====
+const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele"];
+function appliquerReglages(r) {
+  CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = r[id]; });
+  if (Array.isArray(r.materiel)) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
+}
+function majRepos() {
+  const pris = { mardi: [1], jeudi: [3], deux: [1, 3], aucun: [] }[$("badminton").value] || [];
+  [...$("repos").options].forEach(o => o.disabled = pris.includes(Number(o.value)));
+  if (pris.includes(Number($("repos").value))) $("repos").value = "4";
+}
+function generer() {
+  try {
+  const r = {}; CHAMPS.forEach(id => { r[id] = $(id).value; });
+  const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
+  if (cal.erreur) { $("message").textContent = cal.erreur; return; }
+  const avis = [];
+  if (!r.course && String(cal.semaines) !== r.semaines.trim())
+    avis.push(`Durée ajustée à ${cal.semaines} semaines : choisis un nombre entre 1 et 52.`);
+  const obj = OBJECTIFS[r.distance];
+  if (obj && cal.semaines < obj.semaines) avis.push(`Pour cette distance, ${obj.semaines} semaines au moins sont conseillées. Avec moins, vise surtout à finir sans te blesser, ou reporte l'objectif.`);
+  if ((r.distance === "42.195" || obj?.trail) && r.niveau === "debutant") avis.push("Cette distance en niveau débutant est très exigeante : demande un avis médical et envisage d'abord un 10 km ou un semi.");
+  if (obj?.trail) avis.push("Trail long : prévois du dénivelé et une base d'endurance solide. Le plan ne remplace pas un suivi médical et un entraîneur.");
+  if (r.chrono.trim() && !allures(r.distRef, r.chrono, r.distance)) avis.push("Chrono non reconnu : écris par exemple 28:30 ou 1:02:00.");
+  $("message").textContent = avis.join(" ");
+  $("semaines").value = cal.semaines;
+  const debut = ecrireDate(cal.debut);
+  const memeRepartition = cfg && ["niveau", "badminton", "repos", "distance"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
+  cfg = { ...r, semaines: cal.semaines, repos: Number(r.repos), debut,
+    materiel: [...document.querySelectorAll("[name=materiel]:checked")].map(c => c.value),
+    echanges: memeRepartition ? cfg.echanges || [] : [] };
+  $("recommencer").checked = false;
+  ecrire(CLE_REGLAGES, cfg);
+  allerAujourdhui();
+  afficher();
+  window.dispatchEvent(new Event("plan-data-changed"));
+  $("reglages").open = false;
+  if ($("zone-progression").scrollIntoView) $("zone-progression").scrollIntoView({ behavior: "smooth" });
+  } catch (err) {
+    console.error("Erreur lors de la génération du plan :", err);
+    $("message").textContent = "Impossible de générer le plan : " + (err && err.message ? err.message : "erreur inattendue.");
+  }
+}
+
+// ===== MINUTEUR =====
+const m = { exos: [], i: 0, reste: 0, fin: 0, id: null, audio: null, verrou: null };
+function bip() {
+  navigator.vibrate?.(200);
+  if (!m.audio) return;
+  const o = m.audio.createOscillator();
+  o.connect(m.audio.destination); o.frequency.value = 880;
+  o.start(); o.stop(m.audio.currentTime + 0.25);
+}
+function dessiner() {
+  const e = m.exos[m.i], s = m.exos[m.i + 1];
+  if (!e) return;
+  const r = Math.max(0, Math.ceil(m.reste / 1000));
+  $("m-temps").textContent = e.manuel ? e.objectif : `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+  $("m-exo").textContent = e.nom + (e.tour ? ` (tour ${e.tour})` : "");
+  $("m-info").textContent = !e.manuel && e.objectif?.includes("côté") ? "Change de côté à mi-temps" : "";
+  $("m-suivant").textContent = s ? `Ensuite : ${s.nom}` : "Dernière étape";
+  $("m-pause").textContent = m.id ? "Pause" : "Reprendre";
+  $("m-pause").hidden = !!e.manuel;
+  $("m-passer").textContent = e.manuel ? "Terminé ✓" : "Passer";
+}
+function pause() {
+  if (m.id) m.reste = m.fin - Date.now();
+  clearInterval(m.id); m.id = null;
+}
+function demarrer() {
+  if (!m.exos[m.i] || m.exos[m.i].manuel) { dessiner(); return; }
+  m.fin = Date.now() + m.reste;
+  m.id = setInterval(() => {
+    m.reste = m.fin - Date.now();
+    if (m.reste <= 0) { bip(); suivant(); } else dessiner();
+  }, 250);
+  dessiner();
+}
+function suivant() {
+  pause();
+  if (m.i + 1 >= m.exos.length) {
+    $("m-exo").textContent = "Séance terminée 👏";
+    ["m-temps", "m-info", "m-suivant"].forEach(id => $(id).textContent = "");
+    $("m-pause").hidden = $("m-passer").hidden = true;
+    return;
+  }
+  m.i++; m.reste = m.exos[m.i].duree * 1000; demarrer();
+}
+async function verrouiller() {
+  try { m.verrou = await navigator.wakeLock?.request("screen"); } catch { /* facultatif */ }
+}
+function ouvrir(exos) {
+  pause();
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (Audio && !m.audio) m.audio = new Audio();
+  m.audio?.resume();
+  Object.assign(m, { exos, i: 0, reste: exos[0].duree * 1000 });
+  $("m-passer").hidden = false;
+  $("minuteur").classList.remove("cache");
+  demarrer(); verrouiller();
+}
+function fermer() {
+  pause(); $("minuteur").classList.add("cache");
+  m.verrou?.release(); m.verrou = null;
+}
+
+// ===== SAUVEGARDE EN FICHIER =====
+function exporter() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 5, reglages: cfg, journal, badminton: badSem })], { type: "application/json" }));
+  a.download = `sauvegarde-entrainement-${ecrireDate(new Date())}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function importer(fichier) {
+  try {
+    const d = JSON.parse(await fichier.text());
+    const versionOk = d.version === 4 || d.version === 5;
+    if (!versionOk || typeof d.journal !== "object" || !d.journal) throw new Error();
+    if (!confirm("Remplacer les données actuelles par cette sauvegarde ?")) return;
+    ecrire(CLE_JOURNAL, d.journal);
+    if (d.reglages) ecrire(CLE_REGLAGES, d.reglages);
+    if (d.badminton) ecrire(CLE_BAD, d.badminton);
+    location.reload();
+  } catch { $("message").textContent = "Ce fichier n'est pas une sauvegarde valide."; }
+}
+
+// ===== INITIALISATION =====
+document.addEventListener("DOMContentLoaded", () => {
+  journal = lireJournal();
+  if (!Object.keys(journal).length) { // reprend les séances cochées de l'ancienne version
+    const anciennes = lire("planEntrainementFaites", []);
+    if (Array.isArray(anciennes)) anciennes.forEach(c => { journal[c] = { fait: true }; });
+  }
+  badSem = objetSain(lire(CLE_BAD, {}));
+
+  const sauvegarde = lire(CLE_REGLAGES, null);
+  if (sauvegarde) appliquerReglages(configSaine(sauvegarde));
+  majRepos();
+  if (sauvegarde && configSaine(sauvegarde).debut) {
+    cfg = configSaine(sauvegarde);
+    $("reglages").open = false;
+    allerAujourdhui(); afficher();
+  }
+
+  $("badminton").addEventListener("change", majRepos);
+  $("generer").addEventListener("click", generer);
+  $("prec").addEventListener("click", () => { semaineVue--; afficher(); });
+  $("suiv").addEventListener("click", () => { semaineVue++; afficher(); });
+  $("auj").addEventListener("click", () => { allerAujourdhui(); afficher(); });
+  $("imprimer").addEventListener("click", () => window.print());
+  $("exporter").addEventListener("click", exporter);
+  $("importer").addEventListener("change", e => e.target.files[0] && importer(e.target.files[0]));
+  $("m-pause").addEventListener("click", () => { if (m.id) { pause(); dessiner(); } else demarrer(); });
+  $("m-passer").addEventListener("click", suivant);
+  $("m-fermer").addEventListener("click", fermer);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !$("minuteur").classList.contains("cache")) verrouiller();
+  });
+
+  const contexte = el => {
+    const bloc = el.closest(".jour");
+    const s = plan[semaineVue];
+    if (!bloc || !s) return { s: null, j: null };
+    return { s, j: s.jours.find(j => ecrireDate(j.date) === bloc.dataset.date) };
+  };
+
+  $("plan").addEventListener("toggle", e => {
+    const d = e.target.dataset?.date;
+    if (d) e.target.open ? ouverts.add(d) : ouverts.delete(d);
+  }, true);
+
+  $("plan").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const { j } = contexte(b);
+    if (!j) return;
+    if (b.matches(".lancer")) ouvrir(j.exos);
+    if (b.matches(".partager")) partager(j);
+    if (b.matches(".note")) { entree(j.cle).ressenti = b.dataset.note; sauverJournal(); afficher(); }
+    if (b.matches(".changer")) {
+      const base = b.dataset.base;
+      const presents = j.exos.filter(x => x.id && x.base !== base).map(x => x.id);
+      const actuel = j.exos.find(x => x.base === base)?.id;
+      const origine = trouverExo(base);
+      const liste = [origine, ...alternatives(origine, cfg.materiel, NIVEAUX[cfg.niveau].max)]
+        .filter(x => !presents.includes(x.id));
+      if (liste.length < 2) { alert("Aucune autre alternative avec ton matériel et ton niveau."); return; }
+      const suivantExo = liste[(liste.findIndex(x => x.id === actuel) + 1) % liste.length];
+      (entree(j.cle).remplacements ??= {})[base] = suivantExo.id;
+      sauverJournal(); afficher();
+    }
+  });
+
+  $("plan").addEventListener("input", e => {
+    if (e.target.matches(".dplus")) {
+      entree(contexte(e.target).j.cle).dplus = e.target.value;
+      sauverJournal(); return;
+    }
+    const { champ, k } = e.target.dataset;
+    if (!champ) return;
+    const { j } = contexte(e.target);
+    if (!j) return;
+    const v = ((entree(j.cle).saisies ??= {})[k] ??= {});
+    v[champ] = champ === "coche" ? e.target.checked : e.target.value;
+    sauverJournal();
+  });
+
+  $("plan").addEventListener("change", e => {
+    if (e.target.matches(".seance-faite")) {
+      const { j } = contexte(e.target);
+      if (!j) return;
+      entree(j.cle).fait = e.target.checked;
+      sauverJournal(); afficher();
+    }
+    if (e.target.matches(".echanger") && e.target.value) {
+      const { j } = contexte(e.target);
+      if (!j) return;
+      cfg.echanges = [...(cfg.echanges || []), [ecrireDate(j.date), e.target.value]];
+      ecrire(CLE_REGLAGES, cfg); afficher();
+    }
+    if (e.target.matches(".bad-semaine")) {
+      badSem[e.target.dataset.lundi] = e.target.value;
+      ecrire(CLE_BAD, badSem);
+      afficher();
+    }
+    window.dispatchEvent(new Event("plan-data-changed"));
+  });
+
+  // Impression : toutes les semaines, séances ouvertes, puis retour à l'affichage normal
+  let avantImpression = null;
+  window.addEventListener("beforeprint", () => {
+    if (!plan.length) return;
+    avantImpression = [...ouverts];
+    $("plan").innerHTML = plan.map(htmlSemaine).join("");
+    document.querySelectorAll("#plan .jour").forEach(d => d.open = true);
+  });
+  window.addEventListener("afterprint", () => {
+    if (!avantImpression) return;
+    const garder = avantImpression;
+    avantImpression = null;
+    ouverts.clear();
+    garder.forEach(d => ouverts.add(d));
+    afficher();
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
+  }
+});
