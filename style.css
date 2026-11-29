@@ -101,3 +101,16 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 /* Le compte reprend le repli natif des réglages (<details>/<summary>). */
 #comptes > summary { cursor:pointer; font-weight:bold; padding:4px 0; }
 #comptes .note-locale { display:block; color:#62776b; margin:8px 0; line-height:1.45; }
+
+.partage-plans { margin-top:14px; padding:14px; background:#f3f7f1; border:1px solid #e1eade; border-radius:10px; }
+.partage-plans h3 { margin:0 0 8px; color:#163a30; font:700 1.05em Georgia,serif; }
+.actions-partage { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.actions-partage button { margin:0; }
+.zone-import { margin-top:12px; padding-top:8px; border-top:1px solid #dce8dc; }
+.zone-import textarea { display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:10px; border:1px solid #ccc; border-radius:6px; font: .82em ui-monospace,monospace; resize:vertical; }
+.import-apercu { margin-top:12px; padding:12px; background:#fff; border-radius:8px; border-left:3px solid #17664f; }
+.import-apercu h4 { margin:0 0 6px; }
+#import-details { color:#49685a; font-size:.9em; line-height:1.5; margin-bottom:10px; }
+#import-message { margin:8px 0 0; color:#49685a; font-size:.9em; }
+#import-message.erreur { color:#9b322c; }
+#creer-profil-import { background:#e7f2eb; color:#17664f; }
