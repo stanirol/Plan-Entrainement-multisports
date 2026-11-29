@@ -97,3 +97,7 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 .actions-plan button { margin:0; padding:7px 8px; font-size:.75em; }
 .actions-plan .danger { background:#f9e7e3; color:#963d32; }
 @media(max-width:540px) { .compte-entete { align-items:flex-start; } .plans-entete { align-items:center; } .plan-enregistre { align-items:flex-start; flex-direction:column; } .actions-plan { justify-content:flex-start; } }
+
+/* Le compte reprend le repli natif des réglages (<details>/<summary>). */
+#comptes > summary { cursor:pointer; font-weight:bold; padding:4px 0; }
+#comptes .note-locale { display:block; color:#62776b; margin:8px 0; line-height:1.45; }
