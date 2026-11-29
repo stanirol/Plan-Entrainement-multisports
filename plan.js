@@ -114,8 +114,11 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0) {
   j[6] = "sortie_longue";
   // Sans badminton, garder ses créneaux habituels comme alternatives, sans toucher au repos.
   if (sansBadminton) {
-    const alternatives = materiel.includes("velo") ? ["velo", "renfo", "corde"]
-      : materiel.includes("corde") ? ["corde", "renfo"] : ["renfo"];
+    const alternatives = [
+      ...(materiel.includes("velo") ? ["velo"] : []),
+      ...(materiel.includes("corde") ? ["corde"] : []),
+      "renfo"
+    ];
     joursBadChoisis.forEach((i, k) => { if (!j[i]) j[i] = alternatives[(numero + k - 1) % alternatives.length]; });
   }
 
@@ -287,14 +290,29 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     if (allege || affutage) { facteur *= 0.7; longueSemaine *= 0.7; }
     else { montee++; longue = Math.min(longueMax, longue * 1.1); }
 
-    const bad = cfg.badmintonAbsent === true ? cfg.badminton : (["aucun", "mardi", "jeudi", "deux"].includes(badSem[ecrireDate(lundi)]) ? badSem[ecrireDate(lundi)] : cfg.badminton);
+    // Le choix hebdomadaire est ignoré en mode sans badminton, mais le réglage général
+    // sert à identifier les créneaux à remplacer par vélo/corde/renfo.
+    const badmintonChoisi = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[ecrireDate(lundi)]) ? badSem[ecrireDate(lundi)] : cfg.badminton;
+    const badmintonPlanifie = cfg.badmintonAbsent === true ? "aucun" : badmintonChoisi;
     const natation = cfg.natationActive === false ? 0 : Number.isInteger(Number(natSem[ecrireDate(lundi)])) ? Math.max(0, Math.min(6, Number(natSem[ecrireDate(lundi)]))) : Math.max(0, Math.min(6, Number(cfg.natation) || 0));
-    const types = planSemaine({ ...cfg, badminton: bad }, s, allege, affutage, natation);
+    const types = planSemaine({ ...cfg, badminton: badmintonChoisi }, s, allege, affutage, natation);
     // Séances déplacées par l'utilisateur
     (cfg.echanges || []).forEach(([a, b]) => {
       const i = ecartJours(lundi, lireDate(a)), k = ecartJours(lundi, lireDate(b));
       if (i >= 0 && i < 7 && k >= 0 && k < 7) [types[i], types[k]] = [types[k], types[i]];
     });
+    // Défense en profondeur : un ancien échange peut sinon réintroduire une séance badminton.
+    if (cfg.badmintonAbsent === true) {
+      const alternatives = [
+        ...(materiel.includes("velo") ? ["velo"] : []),
+        ...(materiel.includes("corde") ? ["corde"] : []),
+        "renfo"
+      ];
+      let remplacement = 0;
+      for (let i = 0; i < types.length; i++) {
+        if (types[i] === "badminton") types[i] = alternatives[remplacement++ % alternatives.length];
+      }
+    }
     const natJoursExplicites = cfg.natationActive === false ? null : Object.prototype.hasOwnProperty.call(natJoursSem || {}, ecrireDate(lundi))
       ? (Array.isArray(natJoursSem[ecrireDate(lundi)]) ? [...new Set(natJoursSem[ecrireDate(lundi)].filter(i => Number.isInteger(i) && i >= 0 && i <= 6))] : [])
       : null;
@@ -327,7 +345,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
         ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, longueSemaine * a / longueMax) / 50) * 50 : 0;
       return { jour: JOURS[i], date, cle, type, exos, dplus };
     });
-    plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: bad, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, jours });
+    plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, jours });
   }
   return plan;
 }

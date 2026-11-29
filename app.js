@@ -243,7 +243,7 @@ function htmlSemaine(s, i) {
   if (s.estCourse) titre += " 🎯";
   return `<article class="semaine${s.estCourse ? " semaine-course" : ""}" data-s="${i}">
     <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
-    <div class="legende-sports"><span class="leg-badminton">🏸 Badminton · intense</span>${natationActive() ? '<span class="leg-natation">🏊 Natation · cardio</span>' : ""}</div>
+    <div class="legende-sports">${cfg?.badmintonAbsent ? "" : '<span class="leg-badminton">🏸 Badminton · intense</span>'}${natationActive() ? '<span class="leg-natation">🏊 Natation · cardio</span>' : ""}</div>
     ${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
 }
 
@@ -289,6 +289,8 @@ function appliquerReglages(r) {
 function majBadminton() {
   const absent = $("badmintonAbsent").checked;
   $("badminton").disabled = absent;
+  const globalWrap = $("badminton-wrap");
+  if (globalWrap) globalWrap.hidden = absent;
   document.querySelectorAll(".bad-semaine-wrap").forEach(w => {
     w.hidden = absent;
     const select = w.querySelector(".bad-semaine");
