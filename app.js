@@ -60,6 +60,7 @@ function configSaine(source) {
   const niveaux = ["debutant", "intermediaire", "avance"];
   return {
     natation: Number.isInteger(Number(source.natation)) && Number(source.natation) >= 0 && Number(source.natation) <= 6 ? Number(source.natation) : 0,
+    natationActive: typeof source.natationActive === "boolean" ? source.natationActive : null,
     semaines: Math.min(52, Math.max(1, parseInt(source.semaines, 10) || 8)),
     niveau: niveaux.indexOf(source.niveau) >= 0 ? source.niveau : "intermediaire",
     course: typeof source.course === "string" ? source.course : "",
@@ -205,6 +206,12 @@ function htmlNatation(s) {
     <select class="nat-semaine" data-lundi="${cle}">${Array.from({length:7}, (_,n) => `<option value="${n}" ${actuel === n ? "selected" : ""}>${n} séance${n > 1 ? "s" : ""}</option>`).join("")}</select></label>`;
 }
 
+function natationActive() {
+  if (cfg?.natationActive === true) return true;
+  if (cfg?.natationActive === false) return false;
+  return Number(cfg?.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0);
+}
+
 function htmlSemaine(s, i) {
   let titre = `Semaine ${s.numero} / ${plan.length}`;
   if (s.allege) titre += " (allégée)";
@@ -212,8 +219,8 @@ function htmlSemaine(s, i) {
   if (s.estCourse) titre += " 🎯";
   return `<article class="semaine${s.estCourse ? " semaine-course" : ""}" data-s="${i}">
     <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
-    <div class="legende-sports"><span class="leg-badminton">🏸 Badminton · intense</span><span class="leg-natation">🏊 Natation · cardio</span></div>
-    ${htmlBadminton(s)}${htmlNatation(s)}${s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
+    <div class="legende-sports"><span class="leg-badminton">🏸 Badminton · intense</span>${natationActive() ? '<span class="leg-natation">🏊 Natation · cardio</span>' : ""}</div>
+    ${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
 }
 
 function afficher() {
@@ -250,6 +257,7 @@ function allerAujourdhui() {
 const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele"];
 function appliquerReglages(r) {
   CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = r[id]; });
+  $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
   if (Array.isArray(r.materiel)) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
 }
 function majRepos() {
@@ -260,6 +268,7 @@ function majRepos() {
 function generer() {
   try {
   const r = {}; CHAMPS.forEach(id => { r[id] = $(id).value; });
+  r.natationActive = $("natationActive").checked;
   const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
   if (cal.erreur) { $("message").textContent = cal.erreur; return; }
   const avis = [];
@@ -273,7 +282,7 @@ function generer() {
   $("message").textContent = avis.join(" ");
   $("semaines").value = cal.semaines;
   const debut = ecrireDate(cal.debut);
-  const memeRepartition = cfg && ["niveau", "badminton", "repos", "distance"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
+  const memeRepartition = cfg && ["niveau", "badminton", "natationActive", "repos", "distance"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
   cfg = { ...r, semaines: cal.semaines, repos: Number(r.repos), debut,
     materiel: [...document.querySelectorAll("[name=materiel]:checked")].map(c => c.value),
     echanges: memeRepartition ? cfg.echanges || [] : [] };
@@ -372,6 +381,16 @@ async function importer(fichier) {
     ecrire(CLE_NAT, objetSain(d.natation));
     location.reload();
   } catch { $("message").textContent = "Ce fichier n'est pas une sauvegarde valide."; }
+}
+
+function afficherNagesLibres() {
+  const el = $("nage-libre-liste"); if (!el) return;
+  const items = Object.entries(journal).filter(([, v]) => v && v.sportLibre === "natation").sort(([a], [b]) => b.localeCompare(a));
+  el.innerHTML = items.length ? `<ul class="nage-libre-items">${items.map(([cle, v]) => {
+    const date = cle.split("|")[1];
+    const distance = Number(v.distanceMetres) > 0 ? ` · ${esc(v.distanceMetres)} m` : "";
+    return `<li><span><strong>${esc(formatDate(lireDate(date)))}</strong> · ${esc(v.dureeMinutes)} min${distance}</span><button type="button" class="petit" data-supprimer-nage="${esc(cle)}" aria-label="Supprimer la séance du ${esc(formatDate(lireDate(date)))}">Supprimer</button></li>`;
+  }).join("")}</ul>` : `<p class="gris">Aucune séance de natation libre enregistrée.</p>`;
 }
 
 // ===== INITIALISATION =====
@@ -495,6 +514,24 @@ document.addEventListener("DOMContentLoaded", () => {
     ouverts.clear();
     garder.forEach(d => ouverts.add(d));
     afficher();
+  });
+
+  // Natation libre : journalisée dans le même stockage que les autres séances, sans toucher au plan.
+  const dateNage = $("nage-date");
+  if (dateNage) dateNage.value = ecrireDate(new Date());
+  afficherNagesLibres();
+  window.addEventListener("plan-data-changed", afficherNagesLibres);
+  $("form-nage-libre").addEventListener("submit", e => {
+    e.preventDefault();
+    const date = dateNage.value, duree = Number($("nage-duree").value), distance = $("nage-distance").value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(duree) || duree < 1 || duree > 1440 || (distance !== "" && (!Number.isFinite(Number(distance)) || Number(distance) < 0))) return;
+    const cle = `extra|${date}|natation|${Date.now()}`;
+    journal[cle] = { fait: true, sportLibre: "natation", dureeMinutes: duree, distanceMetres: distance === "" ? null : Number(distance) };
+    sauverJournal(); $("nage-duree").value = ""; $("nage-distance").value = ""; afficherNagesLibres();
+  });
+  $("nage-libre-liste").addEventListener("click", e => {
+    const b = e.target.closest("button[data-supprimer-nage]"); if (!b) return;
+    delete journal[b.dataset.supprimerNage]; sauverJournal(); afficherNagesLibres();
   });
 
   if ("serviceWorker" in navigator) {

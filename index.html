@@ -80,7 +80,8 @@
           <option value="jeudi">Jeudi uniquement</option><option value="deux" selected>Mardi et jeudi</option>
         </select>
       </label>
-      <p class="aide-sport">La natation se réévalue dans chaque semaine affichée. Elle compte comme cardio ; le plan protège le repos, la sortie longue et les séances intenses.</p>
+      <label class="ligne sport-option"><input type="checkbox" id="natationActive"> Je pratique aussi la natation</label>
+      <p class="aide-sport">Si activée, la natation peut être programmée semaine par semaine comme un sport supplémentaire. Le plan protège le repos, la sortie longue et les séances intenses.</p>
       <label>Jour de repos
         <select id="repos">
           <option value="0">Lundi</option><option value="1">Mardi</option><option value="2">Mercredi</option>
@@ -111,6 +112,17 @@
       <button id="imprimer" aria-label="Imprimer">🖨</button>
     </nav>
     <section id="plan"></section>
+    <section class="carte nage-libre" aria-labelledby="titre-nage-libre">
+      <h2 id="titre-nage-libre">🏊 Séance de natation hors plan</h2>
+      <p class="aide-sport">Enregistre une nage libre sans modifier ton programme hebdomadaire.</p>
+      <form id="form-nage-libre">
+        <label>Date<input type="date" id="nage-date" required></label>
+        <label>Durée (minutes)<input type="number" id="nage-duree" min="1" max="1440" step="1" inputmode="numeric" placeholder="ex. 35" required></label>
+        <label>Distance (m, facultatif)<input type="number" id="nage-distance" min="0" step="1" inputmode="numeric" placeholder="ex. 1200"></label>
+        <button type="submit">Enregistrer la séance</button>
+      </form>
+      <div id="nage-libre-liste" aria-live="polite"></div>
+    </section>
     <footer><small>Application autonome : aucune donnée de profil n’est envoyée en ligne.</small></footer>
   </main>
   <div id="minuteur" class="cache" role="dialog" aria-label="Minuteur">

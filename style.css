@@ -126,3 +126,14 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 .legende-sports span { padding:4px 8px; border-radius:999px; }
 .leg-badminton { background:#fff0d2; color:#704b0c; }
 .leg-natation { background:#dff1f6; color:#12677a; }
+
+/* Natation supplémentaire et nage libre */
+.sport-option { padding:10px 12px; border:1px solid #cfe3e8; border-radius:9px; background:#f0f8f9; color:#155d6b; font-weight:700; }
+.sport-option input { margin-right:8px; accent-color:#1686a0; }
+.nage-libre { margin-top:16px; border:1px solid #d6e7e8; }
+.nage-libre h2 { margin:0; color:#155d6b; font:700 1.12em Georgia,serif; }
+.nage-libre form { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:0 10px; align-items:end; }
+.nage-libre form button { grid-column:1/-1; justify-self:start; }
+.nage-libre-items { list-style:none; padding:0; margin:12px 0 0; }
+.nage-libre-items li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 0; border-top:1px solid #e5eeee; }
+.nage-libre-items button { flex:none; }

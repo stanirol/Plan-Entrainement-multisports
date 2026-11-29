@@ -279,7 +279,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     else { montee++; longue = Math.min(longueMax, longue * 1.1); }
 
     const bad = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[ecrireDate(lundi)]) ? badSem[ecrireDate(lundi)] : cfg.badminton;
-    const natation = Number.isInteger(Number(natSem[ecrireDate(lundi)])) ? Math.max(0, Math.min(6, Number(natSem[ecrireDate(lundi)]))) : Math.max(0, Math.min(6, Number(cfg.natation) || 0));
+    const natation = cfg.natationActive === false ? 0 : Number.isInteger(Number(natSem[ecrireDate(lundi)])) ? Math.max(0, Math.min(6, Number(natSem[ecrireDate(lundi)]))) : Math.max(0, Math.min(6, Number(cfg.natation) || 0));
     const types = planSemaine({ ...cfg, badminton: bad }, s, allege, affutage, natation);
     // Séances déplacées par l'utilisateur
     (cfg.echanges || []).forEach(([a, b]) => {
