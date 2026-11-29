@@ -15,11 +15,12 @@ const TYPES = {
   cotes:         { nom: "⛰️ Côtes",             desc: "Montées répétées sur une pente régulière, retour en descente souple", effort: "7-8/10 en montée" },
   enchainement:  { nom: "🥾 Enchaînement trail", desc: "Veille de la sortie longue : habituer les jambes à courir fatiguées. Reste très facile.", effort: "3/10" },
   badminton:     { nom: "🏸 Badminton",          desc: "Match ou entraînement, échauffement inclus", effort: "compte comme une séance intense" },
+  natation:      { nom: "🏊 Natation",           desc: "Nage, technique et endurance", effort: "charge cardio modérée à soutenue" },
   course:        { nom: "🎯 Jour de course",     desc: "C'est le grand jour, pars tranquillement !", effort: "" },
   repos:         { nom: "🛌 Repos",              desc: "Journée de récupération complète", effort: "" }
 };
 const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
-const INTENSES = ["badminton", "fractionne", "seuil", "cotes", "course"];
+const INTENSES = ["badminton", "natation", "fractionne", "seuil", "cotes", "course"];
 
 const NIVEAUX = {
   debutant:      { endurance: 25, longue: 35, reps: 4, tours: 2, base: 8,  max: 1 },
@@ -98,7 +99,7 @@ function formatAllure(s) {
 }
 
 // ===== RÉPARTITION D'UNE SEMAINE =====
-function planSemaine(cfg, numero, allege, affutage = false) {
+function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0) {
   const { niveau, badminton, materiel } = cfg;
   const j = Array(7).fill(null);
   const joursBad = badminton === "deux" ? [1, 3] : badminton === "mardi" ? [1] : badminton === "jeudi" ? [3] : [];
@@ -116,7 +117,7 @@ function planSemaine(cfg, numero, allege, affutage = false) {
   };
   // Une seule séance de course intense, jamais à côté d'un jour de badminton.
   // Avec deux badmintons, l'intensité est déjà suffisante.
-  if (niveau !== "debutant" && !allege && badminton !== "deux") {
+  if (niveau !== "debutant" && !allege && badminton !== "deux" && Number(nbNatation) < 2) {
     placer([1, 3, 2, 4], numero % 2 ? (OBJECTIFS[cfg.distance]?.trail ? "cotes" : "fractionne") : "seuil",
       i => j[i - 1] !== "badminton" && j[i + 1] !== "badminton");
   }
@@ -132,7 +133,24 @@ function planSemaine(cfg, numero, allege, affutage = false) {
   // Cardio complémentaire sur les jours encore libres (un seul)
   const choix = ["velo", "rameur", "corde"].filter(t =>
     materiel.includes(t) && !(t === "corde" && (niveau === "debutant" || allege)));
-  if (niveau !== "debutant" && choix.length) placer([5, 0, 4, 2, 3, 1], choix[(numero - 1) % choix.length]);
+  if (niveau !== "debutant" && choix.length && !(Number(nbNatation) > 0)) placer([5, 0, 4, 2, 3, 1], choix[(numero - 1) % choix.length]);
+  // Natation : réévaluée semaine par semaine. Elle remplace d'abord les compléments
+  // cardio, puis les séances secondaires; repos, sortie longue et séances intenses restent protégés.
+  const natationJours = [];
+  const preferes = [5, 0, 4, 2, 3, 1];
+  const candidatsNatation = preferes.filter(i => !(OBJECTIFS[cfg.distance]?.trail && numero % 2 === 1 && !allege && !affutage && i === 5) &&
+    !["repos", "sortie_longue", "badminton", "fractionne", "seuil", "cotes", "course"].includes(j[i]));
+  const remplaçables = ["velo", "rameur", "corde", "gainage", "endurance", "renfo", "pliometrie"];
+  for (let k = 0; k < Math.max(0, Math.min(6, Number(nbNatation) || 0)); k++) {
+    // Natation jamais le même jour ni la veille/le lendemain d'une charge intense.
+    const i = candidatsNatation.find(i => !natationJours.includes(i) &&
+      ![i - 1, i + 1].some(x => x >= 0 && x < 7 && [...INTENSES, "sortie_longue", "enchainement", "renfo", "pliometrie", "natation"].includes(j[x])));
+    if (i === undefined) break;
+    if (remplaçables.includes(j[i])) j[i] = "natation";
+    else if (!j[i]) j[i] = "natation";
+    else continue;
+    natationJours.push(i);
+  }
   // Deux sorties de suite une semaine de charge sur deux (trail, hors débutant)
   if (OBJECTIFS[cfg.distance]?.trail && niveau !== "debutant" && !allege && !affutage && numero % 2 === 1 && repos !== 5) j[5] = "enchainement";
   return j.map(t => t || "repos");
@@ -214,6 +232,10 @@ function exercices(type, cfg, o) {
     case "velo": return [etape("Échauffement progressif", 300), etape("Pédalage souple", min((leger ? 15 : 25) * facteur)), etape("Retour au calme", 300)];
     case "rameur": return [etape("Échauffement léger", 300), ...repeter(leger ? 2 : 4, [etape("Rythme régulier", 180), etape("Récupération active", 120)]), etape("Retour au calme", 180)];
     case "corde": return [etape("Échauffement sautillements", 120), ...repeter(leger ? 4 : 6, [etape("Sauts", 30), etape("Repos", 30)]), etape("Retour au calme", 120)];
+    case "natation": return leger
+      ? [etape("Échauffement nage facile", 300), etape("Technique : éducatifs souples", 480), etape("Séries faciles : 4 × 2 min", 480), etape("Repos entre les séries", 240), etape("Retour au calme", 180)]
+      : [etape("Échauffement nage facile", 600), etape("Technique : éducatifs (rattrapé, respiration, jambes)", 600),
+        ...repeter(4, [etape("Série endurance soutenue", 240), etape("Repos / nage très lente", 60)]), etape("Retour au calme", 300)];
     case "badminton": return leger
       ? [etape("Échauffement et mobilité", 600), etape("Jeu tranquille", 1800), etape("Étirements", 300)]
       : [etape("Échauffement et mobilité", 600), etape("Déplacements au filet", 900), etape("Matchs ou entraînement", 2100), etape("Étirements", 300)];
@@ -232,10 +254,10 @@ function ajustement(journal) {
 }
 
 // ===== GÉNÉRATION DU PLAN =====
-function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
+function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
   const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
-  cfg = { semaines: 8, badminton: "aucun", repos: 4, distance: "", course: "", denivele: 0, echanges: [], ...cfg, materiel };
+  cfg = { semaines: 8, badminton: "aucun", natation: 0, repos: 4, distance: "", course: "", denivele: 0, echanges: [], ...cfg, materiel };
   const debut = cfg.debut ? lireDate(cfg.debut) : lundiDe(aujourdhui);
   const course = cfg.course ? lireDate(cfg.course) : null;
   const obj = OBJECTIFS[cfg.distance];
@@ -257,7 +279,8 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
     else { montee++; longue = Math.min(longueMax, longue * 1.1); }
 
     const bad = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[ecrireDate(lundi)]) ? badSem[ecrireDate(lundi)] : cfg.badminton;
-    const types = planSemaine({ ...cfg, badminton: bad }, s, allege, affutage);
+    const natation = Number.isInteger(Number(natSem[ecrireDate(lundi)])) ? Math.max(0, Math.min(6, Number(natSem[ecrireDate(lundi)]))) : Math.max(0, Math.min(6, Number(cfg.natation) || 0));
+    const types = planSemaine({ ...cfg, badminton: bad }, s, allege, affutage, natation);
     // Séances déplacées par l'utilisateur
     (cfg.echanges || []).forEach(([a, b]) => {
       const i = ecartJours(lundi, lireDate(a)), k = ecartJours(lundi, lireDate(b));
@@ -274,7 +297,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
         else if (reste <= 6) {
           leger = special = true;
           if (["fractionne", "seuil", "sortie_longue", "cotes", "enchainement"].includes(type)) type = "endurance";
-          else if (["renfo", "pliometrie", "corde", "rameur"].includes(type)) type = "gainage";
+          else if (["renfo", "pliometrie", "corde", "rameur", "natation"].includes(type)) type = "gainage";
           if (type === "badminton" && reste < 3) type = "repos";
         }
       }
@@ -291,7 +314,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}) {
         ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, longueSemaine * a / longueMax) / 50) * 50 : 0;
       return { jour: JOURS[i], date, cle, type, exos, dplus };
     });
-    plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: bad, jours });
+    plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: bad, natation, natationDemandee: natation, jours });
   }
   return plan;
 }

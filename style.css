@@ -114,3 +114,15 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 #import-message { margin:8px 0 0; color:#49685a; font-size:.9em; }
 #import-message.erreur { color:#9b322c; }
 #creer-profil-import { background:#e7f2eb; color:#17664f; }
+
+/* Repères des sports hebdomadaires */
+.bad-semaine-wrap, .nat-semaine-wrap { display:block; margin:8px 0; padding:9px 11px; border-radius:8px; font-weight:700; }
+.bad-semaine-wrap { background:#fff6e6; border-left:4px solid #e2a33a; }
+.nat-semaine-wrap { background:#e9f6fa; border-left:4px solid #1686a0; }
+.aide-sport { margin:8px 0 4px; color:#49685a; font-size:.88em; }
+.jour.type-natation summary { background:#e9f6fa; }
+.jour.type-badminton summary { background:#fff6e6; }
+.legende-sports { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0; font-size:.82em; }
+.legende-sports span { padding:4px 8px; border-radius:999px; }
+.leg-badminton { background:#fff0d2; color:#704b0c; }
+.leg-natation { background:#dff1f6; color:#12677a; }

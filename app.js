@@ -2,21 +2,24 @@
 const CLE_REGLAGES = "planEntrainement";
 const CLE_JOURNAL = "planEntrainementJournal";
 const CLE_BAD = "planEntrainementBad";
+const CLE_NAT = "planEntrainementNatation";
 const $ = id => document.getElementById(id);
 
 let cfg = null;      // réglages du plan affiché
 let journal = {};    // séances faites, ressenti, saisies, remplacements
 let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
+let natSem = {};     // natation par semaine { "2026-11-30": 2 }
 let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
 window.planApp = {
-  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), plan: JSON.parse(JSON.stringify(plan)) }; },
+  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), plan: JSON.parse(JSON.stringify(plan)) }; },
   load(data) {
     const d = data || {};
     cfg = d.cfg ? configSaine(d.cfg) : null;
     journal = lireJournalDepuis(d.journal);
     badSem = objetSain(d.badSem);
+    natSem = objetSain(d.natSem);
     semaineVue = 0; ouverts.clear();
     if (cfg) { appliquerReglages(cfg); $("reglages").open = false; allerAujourdhui(); afficher(); }
     else { plan=[]; $("plan").innerHTML=""; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=true; }
@@ -56,6 +59,7 @@ function configSaine(source) {
   source = objetSain(source);
   const niveaux = ["debutant", "intermediaire", "avance"];
   return {
+    natation: Number.isInteger(Number(source.natation)) && Number(source.natation) >= 0 && Number(source.natation) <= 6 ? Number(source.natation) : 0,
     semaines: Math.min(52, Math.max(1, parseInt(source.semaines, 10) || 8)),
     niveau: niveaux.indexOf(source.niveau) >= 0 ? source.niveau : "intermediaire",
     course: typeof source.course === "string" ? source.course : "",
@@ -151,13 +155,13 @@ function htmlJour(j, semaine) {
       <button class="petit partager">📤 Partager</button>`;
   }
   const deplacable = !data.fait && j.type !== "course" && !(cfg.course && ecartJours(j.date, lireDate(cfg.course)) <= 6);
-  if (deplacable) {
-    const autres = semaine.jours.filter(x => x !== j && x.type !== "course" && !journal[x.cle]?.fait
+  if (deplacable && j.type !== "natation") {
+    const autres = semaine.jours.filter(x => x !== j && x.type !== "course" && x.type !== "natation" && !journal[x.cle]?.fait
       && !(cfg.course && ecartJours(x.date, lireDate(cfg.course)) <= 6));
     d += `<label class="deplacer">Échanger avec un autre jour<select class="echanger"><option value="">Choisir…</option>${autres.map(x =>
       `<option value="${ecrireDate(x.date)}">${x.jour} (${TYPES[x.type].nom})</option>`).join("")}</select></label>`;
   }
-  return `<details class="jour${data.fait ? " faite" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
+  return `<details class="jour type-${j.type}${data.fait ? " faite" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
     <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}</summary><div class="detail">${d}</div></details>`;
 }
 
@@ -176,13 +180,15 @@ function bilan(s) {
   const notes = ["facile", "correct", "dur"]
     .map(r => [r, faites.filter(j => journal[j.cle].ressenti === r).length])
     .filter(([, n]) => n).map(([r, n]) => `${n} ${r}`);
+  const nNatation = s.jours.filter(j => j.type === "natation").length;
   return `<div class="bilan"><strong>Bilan de la semaine</strong>
     <progress max="${seances.length || 1}" value="${faites.length}" aria-label="Séances faites cette semaine"></progress>
     ${faites.length} / ${seances.length} séances · ${formatDuree(minutes(faites) * 60)} sur ${formatDuree(minutes(seances) * 60)}
+    ${nNatation ? `<br>🏊 Natation : ${nNatation} séance(s) prévue(s)` : ""}
     ${notes.length ? `<br>Ressenti : ${notes.join(", ")}` : ""}</div>`;
 }
 
-// Sélecteur de badminton propre à chaque semaine
+// Réévaluation hebdomadaire du badminton et de la natation
 function htmlBadminton(s) {
   const cle = ecrireDate(s.date), actuel = s.badminton;
   const opt = (v, t) => `<option value="${v}" ${actuel === v ? "selected" : ""}>${t}</option>`;
@@ -192,6 +198,13 @@ function htmlBadminton(s) {
     </select></label>`;
 }
 
+function htmlNatation(s) {
+  const cle = ecrireDate(s.date);
+  const actuel = Object.prototype.hasOwnProperty.call(natSem, cle) ? Math.max(0, Math.min(6, Number(natSem[cle]) || 0)) : Math.max(0, Math.min(6, Number(cfg?.natation) || 0));
+  return `<label class="nat-semaine-wrap">🏊 Natation cette semaine
+    <select class="nat-semaine" data-lundi="${cle}">${Array.from({length:7}, (_,n) => `<option value="${n}" ${actuel === n ? "selected" : ""}>${n} séance${n > 1 ? "s" : ""}</option>`).join("")}</select></label>`;
+}
+
 function htmlSemaine(s, i) {
   let titre = `Semaine ${s.numero} / ${plan.length}`;
   if (s.allege) titre += " (allégée)";
@@ -199,12 +212,13 @@ function htmlSemaine(s, i) {
   if (s.estCourse) titre += " 🎯";
   return `<article class="semaine${s.estCourse ? " semaine-course" : ""}" data-s="${i}">
     <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
-    ${htmlBadminton(s)}${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
+    <div class="legende-sports"><span class="leg-badminton">🏸 Badminton · intense</span><span class="leg-natation">🏊 Natation · cardio</span></div>
+    ${htmlBadminton(s)}${htmlNatation(s)}${s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
 }
 
 function afficher() {
   if (!cfg) return;
-  plan = genererPlan(cfg, journal, new Date(), badSem);
+  plan = genererPlan(cfg, journal, new Date(), badSem, natSem);
   if (!plan.length) return;
   semaineVue = Math.min(Math.max(0, semaineVue), plan.length - 1);
   $("plan").innerHTML = htmlSemaine(plan[semaineVue], semaineVue);
@@ -341,7 +355,7 @@ function fermer() {
 // ===== SAUVEGARDE EN FICHIER =====
 function exporter() {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 5, reglages: cfg, journal, badminton: badSem })], { type: "application/json" }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 6, reglages: cfg, journal, badminton: badSem, natation: natSem })], { type: "application/json" }));
   a.download = `sauvegarde-entrainement-${ecrireDate(new Date())}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -349,12 +363,13 @@ function exporter() {
 async function importer(fichier) {
   try {
     const d = JSON.parse(await fichier.text());
-    const versionOk = d.version === 4 || d.version === 5;
+    const versionOk = d.version === 4 || d.version === 5 || d.version === 6;
     if (!versionOk || typeof d.journal !== "object" || !d.journal) throw new Error();
     if (!confirm("Remplacer les données actuelles par cette sauvegarde ?")) return;
     ecrire(CLE_JOURNAL, d.journal);
     if (d.reglages) ecrire(CLE_REGLAGES, d.reglages);
     if (d.badminton) ecrire(CLE_BAD, d.badminton);
+    ecrire(CLE_NAT, objetSain(d.natation));
     location.reload();
   } catch { $("message").textContent = "Ce fichier n'est pas une sauvegarde valide."; }
 }
@@ -367,6 +382,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (Array.isArray(anciennes)) anciennes.forEach(c => { journal[c] = { fait: true }; });
   }
   badSem = objetSain(lire(CLE_BAD, {}));
+  natSem = objetSain(lire(CLE_NAT, {}));
 
   const sauvegarde = lire(CLE_REGLAGES, null);
   if (sauvegarde) appliquerReglages(configSaine(sauvegarde));
@@ -454,6 +470,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.matches(".bad-semaine")) {
       badSem[e.target.dataset.lundi] = e.target.value;
       ecrire(CLE_BAD, badSem);
+      afficher();
+    }
+    if (e.target.matches(".nat-semaine")) {
+      natSem[e.target.dataset.lundi] = Number(e.target.value);
+      ecrire(CLE_NAT, natSem);
       afficher();
     }
     window.dispatchEvent(new Event("plan-data-changed"));
