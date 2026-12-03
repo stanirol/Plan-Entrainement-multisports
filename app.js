@@ -7,7 +7,7 @@ const CLE_NAT_JOURS = "planEntrainementNatationJours";
 const $ = id => document.getElementById(id);
 
 let cfg = null;      // réglages du plan affiché
-let journal = {};    // séances faites, ressenti, saisies, remplacements
+let journal = {};    // séances faites/manquées, ressenti, saisies, remplacements
 let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
 let natSem = {};     // nombre de séances natation/semaine (anciens profils)
 let natJoursSem = {}; // jours explicites par semaine, [] = aucun, absent = placement automatique
@@ -84,11 +84,21 @@ function ecrire(cle, v) {
   catch { $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?)."; }
 }
 const entree = cle => { if (!journal[cle] || typeof journal[cle] !== "object") journal[cle] = {}; return journal[cle]; };
+const statutJour = j => {
+  const date = ecrireDate(j.date);
+  const candidats = Object.entries(journal).filter(([k, v]) => k.startsWith(`${date}|`) && v && typeof v === "object");
+  return candidats.find(([k]) => k === j.cle)?.[1] || candidats.find(([, v]) => v.fait || v.manquee)?.[1] || {};
+};
+const entreeJour = j => {
+  const date = ecrireDate(j.date);
+  const cleExistante = Object.keys(journal).find(k => k.startsWith(`${date}|`) && (journal[k]?.fait || journal[k]?.manquee));
+  return entree(cleExistante || j.cle);
+};
 const sauverJournal = () => ecrire(CLE_JOURNAL, journal);
 
 function majProgression() {
   const seances = []; plan.forEach(s => s.jours.forEach(j => { if (j.type !== "repos") seances.push(j); }));
-  const n = seances.filter(j => journal[j.cle]?.fait).length;
+  const n = seances.filter(j => statutJour(j).fait).length;
   const pct = seances.length ? Math.round(100 * n / seances.length) : 0;
   $("progress-fill").style.width = pct + "%";
   const a = ajustement(journal);
@@ -137,7 +147,7 @@ function htmlExercices(j) {
 }
 
 function htmlJour(j, semaine) {
-  const info = TYPES[j.type], data = journal[j.cle] || {};
+  const info = TYPES[j.type], data = statutJour(j);
   const total = j.exos.reduce((t, e) => t + e.duree, 0);
   const date = ecrireDate(j.date), aujourdhui = date === ecrireDate(new Date());
   const allure = conseilAllure(j.type);
@@ -154,7 +164,8 @@ function htmlJour(j, semaine) {
     <button class="lancer">▶ Lancer le minuteur</button>`;
   if (j.type === "pliometrie") d += `<p class="alerte"><strong>⚠️ Sécurité :</strong> commence par la boîte la plus basse, vérifie sa stabilité, réceptionne en douceur et redescends en marchant.</p>`;
   if (j.type !== "repos") {
-    d += `<label class="fait"><input type="checkbox" class="seance-faite" ${data.fait ? "checked" : ""}> Séance faite</label>`;
+    d += `<label class="fait"><input type="checkbox" class="seance-faite" ${data.fait ? "checked" : ""}> Séance faite</label>
+      <label class="manquee"><input type="checkbox" class="seance-manquee" ${data.manquee ? "checked" : ""}> Séance non réalisée</label>`;
     if (data.fait) d += `<div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
       `<button class="petit note" data-note="${r}" aria-pressed="${data.ressenti === r}">${r}</button>`).join("")}</div>
       <button class="petit partager">📤 Partager</button>`;
@@ -169,7 +180,7 @@ function htmlJour(j, semaine) {
   const nages = Object.entries(journal).filter(([cle, v]) => v?.sportLibre === "natation" && cle.split("|")[1] === date);
   const detailsNages = nages.map(([cle, v]) => `<p class="nage-faite"><strong>🏊 Nage faite</strong> · ${esc(v.dureeMinutes)} min${Number(v.distanceMetres) > 0 ? ` · ${esc(v.distanceMetres)} m` : ""} <button type="button" class="petit" data-supprimer-nage="${esc(cle)}">Supprimer</button></p>`).join("");
   d += `${detailsNages}<button type="button" class="petit j-ai-nage" data-date-nage="${date}">🏊 J'ai nagé</button>`;
-  return `<details class="jour type-${j.type}${data.fait ? " faite" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
+  return `<details class="jour type-${j.type}${data.fait ? " faite" : ""}${data.manquee ? " manquee" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
     <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}</summary><div class="detail">${d}</div></details>`;
 }
 
@@ -183,10 +194,10 @@ function alerteIntensite(s) {
 // Bilan de la semaine : prévu et réalisé
 function bilan(s) {
   const seances = s.jours.filter(j => j.type !== "repos" && j.type !== "course");
-  const faites = seances.filter(j => journal[j.cle]?.fait);
+  const faites = seances.filter(j => statutJour(j).fait);
   const minutes = liste => Math.round(liste.reduce((t, j) => t + j.exos.reduce((u, e) => u + e.duree, 0), 0) / 60);
   const notes = ["facile", "correct", "dur"]
-    .map(r => [r, faites.filter(j => journal[j.cle].ressenti === r).length])
+    .map(r => [r, faites.filter(j => statutJour(j).ressenti === r).length])
     .filter(([, n]) => n).map(([r, n]) => `${n} ${r}`);
   const nNatation = s.jours.filter(j => j.type === "natation").length;
   const lundi = ecrireDate(s.date), dimanche = ecrireDate(ajouterJours(s.date, 6));
@@ -249,8 +260,17 @@ function htmlSemaine(s, i) {
 
 function afficher() {
   if (!cfg) return;
-  plan = genererPlan(cfg, journal, new Date(), badSem, natSem, natJoursSem);
+  const maintenant = new Date();
+  plan = genererPlan(cfg, journal, maintenant, badSem, natSem, natJoursSem);
   if (!plan.length) return;
+  // Allonge le même cycle progressif pour absorber les retards, sans repousser
+  // une course cible. Deux semaines tampon réduisent le risque d'une file résiduelle.
+  const manques = Object.values(journal).filter(v => v?.manquee === true).length;
+  if (manques && !cfg.course && plan.length < 52) {
+    const longueur = Math.min(52, plan.length + manques + 2);
+    plan = genererPlan({ ...cfg, semaines: longueur }, journal, maintenant, badSem, natSem, natJoursSem);
+  }
+  reorganiserSeances(plan, journal, maintenant);
   semaineVue = Math.min(Math.max(0, semaineVue), plan.length - 1);
   $("plan").innerHTML = htmlSemaine(plan[semaineVue], semaineVue);
   ["zone-progression", "navigation"].forEach(id => $(id).classList.remove("cache"));
@@ -493,7 +513,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!j) return;
     if (b.matches(".lancer")) ouvrir(j.exos);
     if (b.matches(".partager")) partager(j);
-    if (b.matches(".note")) { entree(j.cle).ressenti = b.dataset.note; sauverJournal(); afficher(); }
+    if (b.matches(".note")) { entreeJour(j).ressenti = b.dataset.note; sauverJournal(); afficher(); }
     if (b.matches(".changer")) {
       const base = b.dataset.base;
       const presents = j.exos.filter(x => x.id && x.base !== base).map(x => x.id);
@@ -526,7 +546,17 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.matches(".seance-faite")) {
       const { j } = contexte(e.target);
       if (!j) return;
-      entree(j.cle).fait = e.target.checked;
+      const data = entreeJour(j);
+      data.fait = e.target.checked;
+      if (e.target.checked) data.manquee = false;
+      sauverJournal(); afficher();
+    }
+    if (e.target.matches(".seance-manquee")) {
+      const { j } = contexte(e.target);
+      if (!j) return;
+      const data = entreeJour(j);
+      data.manquee = e.target.checked;
+      if (e.target.checked) data.fait = false;
       sauverJournal(); afficher();
     }
     if (e.target.matches(".echanger") && e.target.value) {

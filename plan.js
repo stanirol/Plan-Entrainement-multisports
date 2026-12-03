@@ -350,6 +350,58 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
   return plan;
 }
 
+// Décale en file FIFO les séances manquées vers les prochains créneaux d’entraînement.
+// Les jours de repos, séances déjà faites et séances explicitement manquées restent fixes.
+function reorganiserSeances(plan, journal = {}, aujourdhui = new Date()) {
+  const ajd = ecrireDate(aujourdhui);
+  const files = new Map();
+  const jours = plan.flatMap(s => s.jours).sort((a, b) => ecrireDate(a.date).localeCompare(ecrireDate(b.date)));
+  const statut = j => {
+    const prefixe = `${ecrireDate(j.date)}|`;
+    const entrees = Object.entries(journal).filter(([k, v]) => k.startsWith(prefixe) && v && typeof v === "object");
+    return entrees.find(([k]) => k === j.cle)?.[1] || entrees.find(([, v]) => v.fait || v.manquee)?.[1] || {};
+  };
+  const categorie = j => j.type === "repos" || j.type === "course" ? null
+    : j.type === "sortie_longue" ? "longue"
+    : INTENSES.includes(j.type) ? "intense" : "standard";
+  const payload = j => ({ type: j.type, exos: j.exos, dplus: j.dplus });
+  const ajouter = (classe, seance) => {
+    if (classe === null) return;
+    if (!files.has(classe)) files.set(classe, []);
+    files.get(classe).push(seance);
+  };
+  const replacer = (j, t) => {
+    j.type = t.type;
+    j.exos = t.exos;
+    j.dplus = t.dplus;
+    j.cle = `${ecrireDate(j.date)}|${j.type}`;
+  };
+  // Les statuts manqués des jours passés/futurs s'appliquent à la date, même si
+  // une version précédente a déjà changé le type de la séance dans son affichage.
+  for (const j of jours) {
+    const date = ecrireDate(j.date);
+    if (date < ajd && statut(j).manquee === true) ajouter(categorie(j), payload(j));
+  }
+  for (const j of jours) {
+    const date = ecrireDate(j.date), classe = categorie(j);
+    if (date < ajd || classe === null) continue;
+    const original = payload(j), data = statut(j);
+    if (data.fait) continue;
+    const file = files.get(classe) || [];
+    if (data.manquee === true) {
+      ajouter(classe, original);
+      continue;
+    }
+    if (file.length) {
+      replacer(j, file.shift());
+      file.push(original);
+      files.set(classe, file);
+    } else {
+      replacer(j, original);
+    }
+  }
+}
+
 // Dernière performance notée pour un exercice, avant une date donnée
 function dernierePerf(journal, idExo, avant) {
   const cles = Object.keys(journal).filter(k => k.slice(0, 10) < avant).sort().reverse();
@@ -364,5 +416,5 @@ function dernierePerf(journal, idExo, avant) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  TYPES, INTENSES, OBJECTIFS, NIVEAUX, calendrier, genererPlan, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices
+  TYPES, INTENSES, OBJECTIFS, NIVEAUX, calendrier, genererPlan, reorganiserSeances, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices
 };

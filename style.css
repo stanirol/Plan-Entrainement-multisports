@@ -38,6 +38,10 @@ footer a { color: #14508f; }
 .jour summary::-webkit-details-marker { display: none; }
 .jour.faite summary { background: #e6f4ea; }
 .jour.faite summary::after { content: " ✅"; }
+.jour.manquee summary { background: #fff0dc; }
+.jour.manquee summary::after { content: " · non réalisée ↪"; color: #9a4b00; font-size: .9em; }
+.manquee { color: #8a4300; }
+.manquee input { accent-color: #c56a12; }
 .detail { padding: 0 12px 12px; font-size: .95em; }
 .exos { padding: 0; list-style: none; }
 .exo { margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
