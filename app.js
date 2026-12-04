@@ -527,6 +527,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("badminton").addEventListener("change", majRepos);
   configEtirementsUI();
+  [$("comptes"), $("reglages"), $("espace-etirements")].forEach(section => {
+    const titre = section?.querySelector(":scope > summary");
+    if (!titre) return;
+    const synchroniser = () => titre.setAttribute("aria-expanded", String(section.open));
+    synchroniser();
+    section.addEventListener("toggle", synchroniser);
+  });
   $("badmintonAbsent").addEventListener("change", majBadminton);
   $("generer").addEventListener("click", generer);
   $("prec").addEventListener("click", () => { semaineVue--; afficher(); });
@@ -558,7 +565,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (b.matches("[data-supprimer-nage]")) { delete journal[b.dataset.supprimerNage]; sauverJournal(); afficher(); afficherNagesLibres(); return; }
     if (b.matches(".ouvrir-etirements")) {
       dateFocusEtirements = b.dataset.dateEtirements;
-      const zone = $("espace-etirements"); zone.hidden = false; afficherEtirements();
+      const zone = $("espace-etirements"); zone.hidden = false; zone.open = true; afficherEtirements();
       requestAnimationFrame(() => document.querySelector(`.etirement-jour[data-date="${dateFocusEtirements}"]`)?.scrollIntoView({behavior:"smooth",block:"center"}));
       return;
     }

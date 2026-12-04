@@ -17,8 +17,8 @@
 <body>
   <header><h1>Multisport</h1><p>Plan d'entraînement</p></header>
   <main>
-    <details id="comptes" class="carte compte-carte" aria-labelledby="titre-compte" open>
-      <summary>👤 <span id="titre-compte">Mon compte</span> <span id="mode-badge" class="mode-badge mode-local">Mode local · cet appareil</span></summary>
+    <details id="comptes" class="carte compte-carte" aria-labelledby="titre-compte">
+      <summary id="titre-compte" aria-expanded="false">👤 <span>Mon compte</span> <span id="mode-badge" class="mode-badge mode-local">Mode local · cet appareil</span></summary>
       <p id="compte-message" role="status" aria-live="polite">Tes données restent sur cet appareil.</p>
       <label>Profil actif<select id="profil-select"></select></label>
       <div class="boutons-compte"><input id="profil-nouveau-nom" type="text" maxlength="40" placeholder="Nom du nouveau profil" aria-label="Nom du nouveau profil"><button id="profil-creer" type="button" class="petit">Ajouter un profil</button></div>
@@ -123,12 +123,12 @@
         <div class="actions-dialog"><button type="submit">Enregistrer la séance</button><button type="button" id="fermer-dialog-nage" class="petit">Annuler</button></div>
       </form>
     </dialog>
-    <section id="espace-etirements" class="carte espace-etirements" aria-labelledby="titre-etirements" hidden>
-      <h2 id="titre-etirements">🧘 Étirements — suivi indépendant</h2>
+    <details id="espace-etirements" class="carte espace-etirements" aria-labelledby="titre-etirements" hidden>
+      <summary id="titre-etirements" aria-expanded="false">🧘 Étirements — suivi indépendant</summary>
       <p class="aide-sport">Choisis une séance par jour, coche « Fait » et note la durée réelle. Le suivi est indépendant : aucune incidence sur les séances prévues, le bilan ou les reports.</p>
       <p id="etirements-objectif" class="etirements-objectif"></p>
       <div id="etirements-semaine" class="etirements-semaine"></div>
-    </section>
+    </details>
     <section class="carte nage-libre" aria-labelledby="titre-nage-libre">
       <h2 id="titre-nage-libre">🏊 Séance de natation hors plan</h2>
       <p class="aide-sport">Enregistre une nage libre sans modifier ton programme hebdomadaire.</p>
