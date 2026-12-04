@@ -151,3 +151,25 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 .nage-faite { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; background:#e5f3f5; color:#155d6b; }
 .nage-faite button { margin:0; }
 .j-ai-nage { min-height:44px; }
+
+/* Module d'étirements indépendant */
+.etirements-reglages { margin-top:14px; border-color:#d4e6d9; background:#f3f8f2; }
+.etirements-option { background:#e8f3eb; border-color:#d2e6d7; color:#17664f; }
+.espace-etirements { margin-top:16px; border:1px solid #d8e8dc; }
+.espace-etirements h2 { margin:0; color:#17664f; font:700 1.15em Georgia,serif; }
+.etirements-objectif { color:#49685a; font-size:.9em; }
+.etirements-semaine { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; }
+.etirement-jour { border:1px solid #e1eae0; border-radius:10px; padding:10px; background:#fbfcf8; }
+.etirement-jour h3 { margin:0; color:#17664f; font-size:1em; }
+.etirement-jour h3 small { color:#65776a; font-weight:400; }
+.etirement-jour label { font-size:.88em; }
+.etirement-jour button { width:100%; margin-top:10px; }
+.etirement-jour .etirement-fait { display:flex; align-items:center; gap:8px; }
+.minuteur-etirements { position:fixed; inset:0; z-index:20; padding:24px; color:white; background:linear-gradient(145deg,#15372e,#287457); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+.minuteur-etirements[hidden] { display:none; }
+.minuteur-etirements h2 { margin:4px 0; font:700 clamp(1.5em,5vw,2.4em) Georgia,serif; }
+#etire-zone,#etire-etape { opacity:.78; }
+#etire-temps { font-size:4em; font-variant-numeric:tabular-nums; margin:10px 0; }
+#etire-consigne { max-width:540px; line-height:1.55; }
+.minuteur-etirements button { margin:6px; }
+@media print { .espace-etirements { display:none !important; } }

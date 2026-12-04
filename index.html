@@ -83,6 +83,10 @@
       </label>
       <label class="ligne sport-option"><input type="checkbox" id="natationActive"> Je pratique aussi la natation</label>
       <p class="aide-sport">Si activée, la natation peut être programmée semaine par semaine comme un sport supplémentaire. Le plan protège le repos, la sortie longue et les séances intenses.</p>
+      <fieldset class="etirements-reglages"><legend>🧘 Étirements (indépendants du plan sportif)</legend>
+        <label class="ligne sport-option etirements-option"><input type="checkbox" id="etirementsActifs"> Je fais des étirements</label>
+        <label>Fréquence souhaitée (séances par semaine)<select id="etirementsFrequence"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select></label>
+      </fieldset>
       <label>Jour de repos
         <select id="repos">
           <option value="0">Lundi</option><option value="1">Mardi</option><option value="2">Mercredi</option>
@@ -123,6 +127,12 @@
         <div class="actions-dialog"><button type="submit">Enregistrer la séance</button><button type="button" id="fermer-dialog-nage" class="petit">Annuler</button></div>
       </form>
     </dialog>
+    <section id="espace-etirements" class="carte espace-etirements" aria-labelledby="titre-etirements" hidden>
+      <h2 id="titre-etirements">🧘 Étirements — suivi indépendant</h2>
+      <p class="aide-sport">Choisis une séance par jour, coche « Fait » et note la durée réelle. Ces données n’entrent pas dans le plan, sa progression ni le report des séances manquées.</p>
+      <p id="etirements-objectif" class="etirements-objectif"></p>
+      <div id="etirements-semaine" class="etirements-semaine"></div>
+    </section>
     <section class="carte nage-libre" aria-labelledby="titre-nage-libre">
       <h2 id="titre-nage-libre">🏊 Séance de natation hors plan</h2>
       <p class="aide-sport">Enregistre une nage libre sans modifier ton programme hebdomadaire.</p>
@@ -138,7 +148,9 @@
     <p id="m-suivant"></p>
     <div><button id="m-pause">Pause</button> <button id="m-passer">Passer</button> <button id="m-fermer">Fermer</button></div>
   </div>
+  <div id="minuteur-etirements" class="minuteur-etirements" hidden role="dialog" aria-modal="true" aria-label="Guidage des étirements"><p id="etire-etape"></p><h2 id="etire-titre"></h2><p id="etire-zone"></p><p id="etire-temps">0:00</p><p id="etire-consigne"></p><div><button id="etire-pause" type="button">Pause</button><button id="etire-suivant" type="button" class="petit">Suivant</button><button id="etire-fermer" type="button" class="lien-bouton">Fermer</button></div></div>
   <script src="exercices.js"></script>
+  <script src="etirements.js"></script>
   <script src="plan.js"></script>
   <script src="app.js"></script>
   <script src="comptes.js"></script>
