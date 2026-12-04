@@ -123,6 +123,30 @@
     if (dataClone.douleurs===undefined) dataClone.douleurs={};
     return {name:p.nom.trim().slice(0,40)||"Profil importé", data:dataClone, plans:clone(p.plans||[])};
   }
+  function demanderMotDePasse({titre,message,minlength=0,autocomplete="current-password"}) {
+    return new Promise(resolve=>{
+      const dlg=$("dialog-secret"), form=$("dialog-secret-form"), input=$("dialog-secret-valeur");
+      $("dialog-secret-titre").textContent=titre; $("dialog-secret-message").textContent=message;
+      input.value=""; input.minLength=minlength; input.autocomplete=autocomplete;
+      const fini=val=>{form.removeEventListener("submit",soumettre);$("dialog-secret-annuler").removeEventListener("click",annuler);dlg.removeEventListener("cancel",cancel);dlg.close();resolve(val);};
+      const soumettre=e=>{e.preventDefault();if(minlength&&input.value.length<minlength){input.focus();return;}fini(input.value);};
+      const annuler=()=>fini(null), cancel=e=>{e.preventDefault();annuler();};
+      form.addEventListener("submit",soumettre);$("dialog-secret-annuler").addEventListener("click",annuler);dlg.addEventListener("cancel",cancel);dlg.showModal();input.focus();
+    });
+  }
+  function downloadEncrypted(envelope) {
+    const blob=new Blob([JSON.stringify(envelope,null,2)],{type:"application/json;charset=utf-8"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`plan-entrainement-chiffre-${ecrireDate(new Date())}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  async function exportEncrypted() {
+    storeLocal();
+    try {
+      const password=await demanderMotDePasse({titre:"Créer un mot de passe d’export",message:"Ce mot de passe sera nécessaire pour déchiffrer la copie, et ne peut pas être récupéré. Il ne modifie pas l’export JSON habituel.",minlength:8,autocomplete:"new-password"});
+      if(password===null)return;
+      const payload=payloadProfile(), envelope=await window.partageChiffre.encrypt(payload,password);
+      downloadEncrypted(envelope);note("Copie chiffrée exportée. Conserve son mot de passe : il est irrécupérable.");
+    } catch(err) { note("Impossible de créer l’export chiffré : "+(err?.message||"erreur inattendue."),true); }
+  }
   function downloadPayload(payload) {
     const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
     const url=URL.createObjectURL(blob), a=document.createElement("a");
@@ -174,10 +198,17 @@
         text=await file.text();
       } else {
         const code=$("code-partage").value.trim(); if(!code) throw new Error("Choisis un fichier JSON ou colle un code de partage.");
-        text=decodeBase64Utf8(code);
+        text=code.startsWith("{") ? code : decodeBase64Utf8(code);
       }
-      const parsed=JSON.parse(text); previewProfile(validatePayload(parsed));
-    } catch(err) { importError(err?.name==="SyntaxError" ? "Le contenu n’est pas un JSON valide." : (err.message||"Impossible de lire ce partage.")); }
+      let parsed=JSON.parse(text);
+      if(parsed?.format===window.partageChiffre.FORMAT) {
+        const password=$("mot-de-passe-partage").value || await demanderMotDePasse({titre:"Déchiffrer l’export",message:"Saisis le mot de passe utilisé lors de l’export. Sans lui, le fichier ne peut pas être récupéré."});
+        if(password===null)return;
+        parsed=await window.partageChiffre.decrypt(parsed,password);
+        $("mot-de-passe-partage").value="";
+      }
+      previewProfile(validatePayload(parsed));
+    } catch(err) { $("mot-de-passe-partage").value=""; importError(err?.name==="SyntaxError" ? "Le contenu n’est pas un JSON valide." : (err.message||"Impossible de lire ce partage.")); }
   }
   async function applyImported(createNew) {
     if(!importedProfile) return importError("Vérifie d’abord un fichier ou un code de partage.");
@@ -207,6 +238,7 @@
     $("profil-supprimer")?.addEventListener("click",async()=>{const profiles=localProfiles(),ids=Object.keys(profiles);if(ids.length<=1)return note("Impossible de supprimer le dernier profil.",true);const p=profiles[activeProfile];if(!(await ouvrirConfirm({titre:"Supprimer le profil",message:`Supprimer « ${p?.name||"ce profil"} » et ses plans ? Cette action est irréversible.`,danger:true})))return;delete profiles[activeProfile];const next=Object.keys(profiles)[0];writeProfiles(profiles);localStorage.setItem(ACTIVE_KEY,next);activeProfile=next;activePlanId=profiles[next]?.activePlanId||null;refreshProfiles();loadProfileData(profiles[next].data||EMPTY());refreshPlanCache();note("Profil supprimé.");});
     $("enregistrer-plan").addEventListener("click",savePlan); $("liste-plans").addEventListener("click",planAction);
     $("exporter-plan").addEventListener("click",exportProfile);
+    $("exporter-plan-chiffre").addEventListener("click",exportEncrypted);
     $("copier-code-partage").addEventListener("click",copyShareCode);
     $("ouvrir-import").addEventListener("click",()=>{ $("zone-import").hidden=false; $("import-message").textContent="Choisis un fichier ou colle un code, puis vérifie son aperçu."; $("import-message").classList.remove("erreur"); });
     $("annuler-import").addEventListener("click",()=>{ $("zone-import").hidden=true; $("import-apercu").hidden=true; importedProfile=null; });

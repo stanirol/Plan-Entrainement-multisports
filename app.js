@@ -37,8 +37,8 @@ window.planApp = {
     appliquerReglages(cfg || {});
     afficherEtirements();
     semaineVue = 0; ouverts.clear();
-    if (cfg) { appliquerReglages(cfg); $("reglages").open = false; allerAujourdhui(); afficher(); }
-    else { plan=[]; $("plan").innerHTML=""; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=true; }
+    if (cfg) { appliquerReglages(cfg); $("reglages").open = false; $("onboarding").hidden = true; localStorage.setItem("multisportOnboardingDone", "true"); allerAujourdhui(); afficher(); }
+    else { plan=[]; $("plan").innerHTML=""; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=false; }
     window.dispatchEvent(new Event("plan-data-changed"));
   }
 };
@@ -250,7 +250,7 @@ function htmlJour(j, semaine) {
   let d = `<p><em>${info.desc}</em>${info.effort ? `<br><span class="gris">Effort : ${info.effort}</span>` : ""}</p>`;
   if (allure) d += `<p class="perf">${allure}</p>`;
   if (j.type === "sortie_longue" && OBJECTIFS[cfg.distance]?.trail) {
-    if (j.dplus) d += `<p class="perf">Repère de dénivelé : environ ${j.dplus} m D+</p>`;
+    if (j.dplus) d += `<p class="perf">Repère de dénivelé : environ ${j.dplus} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>`;
     d += `<label>Dénivelé réalisé (m)<input type="number" min="0" inputmode="numeric" class="dplus" value="${esc(data.dplus)}"></label>`;
   }
   if (["sortie_longue", "enchainement"].includes(j.type) && total >= 5400)
@@ -265,7 +265,7 @@ function htmlJour(j, semaine) {
       <label class="manquee"><input type="checkbox" class="seance-manquee" data-date="${date}" ${data.manquee ? "checked" : ""}> Séance non réalisée</label>`;
     if (data.manquee) d += `<label class="raison-manquee">Raison<select class="raison" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>`;
     if (j.reportee || data.reportee) d += `<p class="badge-reportee">↪ Séance reportée à un autre créneau</p>`;
-    if (data.fait) d += `<label class="rpe-saisie">RPE (1–10)<input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10"></label><div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
+    if (data.fait) d += `<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label><div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
       `<button class="petit note" data-note="${r}" aria-pressed="${data.ressenti === r}">${r}</button>`).join("")}</div>
       <button class="petit partager">📤 Partager</button>`;
   }
@@ -395,7 +395,7 @@ function afficherAujourdhui() {
   const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
   const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
   const douleursAuj=douleurs[jour.cle]||[];
-  contenu.innerHTML = `${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-douleur">Signaler une douleur</button></div>${data.fait?`<label class="rpe-saisie">RPE (1–10)<input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10"></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
+  contenu.innerHTML = `${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-douleur">Signaler une douleur</button></div>${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
   $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
   contenu.querySelectorAll(".choix-forme").forEach(b=>b.addEventListener("click",()=>{applyFormeJour(date,b.dataset.forme,jour);afficherAujourdhui();}));
   $("forme-reset")?.addEventListener("click",()=>{delete formeJour[date];sauverFormeDouleurs();afficherAujourdhui();});
@@ -446,7 +446,7 @@ function allerAujourdhui() {
 // ===== RÉGLAGES =====
 const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele"];
 function appliquerReglages(r) {
-  CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = r[id]; });
+  CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = id === "distance" && r[id] === "" ? "general" : r[id]; });
   $("badmintonAbsent").checked = r.badmintonAbsent === true;
   majBadminton();
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
@@ -472,6 +472,11 @@ function majRepos() {
 function generer() {
   try {
   const r = {}; CHAMPS.forEach(id => { r[id] = $(id).value; });
+  if (!r.distance || !["general", ...Object.keys(OBJECTIFS)].includes(r.distance) || !["debutant", "intermediaire", "avance"].includes(r.niveau) || (!r.course && !String(r.semaines).trim())) {
+    $("message").textContent = "Choisis un objectif (y compris Forme générale), un niveau et une date de course ou une durée avant de générer.";
+    return;
+  }
+  if (r.distance === "general") r.distance = "";
   r.badmintonAbsent = $("badmintonAbsent").checked;
   r.natationActive = $("natationActive").checked;
   const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
@@ -505,7 +510,7 @@ function generer() {
 }
 
 // ===== MINUTEUR =====
-const m = { exos: [], i: 0, reste: 0, fin: 0, id: null, audioCtx: null, verrou: null, debutSession: 0, seance: null };
+const m = { exos: [], i: 0, reste: 0, fin: 0, id: null, audioCtx: null, verrou: null, debutSession: 0, seance: null, declencheur: null };
 function bip() {
   navigator.vibrate?.(200);
   if (!m.audioCtx) return;
@@ -566,6 +571,7 @@ async function verrouiller() {
 }
 function ouvrir(exos, seance = null) {
   pause();
+  m.declencheur = document.activeElement;
   m.seance = seance;
   m.debutSession = Date.now();
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -573,13 +579,15 @@ function ouvrir(exos, seance = null) {
   m.audioCtx?.resume();
   Object.assign(m, { exos, i: 0, reste: exos[0].duree * 1000 });
   $("m-passer").hidden = false;
-  $("minuteur").setAttribute("aria-modal", "true");
   $("minuteur").classList.remove("cache");
+  $("minuteur").focus();
   demarrer(); verrouiller();
 }
 function fermer() {
   pause(); enregistrerTempsMinuteur(); $("minuteur").classList.add("cache");
   m.verrou?.release(); m.verrou = null;
+  if (m.declencheur?.isConnected) m.declencheur.focus();
+  m.declencheur = null;
 }
 
 function afficherNagesLibres() {
@@ -611,7 +619,7 @@ function enregistrerEtirement(date, patch) {
   journalEtirements[date]={...old,...patch};
   ecrire(CLE_ETIREMENTS,journalEtirements);
 }
-const minuteurEtirements={steps:[],i:0,left:0,timer:null};
+const minuteurEtirements={steps:[],i:0,left:0,timer:null,declencheur:null};
 function afficherEtapeEtirement() {
   const st=minuteurEtirements.steps[minuteurEtirements.i]; if(!st){fermerMinuteurEtirement();return;}
   $("etire-titre").textContent=`${st.nom}${st.cote?" — "+st.cote:""}`;
@@ -621,8 +629,8 @@ function afficherEtapeEtirement() {
   $("etire-etape").textContent=`Étape ${minuteurEtirements.i+1} / ${minuteurEtirements.steps.length}`;
   $("etire-pause").textContent=minuteurEtirements.timer?"Pause":"Reprendre";
 }
-function lancerMinuteurEtirement(steps) { clearInterval(minuteurEtirements.timer); Object.assign(minuteurEtirements,{steps,i:0,left:steps[0]?.duree||0,timer:null}); $("minuteur-etirements").hidden=false; document.body.classList.add("etirement-en-cours"); afficherEtapeEtirement(); minuteurEtirements.timer=setInterval(()=>{if(--minuteurEtirements.left<=0){if(++minuteurEtirements.i>=minuteurEtirements.steps.length)fermerMinuteurEtirement();else minuteurEtirements.left=minuteurEtirements.steps[minuteurEtirements.i].duree;} if(!$("minuteur-etirements").hidden)afficherEtapeEtirement();},1000); afficherEtapeEtirement(); }
-function fermerMinuteurEtirement(){clearInterval(minuteurEtirements.timer);minuteurEtirements.timer=null;$("minuteur-etirements").hidden=true;document.body.classList.remove("etirement-en-cours");}
+function lancerMinuteurEtirement(steps) { clearInterval(minuteurEtirements.timer); minuteurEtirements.declencheur=document.activeElement; Object.assign(minuteurEtirements,{steps,i:0,left:steps[0]?.duree||0,timer:null}); $("minuteur-etirements").hidden=false; $("minuteur-etirements").focus(); document.body.classList.add("etirement-en-cours"); afficherEtapeEtirement(); minuteurEtirements.timer=setInterval(()=>{if(--minuteurEtirements.left<=0){if(++minuteurEtirements.i>=minuteurEtirements.steps.length)fermerMinuteurEtirement();else minuteurEtirements.left=minuteurEtirements.steps[minuteurEtirements.i].duree;} if(!$("minuteur-etirements").hidden)afficherEtapeEtirement();},1000); afficherEtapeEtirement(); }
+function fermerMinuteurEtirement(){clearInterval(minuteurEtirements.timer);minuteurEtirements.timer=null;$("minuteur-etirements").hidden=true;document.body.classList.remove("etirement-en-cours");if(minuteurEtirements.declencheur?.isConnected)minuteurEtirements.declencheur.focus();minuteurEtirements.declencheur=null;}
 function configEtirementsUI() {
   $("etirements-semaine").addEventListener("change",e=>{
     const date=e.target.dataset.date; if(!date)return;
@@ -652,6 +660,11 @@ document.addEventListener("DOMContentLoaded", () => {
   journalEtirements = objetSain(lire(CLE_ETIREMENTS, {}));
 
   const sauvegarde = lire(CLE_REGLAGES, null);
+  const onboardingDone = localStorage.getItem("multisportOnboardingDone") === "true";
+  const afficherAide = !sauvegarde && !onboardingDone;
+  if (sauvegarde && !onboardingDone) localStorage.setItem("multisportOnboardingDone", "true");
+  const aide = $("onboarding");
+  if (aide) aide.hidden = !afficherAide;
   if (sauvegarde) appliquerReglages(configSaine(sauvegarde));
   majRepos();
   if (sauvegarde && configSaine(sauvegarde).debut) {
@@ -660,6 +673,44 @@ document.addEventListener("DOMContentLoaded", () => {
     allerAujourdhui(); afficher();
   }
 
+  const onboardingEtapes = [$("onboarding-etape-1"), $("onboarding-etape-2"), $("onboarding-etape-3")];
+  function allerEtapeAide(index) {
+    onboardingEtapes.forEach((el,i)=>el.hidden=i!==index);
+    $("onboarding-etape").textContent=`Étape ${index+1} sur 3 · ${["Choisis ton objectif.","Choisis ton niveau.","Indique ton échéance ou la durée."][index]}`;
+  }
+  function fermerAide(markDone=true) { $("onboarding").hidden=true; if(markDone)localStorage.setItem("multisportOnboardingDone","true"); }
+  $("onboarding-suivant-1").addEventListener("click",()=>{const v=$("onboarding-objectif").value;if(!v){$("onboarding-objectif").focus();return;} $("distance").value=v==="general"?"general":v;allerEtapeAide(1);$("onboarding-niveau").focus();});
+  $("onboarding-retour-2").addEventListener("click",()=>allerEtapeAide(0));
+  $("onboarding-suivant-2").addEventListener("click",()=>{const v=$("onboarding-niveau").value;if(!v){$("onboarding-niveau").focus();return;} $("niveau").value=v;allerEtapeAide(2);$("onboarding-echeance").focus();});
+  $("onboarding-retour-3").addEventListener("click",()=>allerEtapeAide(1));
+  $("onboarding-echeance").addEventListener("change",()=>{$("course").value=$("onboarding-echeance").value;});
+  $("onboarding-semaines").addEventListener("input",()=>{$("semaines").value=$("onboarding-semaines").value;});
+  $("onboarding-generer").addEventListener("click",()=>{
+    const obj=$("onboarding-objectif").value, lvl=$("onboarding-niveau").value, course=$("onboarding-echeance").value, sem=$("onboarding-semaines").value.trim();
+    if(!obj||!lvl||(!course&&!sem)){ $("onboarding-etape").textContent="Complète les trois étapes, puis indique une date ou une durée avant la génération.";return; }
+    $("distance").value=obj==="general"?"general":obj; $("niveau").value=lvl; $("course").value=course;
+    if(sem)$("semaines").value=sem;
+    fermerAide(); $("reglages").open=true; generer();
+  });
+  $("onboarding-fermer").addEventListener("click",()=>fermerAide());
+  $("relancer-aide").addEventListener("click",()=>{fermerAide(false); localStorage.removeItem("multisportOnboardingDone");$("onboarding").hidden=false;allerEtapeAide(0);$("onboarding-objectif").focus();});
+  document.addEventListener("keydown",e=>{
+    const min=$("minuteur"), etire=$("minuteur-etirements");
+    if(e.key==="Escape") {
+      if(!min.classList.contains("cache")) { e.preventDefault(); fermer(); }
+      else if(!etire.hidden) { e.preventDefault(); fermerMinuteurEtirement(); }
+      return;
+    }
+    if(e.key!=="Tab")return;
+    const modal=!min.classList.contains("cache")?min:(!etire.hidden?etire:null);
+    if(!modal)return;
+    const focusableSelector = 'button:not(:disabled):not([hidden]), a[href], input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+    const controls = [...modal.querySelectorAll(focusableSelector)].filter(x => x.getClientRects().length > 0);
+    if(!controls.length){e.preventDefault();modal.focus();return;}
+    const first=controls[0],last=controls[controls.length-1];
+    if(e.shiftKey&&(document.activeElement===first||document.activeElement===modal)){e.preventDefault();last.focus();}
+    else if(!e.shiftKey&&(document.activeElement===last||document.activeElement===modal)){e.preventDefault();first.focus();}
+  });
   $("badminton").addEventListener("change", majRepos);
   configEtirementsUI();
   $("douleur-annuler").addEventListener("click",()=>$("dialog-douleur").close());

@@ -98,7 +98,7 @@
       ${barre(s.faites, s.seances, "Séances faites")}
       <p class="kpi-ligne"><span>${s.faites}/${s.seances} séances</span><span>${fmtMin(s.realise / 60)} réel (ou estimé) / ${fmtMin(s.prevu / 60)} prévus</span></p>
       ${s.manquees ? `<p class="kpi-ligne manquee">${s.manquees} manquée(s)</p>` : ""}
-      ${s.dplus ? `<p class="kpi-ligne">⛰️ ${s.dplus} m D+</p>` : ""}
+      ${s.dplus ? `<p class="kpi-ligne">⛰️ ${s.dplus} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}
       ${s.etirementsFaits ? `<p class="kpi-ligne">🧘 ${s.etirementsFaits} jour(s) d'étirements</p>` : ""}
       ${s.nagesLibres ? `<p class="kpi-ligne">🏊 ${s.nagesLibres} nage(s) libre(s) · ${fmtMin(s.dureeNages)}</p>` : ""}
       ${rMax > 1 ? `<div class="kpi-ressentis" aria-label="Ressenti">
@@ -172,7 +172,7 @@
     $("dashboard-sous-titre").textContent = `${plan.length} semaines · ${g.totaux.faites}/${g.totaux.seances} séances faites`;
     contenu.innerHTML = `
       ${alertDouleur?`<p class="alerte-douleur ${alertDouleur.niveau}" role="status" aria-live="polite">${alertDouleur.message}</p>`:""}
-      <div class="charge-resume"><h3>Charge d’entraînement</h3>${totRpe.length?`<div class="charge-cartes">${carteKpi("Charge aiguë · 7 jours",Math.round(acute),"minutes × RPE")}${carteKpi("ACWR",ratio==null?"—":ratio.toFixed(2),ratio==null?"Historique insuffisant":window.chargeEntrainement.niveauAcwr(ratio))}</div><div class="charge-histogramme" role="img" aria-label="Charge hebdomadaire calculée avec RPE">${weeks.map(w=>`<div class="charge-colonne"><span>${Math.round(w.charge)}</span><i style="height:${Math.max(3,Math.min(100,w.charge/Math.max(1,...weeks.map(x=>x.charge))*100))}%"></i><small>${w.date.slice(5)}</small></div>`).join("")}</div>`:`<p class="gris">Aucun RPE renseigné pour les séances faites.</p>`}</div>
+      <div class="charge-resume"><h3>Charge d’entraînement</h3><p class="aide-sport"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE</abbr> : effort ressenti (1–10). <abbr title="Ratio de charge aiguë/chronique">ACWR</abbr> : comparaison de charge récente et habituelle ; indicateur descriptif, pas un diagnostic.</p>${totRpe.length?`<div class="charge-cartes">${carteKpi("Charge aiguë · 7 jours",Math.round(acute),"minutes × RPE")}${carteKpi(`<abbr title="Ratio de charge aiguë/chronique">ACWR</abbr>`,ratio==null?"—":ratio.toFixed(2),ratio==null?"Historique insuffisant":window.chargeEntrainement.niveauAcwr(ratio))}</div><div class="charge-histogramme" role="img" aria-label="Charge hebdomadaire calculée avec RPE">${weeks.map(w=>`<div class="charge-colonne"><span>${Math.round(w.charge)}</span><i style="height:${Math.max(3,Math.min(100,w.charge/Math.max(1,...weeks.map(x=>x.charge))*100))}%"></i><small>${w.date.slice(5)}</small></div>`).join("")}</div>`:`<p class="gris">Aucun RPE renseigné pour les séances faites.</p>`}</div>
       <div class="carte-douleurs"><h3>Douleurs signalées</h3><strong>${douleursTotal}</strong><span>signalement(s) enregistré(s)</span></div>
       <div class="dashboard-onglets" role="tablist">
         <button role="tab" data-dash="global" class="actif" aria-selected="true">Vue d'ensemble</button>

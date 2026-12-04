@@ -399,3 +399,22 @@ body { padding-bottom: 76px; }
   .progress-bar, .kpi-barre { background: #2a3d34; }
   header { color: #e6efe9; }
 }
+
+/* WCAG AA, repère de navigation et espaces de commandes mobiles */
+.sur-titre { color:#49685a; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible { outline:3px solid #134f8d; outline-offset:3px; }
+button:hover, .petit:hover { filter:brightness(.92); }
+.lien-evitement { position:absolute; top:-100px; left:12px; z-index:100; padding:10px 14px; background:#fff; color:#123d2f; border:2px solid #123d2f; border-radius:8px; }
+.lien-evitement:focus { top:12px; }
+.onboarding { margin:0 0 16px; border:1px solid #dce8dc; }
+.onboarding h2 { margin:4px 0; }
+.onboarding button { min-height:44px; }
+#generer { position:relative; z-index:1; scroll-margin-bottom:100px; }
+main { scroll-padding-bottom:100px; }
+@media (prefers-color-scheme: dark) {
+  .sur-titre { color:#c1d9cb; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible { outline-color:#f1d28b; }
+  .lien-evitement { background:#1c2b25; color:#e6efe9; border-color:#f1d28b; }
+  .onboarding { background:#1c2b25; border-color:#2a3d34; }
+  .onboarding .aide-sport { color:#b8cfc2; }
+}
