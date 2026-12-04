@@ -327,3 +327,75 @@ body { padding-bottom: 76px; }
   .charge-colonne small { color:#9fc3b2; }
 }
 @media (prefers-reduced-motion: reduce) { .charge-colonne i { transition:none !important; } }
+
+
+/* Corrections ciblées iPhone/iPad en mode sombre : surfaces et texte à contraste explicite. */
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; }
+  body { color: #e6efe9; }
+  h2, h3, h4,
+  .semaine h3, .compte-entete h2, .plans-entete h3,
+  .aujourdhui-entete h2, .kpi-bloc h4, .nage-libre h2,
+  .etirement-jour h3, .charge-resume h3, .carte-douleurs h3 {
+    color: #e6efe9;
+  }
+  .carte, .semaine, .compte-carte, .aujourdhui-carte,
+  .kpi-carte, .kpi-semaine, .jour, .jour[open], .bilan,
+  .bad-semaine-wrap, .nat-semaine-wrap, .plan-actif,
+  .partage-plans, .import-apercu, .nage-libre, .dialog-nage,
+  .etirements-reglages, .etirement-jour, .sport-option,
+  .forme-jour, .charge-resume, .carte-douleurs, .duree-reelle,
+  .nage-faite {
+    background: #1c2b25;
+    color: #e6efe9;
+    border-color: #2a3d34;
+  }
+  .bilan, .bad-semaine-wrap, .nat-semaine-wrap, .plan-actif,
+  .partage-plans, .import-apercu, .sport-option, .nage-faite,
+  .duree-reelle { background: #1c2b25; }
+  .jour summary, .jour.faite summary, .jour.manquee summary,
+  .jour.type-badminton summary, .jour.type-natation summary {
+    background: #24372e;
+    color: #e6efe9;
+  }
+  .jour summary { color: #e6efe9; }
+  .bilan strong, .kpi-titre, .kpi-valeur, .kpi-sous, .kpi-ligne,
+  .kpi-bloc h4, .kpi-semaine-entete, .kpi-sports li,
+  .compte-entete h2, .plans-entete h3, .aujourdhui-entete h2,
+  .nage-libre h2, .etirement-jour h3, .charge-resume h3, .carte-douleurs h3,
+  .sur-titre, label, summary, .gris, .consigne, .deplacer,
+  .aide-sport, .etirements-objectif, .etirement-jour h3 small,
+  .charge-colonne small, .carte-douleurs span, .nage-libre-items li,
+  .plan-enregistre small, #compte-message, #import-details, #import-message {
+    color: #e6efe9;
+  }
+  .kpi-titre, .kpi-sous, .kpi-ligne, .sur-titre, .gris,
+  .consigne, .deplacer, .aide-sport, .etirements-objectif,
+  .etirement-jour h3 small, .charge-colonne small, .carte-douleurs span,
+  .plan-enregistre small, #compte-message, #import-details, #import-message {
+    color: #b8cfc2;
+  }
+  .kpi-valeur, .kpi-bloc h4, .kpi-sports li strong,
+  .kpi-semaines, .kpi-ligne { color: #e6efe9; }
+  .kpi-badge.ok { background: #244638; color: #b8e5cc; }
+  .kpi-badge.moyen { background: #493d22; color: #f1d28b; }
+  .kpi-badge.faible { background: #482b28; color: #f0b3a9; }
+  .kpi-ligne.manquee, .alerte, .alerte-douleur.forte { color: #f0b3a9; }
+  .manquee, .jour.manquee summary::after { color: #f1c17d; }
+  .perf, .petit { background: #24372e; color: #c1d9cb; }
+  .leg-badminton, .badge-reportee, .badge-forme,
+  .alerte-douleur.vigilance { background: #493d22; color: #f1d28b; }
+  .leg-natation { background: #203a41; color: #a8dce6; }
+  .tabs button.actif { background: #2f9d76; color: #fff; }
+  input:not([type=checkbox]), select, textarea,
+  select option, option {
+    background: #14201b;
+    color: #e6efe9;
+    border-color: #3a5146;
+  }
+  select:disabled, option:disabled { color: #9fc3b2; }
+  .lien-bouton { color: #b8d8c7; }
+  .lien-bouton:hover { background: #24372e; }
+  .progress-bar, .kpi-barre { background: #2a3d34; }
+  header { color: #e6efe9; }
+}
