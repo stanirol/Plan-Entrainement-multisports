@@ -1,9 +1,9 @@
 // Cache versionné pour forcer une installation complète et éviter les mélanges de versions.
-const CACHE_NAME = "plan-entrainement-v26";
+const CACHE_NAME = "plan-entrainement-v27";
 const PREFIX_CACHE = "plan-entrainement-";
 const FICHIERS_A_CACHER = [
   "./", "./index.html", "./style.css", "./manifest.json", "./sw.js",
-  "./app.js", "./comptes.js", "./exercices.js", "./etirements.js", "./plan.js",
+  "./app.js", "./dashboard.js", "./comptes.js", "./exercices.js", "./etirements.js", "./plan.js",
   "./icone-180.png", "./icone-192.png", "./icone-512.png"
 ];
 
@@ -25,7 +25,7 @@ self.addEventListener("activate", event => {
   })());
 });
 
-// HTML et JavaScript : réseau d'abord, même hors ligne retour au cache v26.
+// HTML et JavaScript : réseau d'abord, même hors ligne retour au cache v27.
 // Les autres ressources sont servies du cache puis téléchargées si nécessaire.
 self.addEventListener("fetch", event => {
   const req = event.request;

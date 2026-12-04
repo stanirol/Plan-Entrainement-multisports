@@ -186,3 +186,96 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 .actions-sport-jour button { flex:1 1 150px; min-height:44px; margin:0; }
 .indicateur-etirements { margin-left:6px; color:#17664f; font-size:.9em; white-space:nowrap; }
 @media print { .actions-sport-jour { display:none !important; } }
+
+
+/* ===== Vue Aujourd'hui ===== */
+.aujourdhui-carte { margin: 0 0 16px; border: 1px solid #dce8dc; padding: 16px; }
+.aujourdhui-entete { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.aujourdhui-entete h2 { margin: 2px 0 0; font: 700 1.25em Georgia, serif; color: #163a30; }
+.aujourdhui-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.aujourdhui-actions button { margin: 0; }
+.aujourdhui-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.aujourdhui-boutons button { flex: 1 1 140px; min-height: 44px; margin: 0; }
+#auj-contenu p { margin: 8px 0; }
+
+/* ===== Toast ===== */
+.toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #163a30; color: white; padding: 12px 18px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: .92em; z-index: 30; max-width: 90vw; text-align: center; animation: toast-in .2s ease; }
+.toast.toast-ok { background: #17664f; }
+.toast.toast-erreur { background: #9b322c; }
+.toast[hidden] { display: none; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ===== Onglets bas ===== */
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: white; border-top: 1px solid #dce8dc; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); z-index: 20; box-shadow: 0 -4px 16px rgba(0,0,0,.06); }
+.tabs button { flex: 1; background: transparent; color: #49685a; margin: 0; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .72em; font-weight: 600; border-radius: 8px; }
+.tabs button.actif { background: #e7f2eb; color: #17664f; }
+.tabs button span { font-size: .92em; }
+body { padding-bottom: 76px; }
+@media (min-width: 780px) { .tabs { position: static; background: transparent; border: 0; box-shadow: none; justify-content: center; margin: 8px 0 16px; } .tabs button { flex: 0 1 auto; flex-direction: row; padding: 10px 18px; font-size: .9em; background: #eef4ee; } body { padding-bottom: 0; } }
+
+/* ===== Badge plan actif / reportée ===== */
+.badge-actif { background: #17664f; color: white; font-size: .68em; padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+.plan-actif { background: #f3f9f4; border-radius: 8px; }
+.badge-reportee { background: #fff6e6; color: #805117; padding: 6px 10px; border-radius: 8px; font-size: .88em; margin: 8px 0; }
+.raison-manquee select { margin-top: 4px; }
+
+/* ===== Dashboard KPI ===== */
+.dashboard-carte { margin-top: 16px; }
+.dashboard-onglets { display: flex; gap: 6px; margin: 8px 0 14px; }
+.dashboard-onglets button { flex: 1; background: #eef4ee; color: #17664f; margin: 0; padding: 10px; font-size: .9em; }
+.dashboard-onglets button.actif { background: #17664f; color: white; }
+.dash-panneau.cache { display: none; }
+.kpi-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.kpi-carte { background: #fbfcf8; border: 1px solid #e1eade; border-radius: 12px; padding: 12px; }
+.kpi-titre { margin: 0; color: #5a826e; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; }
+.kpi-valeur { margin: 4px 0 0; font: 700 1.6em Georgia, serif; color: #163a30; }
+.kpi-sous { margin: 4px 0 8px; color: #62776b; font-size: .82em; }
+.kpi-barre { height: 8px; background: #e0e8e1; border-radius: 4px; overflow: hidden; }
+.kpi-barre-fill { height: 100%; background: linear-gradient(90deg, #17664f, #3a9b78); transition: width .4s ease; }
+.kpi-bloc { margin: 16px 0; }
+.kpi-bloc h4 { margin: 0 0 8px; color: #163a30; font: 700 1em Georgia, serif; }
+.kpi-ressentis { display: flex; gap: 2px; height: 22px; border-radius: 6px; overflow: hidden; font-size: .78em; color: white; }
+.kpi-ressentis.grand { height: 30px; font-size: .85em; }
+.kpi-ressentis span { display: flex; align-items: center; justify-content: center; min-width: 22px; }
+.kpi-ressentis .r-facile { background: #3a9b78; }
+.kpi-ressentis .r-correct { background: #c9a227; }
+.kpi-ressentis .r-dur { background: #b0453a; }
+.kpi-sports { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.kpi-sports li { display: grid; grid-template-columns: minmax(90px, 140px) 1fr auto; gap: 8px; align-items: center; font-size: .9em; }
+.kpi-sports li strong { color: #17664f; }
+.kpi-semaines { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.kpi-semaine { background: #fbfcf8; border: 1px solid #e1eade; border-radius: 12px; padding: 12px; }
+.kpi-semaine.allege { border-left: 3px solid #c9a227; }
+.kpi-semaine.affutage { border-left: 3px solid #17664f; }
+.kpi-semaine.course { border: 2px solid #17664f; }
+.kpi-semaine-entete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: .92em; }
+.kpi-badge { padding: 2px 8px; border-radius: 999px; font-size: .78em; font-weight: 700; }
+.kpi-badge.ok { background: #d9f0e2; color: #17664f; }
+.kpi-badge.moyen { background: #fff0d2; color: #805117; }
+.kpi-badge.faible { background: #f9e0dc; color: #9b322c; }
+.kpi-ligne { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0; font-size: .85em; color: #49685a; }
+.kpi-ligne.manquee { color: #9b322c; }
+
+/* ===== Navigation semaine étirements ===== */
+.etirements-nav { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 14px; }
+.etirements-nav button { margin: 0; padding: 8px 14px; }
+#etire-semaine-label { font-weight: 700; color: #17664f; }
+
+/* ===== Accessibilité : mouvement réduit & mode sombre ===== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+@media (prefers-color-scheme: dark) {
+  :root { --encre: #e6efe9; --foret: #2f9d76; --menthe: #1f3a31; --papier: #14201b; }
+  body { background: #14201b; color: #e6efe9; }
+  .carte, .semaine, .compte-carte, .aujourdhui-carte, .kpi-carte, .kpi-semaine { background: #1c2b25; border-color: #2a3d34; color: #e6efe9; }
+  .tabs { background: #1c2b25; border-color: #2a3d34; }
+  .tabs button { color: #9fc3b2; }
+  .tabs button.actif { background: #2f9d76; color: white; }
+  input:not([type=checkbox]), select, textarea { background: #14201b; color: #e6efe9; border-color: #2a3d34; }
+  .jour { background: #1a2620; }
+  .jour[open] { background: #1c2b25; }
+  .kpi-barre { background: #2a3d34; }
+  #compte-message, .kpi-sous, .kpi-ligne { color: #9fc3b2; }
+  header { background: linear-gradient(112deg, #0f2a22, #17664f 70%, #2f9d76); }
+}

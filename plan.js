@@ -373,6 +373,7 @@ function reorganiserSeances(plan, journal = {}, aujourdhui = new Date()) {
     j.type = t.type;
     j.exos = t.exos;
     j.dplus = t.dplus;
+    j.reportee = true;
     j.cle = `${ecrireDate(j.date)}|${j.type}`;
   };
   // Les statuts manqués des jours passés/futurs s'appliquent à la date, même si

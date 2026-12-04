@@ -17,6 +17,7 @@ let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
 window.planApp = {
+  toast, ouvrirPrompt, ouvrirConfirm,
   snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), plan: JSON.parse(JSON.stringify(plan)) }; },
   load(data) {
     const d = data || {};
@@ -83,6 +84,30 @@ function configSaine(source) {
     materiel: Array.isArray(source.materiel) ? source.materiel.filter(x => typeof x === "string") : ["velo", "rameur", "corde", "boite"],
     echanges: Array.isArray(source.echanges) ? source.echanges.filter(x => Array.isArray(x) && x.length === 2) : []
   };
+}
+let toastTimer = null;
+function toast(message, type = "info") {
+  const el = $("toast"); if (!el) return;
+  el.textContent = message; el.className = `toast toast-${type}`; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+function ouvrirPrompt({ titre, message = "", valeur = "", placeholder = "" }) {
+  return new Promise(resolve => {
+    const dlg = $("dialog-prompt"); if (!dlg?.showModal) return resolve(null);
+    $("dialog-prompt-titre").textContent = titre; $("dialog-prompt-message").textContent = message;
+    const input = $("dialog-prompt-valeur"); input.value = valeur; input.placeholder = placeholder;
+    const onClose = () => { dlg.removeEventListener("close", onClose); resolve(dlg.returnValue === "ok" ? input.value.trim() : null); };
+    dlg.addEventListener("close", onClose); dlg.showModal(); setTimeout(() => input.focus(), 50);
+  });
+}
+function ouvrirConfirm({ titre, message, danger = false }) {
+  return new Promise(resolve => {
+    const dlg = $("dialog-confirm"); if (!dlg?.showModal) return resolve(false);
+    $("dialog-confirm-titre").textContent = titre; $("dialog-confirm-message").textContent = message;
+    const ok = dlg.querySelector('button[value="ok"]'); if (ok) ok.className = danger ? "danger" : "";
+    const onClose = () => { dlg.removeEventListener("close", onClose); resolve(dlg.returnValue === "ok"); };
+    dlg.addEventListener("close", onClose); dlg.showModal();
+  });
 }
 function ecrire(cle, v) {
   try { localStorage.setItem(cle, JSON.stringify(v)); window.dispatchEvent(new Event("plan-data-changed")); }
@@ -171,6 +196,8 @@ function htmlJour(j, semaine) {
   if (j.type !== "repos") {
     d += `<label class="fait"><input type="checkbox" class="seance-faite" data-date="${date}" ${data.fait ? "checked" : ""}> Séance faite</label>
       <label class="manquee"><input type="checkbox" class="seance-manquee" data-date="${date}" ${data.manquee ? "checked" : ""}> Séance non réalisée</label>`;
+    if (data.manquee) d += `<label class="raison-manquee">Raison<select class="raison" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>`;
+    if (j.reportee || data.reportee) d += `<p class="badge-reportee">↪ Séance reportée à un autre créneau</p>`;
     if (data.fait) d += `<div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
       `<button class="petit note" data-note="${r}" aria-pressed="${data.ressenti === r}">${r}</button>`).join("")}</div>
       <button class="petit partager">📤 Partager</button>`;
@@ -283,6 +310,37 @@ function afficher() {
   $("prec").disabled = semaineVue === 0;
   $("suiv").disabled = semaineVue === plan.length - 1;
   majProgression();
+  afficherAujourdhui();
+}
+
+function afficherAujourdhui() {
+  const contenu = $("auj-contenu"), titre = $("titre-auj"); if (!contenu || !titre) return;
+  if (!cfg || !plan.length) { titre.textContent = "Aucun plan en cours"; contenu.innerHTML = `<p class="gris">Choisis un objectif et génère un plan pour commencer.</p>`; return; }
+  const date = ecrireDate(new Date()), jour = plan.flatMap(s => s.jours).find(j => ecrireDate(j.date) === date);
+  if (!jour) { titre.textContent = "Pas de séance aujourd'hui"; contenu.innerHTML = `<p class="gris">Repose-toi, la prochaine séance arrive bientôt.</p>`; return; }
+  const info = TYPES[jour.type], data = statutJour(jour);
+  titre.innerHTML = `${info.nom} <span class="gris">· ${jour.jour} ${formatDate(jour.date)}</span>`;
+  const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
+  contenu.innerHTML = `<p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · ${formatDuree(jour.exos.reduce((t,e)=>t+e.duree,0))}</strong></p>` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button></div>${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
+  $("auj-lancer")?.addEventListener("click",()=>ouvrir(jour.exos));
+  $("auj-fait")?.addEventListener("click",()=>{const e=entreeJour(jour); e.fait=true; e.manquee=false; sauverJournal(); toast("Séance marquée comme faite ✓","ok"); afficher();});
+  $("auj-etirements")?.addEventListener("click",()=>{$("espace-etirements").hidden=false; $("espace-etirements").open=true; $("espace-etirements").scrollIntoView({behavior:"smooth"});});
+  $("auj-nage")?.addEventListener("click",()=>{$("nage-date").value=date; $("dialog-nage").showModal();});
+}
+function configTabs() {
+  document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.addEventListener("click",()=>{
+    document.querySelectorAll("#tabs [data-tab]").forEach(x=>{x.classList.toggle("actif",x===b);x.setAttribute("aria-current",x===b?"page":"false");});
+    const cible={auj:"vue-aujourdhui",semaine:"plan",dashboard:"dashboard",comptes:"comptes"}[b.dataset.tab];
+    if(b.dataset.tab==="comptes") $("comptes").open=true; if(b.dataset.tab==="dashboard") $("dashboard").open=true;
+    document.getElementById(cible)?.scrollIntoView({behavior:"smooth",block:"start"});
+  }));
+  $("auj-aller-semaine")?.addEventListener("click",()=>document.querySelector('#tabs [data-tab="semaine"]')?.click());
+  $("auj-ouvrir-reglages")?.addEventListener("click",()=>{$("reglages").open=true;$("reglages").scrollIntoView({behavior:"smooth"});});
+}
+function configEtirementsNavigation() {
+  const maj=()=>{const lundi=debutSemaineEtirements(),dim=new Date(lundi);dim.setDate(dim.getDate()+6);$("etire-semaine-label").textContent=`${formatDate(lundi)} → ${formatDate(dim)}`;};
+  $("etire-semaine-prec")?.addEventListener("click",()=>{const d=lireDate(dateFocusEtirements);d.setDate(d.getDate()-7);dateFocusEtirements=ecrireDate(d);afficherEtirements();maj();});
+  $("etire-semaine-suiv")?.addEventListener("click",()=>{const d=lireDate(dateFocusEtirements);d.setDate(d.getDate()+7);dateFocusEtirements=ecrireDate(d);afficherEtirements();maj();}); maj();
 }
 
 // ===== PARTAGE =====
@@ -439,7 +497,7 @@ async function importer(fichier) {
     const d = JSON.parse(await fichier.text());
     const versionOk = [4, 5, 6, 7].includes(d.version);
     if (!versionOk || typeof d.journal !== "object" || !d.journal) throw new Error();
-    if (!confirm("Remplacer les données actuelles par cette sauvegarde ?")) return;
+    if (!(await ouvrirConfirm({ titre: "Importer une sauvegarde", message: "Remplacer les données actuelles par cette sauvegarde ?", danger: true }))) return;
     ecrire(CLE_JOURNAL, d.journal);
     if (d.reglages) ecrire(CLE_REGLAGES, d.reglages);
     if (d.badminton) ecrire(CLE_BAD, d.badminton);
@@ -527,6 +585,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("badminton").addEventListener("change", majRepos);
   configEtirementsUI();
+  configTabs(); configEtirementsNavigation(); afficherAujourdhui();
+  window.addEventListener("plan-data-changed",()=>{clearTimeout(window.__aujT);window.__aujT=setTimeout(afficherAujourdhui,200);});
   [$("comptes"), $("reglages"), $("espace-etirements")].forEach(section => {
     const titre = section?.querySelector(":scope > summary");
     if (!titre) return;
@@ -610,6 +670,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   $("plan").addEventListener("change", e => {
+    if (e.target.matches(".raison")) { const date=e.target.dataset.date; const cle=Object.keys(journal).find(k=>k.startsWith(`${date}|`)&&(journal[k]?.manquee||journal[k]?.fait)); if(cle){journal[cle]={...journal[cle],raison:e.target.value};sauverJournal();} }
     if (e.target.matches(".seance-faite,.seance-manquee")) {
       // Les contrôles sont traités uniquement sur change (pas aussi sur click) : le label
       // natif reste responsable du basculement, notamment sur iOS/tactile.

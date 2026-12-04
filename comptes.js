@@ -9,7 +9,7 @@
   let activeProfile = null, activePlanId = null, plansCache = [], restoring = false;
   const localProfiles = () => { try { const p=JSON.parse(localStorage.getItem(PROFILE_KEY)); return p&&typeof p==="object"&&!Array.isArray(p)?p:{}; } catch { return {}; } };
   const writeProfiles = p => localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
-  const note = (text, error=false) => { $("compte-message").textContent=text; $("compte-message").classList.toggle("erreur",error); };
+  const note = (text, error=false) => { $("compte-message").textContent=text; $("compte-message").classList.toggle("erreur",error); window.planApp?.toast?.(text,error?"erreur":"info"); };
   const clone = x => JSON.parse(JSON.stringify(x));
   const currentData = () => ready()?.snapshot() || EMPTY();
   function loadProfileData(data) { restoring=true; try { ready().load(data||EMPTY()); } finally { restoring=false; } }
@@ -37,7 +37,7 @@
       if (!Array.isArray(p.plans)) p.plans=[];
       profiles[id]=p; writeProfiles(profiles);
     }
-    activeProfile=id; refreshProfiles();
+    activeProfile=id; activePlanId=profiles[id]?.activePlanId || null; refreshProfiles();
     const p=localProfiles()[id];
     if (p?.data) loadProfileData(p.data);
   }
@@ -50,41 +50,40 @@
   function storeLocal() {
     if (!activeProfile || restoring) return;
     const profiles=localProfiles(); if (!profiles[activeProfile]) return;
-    profiles[activeProfile].data=currentData(); writeProfiles(profiles);
+    profiles[activeProfile].data=currentData(); profiles[activeProfile].activePlanId=activePlanId; writeProfiles(profiles);
   }
   function renderPlans() {
     const el=$("liste-plans");
     if (!plansCache.length) { el.innerHTML='<p class="gris">Aucun plan enregistré pour le moment.</p>'; return; }
-    el.innerHTML=plansCache.map(p=>`<article class="plan-enregistre"><div><strong>${esc(p.nom||"Plan sans nom")}</strong><small>${esc(p.date_course?`Course : ${p.date_course}`:"Sans date de course")} · ${esc(new Date(p.updated_at||p.created_at||Date.now()).toLocaleDateString("fr-FR"))}</small></div><div class="actions-plan"><button type="button" data-plan-action="open" data-id="${esc(p.id)}" class="petit">Ouvrir</button><button type="button" data-plan-action="rename" data-id="${esc(p.id)}" class="petit">Renommer</button><button type="button" data-plan-action="delete" data-id="${esc(p.id)}" class="petit danger">Supprimer</button></div></article>`).join("");
+    el.innerHTML=plansCache.map(p=>{const actif=p.id===activePlanId;return `<article class="plan-enregistre${actif?" plan-actif":""}"><div><strong>${esc(p.nom||"Plan sans nom")}${actif?' <span class="badge-actif">actif</span>':""}</strong><small>${esc(p.date_course?`Course : ${p.date_course}`:"Sans date de course")} · ${esc(new Date(p.updated_at||p.created_at||Date.now()).toLocaleDateString("fr-FR"))}</small></div><div class="actions-plan"><button type="button" data-plan-action="open" data-id="${esc(p.id)}" class="petit">Ouvrir</button><button type="button" data-plan-action="rename" data-id="${esc(p.id)}" class="petit">Renommer</button><button type="button" data-plan-action="delete" data-id="${esc(p.id)}" class="petit danger">Supprimer</button></div></article>`;}).join("");
   }
   function refreshPlanCache() { plansCache=localProfiles()[activeProfile]?.plans||[]; renderPlans(); }
-  function savePlan() {
+  async function savePlan() {
     const snap=currentData(); if (!snap.cfg) return note("Génère d'abord un plan avant de l'enregistrer.",true);
-    let nom; try { nom=prompt("Nom du plan",`Plan ${new Date().toLocaleDateString("fr-FR")}`); } catch { nom=undefined; }
-    if (nom===null) return;
+    const nom=await ouvrirPrompt({titre:"Nom du plan",valeur:`Plan ${new Date().toLocaleDateString("fr-FR")}`}); if(nom===null)return;
     const profiles=localProfiles(), p=profiles[activeProfile]; if (!p) return note("Aucun profil local actif.",true);
     const now=new Date().toISOString(), record={id:"local-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nom:nom?.trim()||`Plan ${new Date().toLocaleDateString("fr-FR")}`,date_course:snap.cfg.course||null,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},etirements:snap.etirements||{},created_at:now,updated_at:now};
-    p.plans=[record,...(p.plans||[])].slice(0,50); profiles[activeProfile]=p; writeProfiles(profiles); activePlanId=record.id; refreshPlanCache(); note("Plan enregistré sur ce profil, sur cet appareil.");
+    p.plans=[record,...(p.plans||[])].slice(0,50); profiles[activeProfile]=p; activePlanId=record.id; p.activePlanId=activePlanId; writeProfiles(profiles); refreshPlanCache(); note("Plan enregistré sur ce profil, sur cet appareil.");
   }
   function openPlan(p) {
     if (!p.parametres) return note("Ce plan n'a pas de réglages exploitables.",true);
     activePlanId=p.id; loadProfileData({cfg:p.parametres,journal:p.journal?.journal||{},badSem:p.journal?.badminton||{},natSem:p.journal?.natation||{},natJoursSem:p.journal?.natation_jours||{},etirements:p.etirements||{},plan:p.plan||[]});
     // Enregistrer immédiatement les données affichées dans le profil local.
-    storeLocal(); note("Plan chargé, journal et réglages restaurés.");
+    storeLocal(); const profiles=localProfiles(); if(profiles[activeProfile]){profiles[activeProfile].activePlanId=p.id;writeProfiles(profiles);} note("Plan chargé, journal et réglages restaurés.");
     if ($("reglages")) $("reglages").open=false;
     window.scrollTo?.({top:0,behavior:"smooth"});
   }
-  function planAction(e) {
+  async function planAction(e) {
     const b=e.target.closest("button[data-plan-action]"); if(!b)return;
     const id=b.dataset.id, action=b.dataset.planAction, p=plansCache.find(x=>String(x.id)===String(id)); if(!p)return;
     if(action==="open") return openPlan(p);
     const profiles=localProfiles(), lp=profiles[activeProfile]; if(!lp)return;
     if(action==="rename") {
-      const nom=prompt("Nouveau nom",p.nom||""); if(nom===null||!nom.trim())return;
+      const nom=await ouvrirPrompt({titre:"Renommer le plan",valeur:p.nom||""}); if(nom===null||!nom.trim())return;
       lp.plans=(lp.plans||[]).map(x=>x.id===id?{...x,nom:nom.trim(),updated_at:new Date().toISOString()}:x); writeProfiles(profiles); refreshPlanCache(); note("Nom du plan modifié.");
     } else if(action==="delete") {
-      if(!confirm(`Supprimer « ${p.nom||"ce plan"} » ?`))return;
-      lp.plans=(lp.plans||[]).filter(x=>x.id!==id); writeProfiles(profiles); if(activePlanId===id)activePlanId=null; refreshPlanCache(); note("Plan supprimé.");
+      if(!(await ouvrirConfirm({titre:"Supprimer le plan",message:`Supprimer « ${p.nom||"ce plan"} » ?`,danger:true})))return;
+      lp.plans=(lp.plans||[]).filter(x=>x.id!==id); writeProfiles(profiles); if(activePlanId===id){activePlanId=null;lp.activePlanId=null;writeProfiles(profiles);} refreshPlanCache(); note("Plan supprimé.");
     }
   }
   function encodeBase64Utf8(text) {
@@ -113,6 +112,8 @@
     if (!(data.cfg===null || (data.cfg && typeof data.cfg==="object" && !Array.isArray(data.cfg))) || !data.journal || typeof data.journal!=="object" || Array.isArray(data.journal) || (data.badSem!==undefined && (!data.badSem || typeof data.badSem!=="object" || Array.isArray(data.badSem))) || (data.natSem!==undefined && (!data.natSem || typeof data.natSem!=="object" || Array.isArray(data.natSem))) || !Array.isArray(data.plan)) throw new Error("Les réglages, le journal, les sports ou le plan sont absents ou invalides.");
     if (data.etirements!==undefined && (!data.etirements || typeof data.etirements!=="object" || Array.isArray(data.etirements))) throw new Error("Le suivi des étirements est invalide.");
     if (p.plans!==undefined && !Array.isArray(p.plans)) throw new Error("La liste des plans enregistrés est invalide.");
+    if ((p.plans||[]).length>200) throw new Error("Trop de plans dans le fichier (200 max).");
+    if (Object.keys(data.journal||{}).length>50000) throw new Error("Journal trop volumineux (50 000 entrées max).");
     // Champ optionnel pour compatibilité avec les anciennes sauvegardes.
     if (data.etirements===undefined) data.etirements={};
     return {name:p.nom.trim().slice(0,40)||"Profil importé", data:clone(data), plans:clone(p.plans||[])};
@@ -124,6 +125,7 @@
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function exportProfile() {
+    storeLocal();
     let payload;
     try { payload=payloadProfile(); }
     catch(err) { note("Impossible de préparer l’export : "+(err.message||"erreur inattendue."),true); return; }
@@ -139,6 +141,7 @@
     catch(err) { note("Impossible d’exporter le fichier : "+(err.message||"téléchargement indisponible."),true); }
   }
   async function copyShareCode() {
+    storeLocal();
     try {
       const code=encodeBase64Utf8(JSON.stringify(payloadProfile()));
       try { await navigator.clipboard.writeText(code); }
@@ -171,11 +174,11 @@
       const parsed=JSON.parse(text); previewProfile(validatePayload(parsed));
     } catch(err) { importError(err?.name==="SyntaxError" ? "Le contenu n’est pas un JSON valide." : (err.message||"Impossible de lire ce partage.")); }
   }
-  function applyImported(createNew) {
+  async function applyImported(createNew) {
     if(!importedProfile) return importError("Vérifie d’abord un fichier ou un code de partage.");
     let name=importedProfile.name;
-    if(!createNew && !confirm("Remplacer toutes les données et les plans du profil actuel ? Cette action est irréversible.")) return;
-    if(createNew) { const asked=prompt("Nom du nouveau profil",name); if(asked===null)return; name=asked.trim().slice(0,40)||name; }
+    if(!createNew && !(await ouvrirConfirm({titre:"Remplacer le profil",message:"Remplacer toutes les données et les plans du profil actuel ? Cette action est irréversible.",danger:true}))) return;
+    if(createNew) { const asked=await ouvrirPrompt({titre:"Nom du nouveau profil",valeur:name}); if(asked===null)return; name=asked.trim().slice(0,40)||name; }
     try {
       storeLocal(); const profiles=localProfiles();
       const id=createNew?"profil-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6):activeProfile;
@@ -195,6 +198,8 @@
       profiles[id]={name,data:EMPTY(),plans:[]}; writeProfiles(profiles); localStorage.setItem(ACTIVE_KEY,id); activeProfile=id; activePlanId=null;
       refreshProfiles(); loadProfileData(EMPTY()); refreshPlanCache(); $("profil-nouveau-nom").value=""; note("Profil local créé.");
     });
+    $("profil-renommer")?.addEventListener("click",async()=>{const profiles=localProfiles(),p=profiles[activeProfile];if(!p)return;const nom=await ouvrirPrompt({titre:"Renommer le profil",valeur:p.name||""});if(nom===null||!nom.trim())return;p.name=nom.trim().slice(0,40);profiles[activeProfile]=p;writeProfiles(profiles);refreshProfiles();note("Profil renommé.");});
+    $("profil-supprimer")?.addEventListener("click",async()=>{const profiles=localProfiles(),ids=Object.keys(profiles);if(ids.length<=1)return note("Impossible de supprimer le dernier profil.",true);const p=profiles[activeProfile];if(!(await ouvrirConfirm({titre:"Supprimer le profil",message:`Supprimer « ${p?.name||"ce profil"} » et ses plans ? Cette action est irréversible.`,danger:true})))return;delete profiles[activeProfile];const next=Object.keys(profiles)[0];writeProfiles(profiles);localStorage.setItem(ACTIVE_KEY,next);activeProfile=next;activePlanId=profiles[next]?.activePlanId||null;refreshProfiles();loadProfileData(profiles[next].data||EMPTY());refreshPlanCache();note("Profil supprimé.");});
     $("enregistrer-plan").addEventListener("click",savePlan); $("liste-plans").addEventListener("click",planAction);
     $("exporter-plan").addEventListener("click",exportProfile);
     $("copier-code-partage").addEventListener("click",copyShareCode);
@@ -216,7 +221,7 @@
   }
   function switchProfile(id) {
     try { storeLocal(); const p=localProfiles()[id]; if(!p)return;
-      activeProfile=id; activePlanId=null; localStorage.setItem(ACTIVE_KEY,id); loadProfileData(p.data||EMPTY()); refreshPlanCache(); note("Profil local activé.");
+      activeProfile=id; activePlanId=typeof p.activePlanId==="string"?p.activePlanId:null; localStorage.setItem(ACTIVE_KEY,id); loadProfileData(p.data||EMPTY()); refreshPlanCache(); note("Profil local activé.");
     } catch(e) { note("Impossible de changer de profil : "+(e.message||"stockage local indisponible."),true); }
   }
   document.addEventListener("DOMContentLoaded",bind);

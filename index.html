@@ -17,11 +17,16 @@
 <body>
   <header><h1>Multisport</h1><p>Plan d'entraînement</p></header>
   <main>
+    <section id="vue-aujourdhui" class="carte aujourdhui-carte" aria-labelledby="titre-auj">
+      <div class="aujourdhui-entete"><div><p class="sur-titre">AUJOURD'HUI</p><h2 id="titre-auj">Chargement…</h2></div>
+        <div class="aujourdhui-actions"><button type="button" class="petit" id="auj-aller-semaine">Voir la semaine</button><button type="button" class="petit" id="auj-ouvrir-reglages">Réglages</button></div>
+      </div><div id="auj-contenu" aria-live="polite"></div>
+    </section>
     <details id="comptes" class="carte compte-carte" aria-labelledby="titre-compte">
       <summary id="titre-compte" aria-expanded="false">👤 <span>Mon compte</span> <span id="mode-badge" class="mode-badge mode-local">Mode local · cet appareil</span></summary>
       <p id="compte-message" role="status" aria-live="polite">Tes données restent sur cet appareil.</p>
       <label>Profil actif<select id="profil-select"></select></label>
-      <div class="boutons-compte"><input id="profil-nouveau-nom" type="text" maxlength="40" placeholder="Nom du nouveau profil" aria-label="Nom du nouveau profil"><button id="profil-creer" type="button" class="petit">Ajouter un profil</button></div>
+      <div class="boutons-compte"><input id="profil-nouveau-nom" type="text" maxlength="40" placeholder="Nom du nouveau profil" aria-label="Nom du nouveau profil"><button id="profil-creer" type="button" class="petit">Ajouter un profil</button><button id="profil-renommer" type="button" class="petit">Renommer</button><button id="profil-supprimer" type="button" class="petit danger">Supprimer</button></div>
       <small class="note-locale">Sans compte ni mot de passe : profils et plans restent sur cet appareil. L’export permet de les transférer manuellement vers un autre appareil.</small>
       <section class="partage-plans" aria-labelledby="titre-partage">
         <h3 id="titre-partage">Transférer mon profil</h3>
@@ -113,6 +118,10 @@
       <button id="imprimer" aria-label="Imprimer">🖨</button>
     </nav>
     <section id="plan"></section>
+    <details id="dashboard" class="carte dashboard-carte" aria-labelledby="titre-dashboard">
+      <summary id="titre-dashboard">📊 <span>Tableau de bord</span> <span class="gris" id="dashboard-sous-titre"></span></summary>
+      <div id="dashboard-contenu" aria-live="polite"></div>
+    </details>
     <dialog id="dialog-nage" class="dialog-nage" aria-labelledby="titre-dialog-nage">
       <form id="form-nage-libre">
         <h2 id="titre-dialog-nage">🏊 J'ai nagé</h2>
@@ -127,6 +136,7 @@
       <summary id="titre-etirements" aria-expanded="false">🧘 Étirements — suivi indépendant</summary>
       <p class="aide-sport">Choisis une séance par jour, coche « Fait » et note la durée réelle. Le suivi est indépendant : aucune incidence sur les séances prévues, le bilan ou les reports.</p>
       <p id="etirements-objectif" class="etirements-objectif"></p>
+      <div class="etirements-nav"><button type="button" class="petit" id="etire-semaine-prec">◀</button><span id="etire-semaine-label"></span><button type="button" class="petit" id="etire-semaine-suiv">▶</button></div>
       <div id="etirements-semaine" class="etirements-semaine"></div>
     </details>
     <section class="carte nage-libre" aria-labelledby="titre-nage-libre">
@@ -137,6 +147,22 @@
     </section>
     <footer><small>Les profils restent sur cet appareil ; l’export permet de les transférer manuellement.</small></footer>
   </main>
+  <nav id="tabs" class="tabs" aria-label="Navigation principale">
+    <button type="button" data-tab="auj" class="actif" aria-current="page">📅<span>Aujourd'hui</span></button>
+    <button type="button" data-tab="semaine" aria-current="false">🗓<span>Semaine</span></button>
+    <button type="button" data-tab="dashboard" aria-current="false">📊<span>Bilan</span></button>
+    <button type="button" data-tab="comptes" aria-current="false">👤<span>Compte</span></button>
+  </nav>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="dialog-prompt" class="dialog-nage" aria-labelledby="dialog-prompt-titre"><form method="dialog">
+    <h2 id="dialog-prompt-titre">Titre</h2><p id="dialog-prompt-message" class="aide-sport"></p>
+    <label>Valeur<input type="text" id="dialog-prompt-valeur" maxlength="80"></label>
+    <div class="actions-dialog"><button value="ok" id="dialog-prompt-ok" type="submit">Valider</button><button value="annuler" class="petit" type="submit">Annuler</button></div>
+  </form></dialog>
+  <dialog id="dialog-confirm" class="dialog-nage" aria-labelledby="dialog-confirm-titre"><form method="dialog">
+    <h2 id="dialog-confirm-titre">Confirmer</h2><p id="dialog-confirm-message"></p>
+    <div class="actions-dialog"><button value="ok" class="danger" type="submit">Confirmer</button><button value="annuler" class="petit" type="submit">Annuler</button></div>
+  </form></dialog>
   <div id="minuteur" class="cache" role="dialog" aria-label="Minuteur">
     <p id="m-exo" aria-live="polite"></p>
     <p id="m-temps"></p>
@@ -149,6 +175,7 @@
   <script src="etirements.js"></script>
   <script src="plan.js"></script>
   <script src="app.js"></script>
+  <script src="dashboard.js"></script>
   <script src="comptes.js"></script>
 </body>
 </html>
