@@ -132,8 +132,21 @@
       if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
         try { await navigator.share({files:[file],title:"Mon plan d’entraînement"}); note("Fichier de partage envoyé ou préparé."); return; }
         catch(err) { if(err.name==="AbortError") return; }
+      } else if (navigator.share) {
+        // Repli iOS/Share Sheet sans pièces jointes : proposer le code importable comme texte.
+        const code=encodeBase64Utf8(JSON.stringify(payload));
+        try { await navigator.share({title:"Mon plan d’entraînement",text:code}); note("Code de partage envoyé ou préparé."); return; }
+        catch(err) { if(err.name==="AbortError") return; }
       }
-    } catch { /* Le téléchargement ci-dessous reste disponible si l’API Fichier manque. */ }
+    } catch { /* API File/Share indisponible : tenter le presse-papiers, puis le fichier. */ }
+    try {
+      const code=encodeBase64Utf8(JSON.stringify(payload));
+      try { await navigator.clipboard.writeText(code); note("Code de partage copié. Colle-le sur l’autre appareil, ou utilise Importer un plan."); return; }
+      catch {
+        const area=document.createElement("textarea"); area.value=code; area.setAttribute("readonly",""); area.style.position="fixed"; area.style.opacity="0"; document.body.appendChild(area); area.select();
+        const ok=document.execCommand("copy"); area.remove(); if(ok) { note("Code de partage copié. Colle-le sur l’autre appareil."); return; }
+      }
+    } catch { /* Si la copie échoue, le téléchargement JSON reste le dernier recours. */ }
     try { downloadPayload(payload); note("Fichier JSON exporté. Tu peux le transférer vers ton autre appareil."); }
     catch(err) { note("Impossible d’exporter le fichier : "+(err.message||"téléchargement indisponible."),true); }
   }

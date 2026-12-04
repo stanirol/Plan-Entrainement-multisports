@@ -17,30 +17,32 @@
 <body>
   <header><h1>Multisport</h1><p>Plan d'entraînement</p></header>
   <main>
+          <section class="partage-plans" aria-labelledby="titre-partage">
+            <h2 id="titre-partage">Partager / Synchroniser</h2>
+            <p class="sync-note">Sans compte en ligne, la synchronisation automatique entre appareils n’est pas possible : transfère les données par ce partage manuel.</p>
+            <div class="actions-partage">
+              <button id="exporter-plan" type="button" class="petit">Partager / Synchroniser (JSON)</button>
+              <button id="copier-code-partage" type="button" class="petit">Copier le code de partage</button>
+              <button id="ouvrir-import" type="button" class="petit">Importer un plan</button>
+            </div>
+            <div id="zone-import" class="zone-import" hidden>
+              <label>Choisir un fichier de partage (.json)<input type="file" id="fichier-partage" accept=".json,application/json"></label>
+              <label>Ou coller un code de partage<textarea id="code-partage" rows="4" autocapitalize="off" spellcheck="false" placeholder="Colle ici le code reçu"></textarea></label>
+              <div class="actions-partage"><button id="analyser-import" type="button" class="petit">Vérifier et afficher l’aperçu</button><button id="annuler-import" type="button" class="lien-bouton">Annuler</button></div>
+              <p id="import-message" role="status" aria-live="polite"></p>
+              <div id="import-apercu" class="import-apercu" hidden>
+                <h4>Aperçu du profil</h4><div id="import-details"></div>
+                <div class="actions-partage"><button id="remplacer-profil" type="button" class="petit">Remplacer ce profil</button><button id="creer-profil-import" type="button" class="petit">Créer un nouveau profil</button></div>
+              </div>
+            </div>
+          </section>
     <details id="comptes" class="carte compte-carte" aria-labelledby="titre-compte" open>
       <summary>👤 <span id="titre-compte">Mon compte — profils locaux</span> <span id="mode-badge" class="mode-badge mode-local">Mode local · cet appareil</span></summary>
       <p id="compte-message" role="status" aria-live="polite">Tes données restent sur cet appareil.</p>
       <label>Profil actif<select id="profil-select"></select></label>
       <div class="boutons-compte"><input id="profil-nouveau-nom" type="text" maxlength="40" placeholder="Nom du nouveau profil" aria-label="Nom du nouveau profil"><button id="profil-creer" type="button" class="petit">Ajouter un profil</button></div>
       <small class="note-locale">Sans compte ni mot de passe : profils et plans restent sur cet appareil. L’export permet de les transférer manuellement vers un autre appareil.</small>
-      <section class="partage-plans" aria-labelledby="titre-partage">
-        <h3 id="titre-partage">Transférer mon profil</h3>
-        <div class="actions-partage">
-          <button id="exporter-plan" type="button" class="petit">Exporter mon plan</button>
-          <button id="copier-code-partage" type="button" class="petit">Copier le code de partage</button>
-          <button id="ouvrir-import" type="button" class="petit">Importer un plan</button>
-        </div>
-        <div id="zone-import" class="zone-import" hidden>
-          <label>Choisir un fichier de partage (.json)<input type="file" id="fichier-partage" accept=".json,application/json"></label>
-          <label>Ou coller un code de partage<textarea id="code-partage" rows="4" autocapitalize="off" spellcheck="false" placeholder="Colle ici le code reçu"></textarea></label>
-          <div class="actions-partage"><button id="analyser-import" type="button" class="petit">Vérifier et afficher l’aperçu</button><button id="annuler-import" type="button" class="lien-bouton">Annuler</button></div>
-          <p id="import-message" role="status" aria-live="polite"></p>
-          <div id="import-apercu" class="import-apercu" hidden>
-            <h4>Aperçu du profil</h4><div id="import-details"></div>
-            <div class="actions-partage"><button id="remplacer-profil" type="button" class="petit">Remplacer ce profil</button><button id="creer-profil-import" type="button" class="petit">Créer un nouveau profil</button></div>
-          </div>
-        </div>
-      </section>
+
       <div class="plans-entete"><h3>Mes plans</h3><button id="enregistrer-plan" type="button">Enregistrer ce plan</button></div>
       <div id="liste-plans" aria-live="polite"><p class="gris">Génère un plan pour commencer.</p></div>
     </details>

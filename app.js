@@ -101,6 +101,17 @@ const entreeJour = j => {
   const cleExistante = Object.keys(journal).find(k => k.startsWith(`${date}|`) && (journal[k]?.fait || journal[k]?.manquee));
   return entree(cleExistante || j.cle);
 };
+// Toggle pur et testable : une séance ne peut pas être faite et manquée simultanément.
+function appliquerToggleSeance(cibleJournal, cle, champ, coche) {
+  if (!cibleJournal[cle] || typeof cibleJournal[cle] !== "object") cibleJournal[cle] = {};
+  const data = cibleJournal[cle];
+  data[champ] = !!coche;
+  const autre = champ === "fait" ? "manquee" : "fait";
+  if (coche) data[autre] = false;
+  // Normalise aussi les éventuelles anciennes entrées incohérentes.
+  if (data.fait && data.manquee) data[autre] = false;
+  return data;
+}
 const sauverJournal = () => ecrire(CLE_JOURNAL, journal);
 
 function majProgression() {
@@ -612,17 +623,15 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.matches(".seance-faite")) {
       const { j } = contexte(e.target);
       if (!j) return;
-      const data = entreeJour(j);
-      data.fait = e.target.checked;
-      if (e.target.checked) data.manquee = false;
+      const cle = Object.keys(journal).find(k => k.startsWith(`${ecrireDate(j.date)}|`) && (journal[k]?.fait || journal[k]?.manquee)) || j.cle;
+      appliquerToggleSeance(journal, cle, "fait", e.target.checked);
       sauverJournal(); afficher();
     }
     if (e.target.matches(".seance-manquee")) {
       const { j } = contexte(e.target);
       if (!j) return;
-      const data = entreeJour(j);
-      data.manquee = e.target.checked;
-      if (e.target.checked) data.fait = false;
+      const cle = Object.keys(journal).find(k => k.startsWith(`${ecrireDate(j.date)}|`) && (journal[k]?.fait || journal[k]?.manquee)) || j.cle;
+      appliquerToggleSeance(journal, cle, "manquee", e.target.checked);
       sauverJournal(); afficher();
     }
     if (e.target.matches(".echanger") && e.target.value) {
