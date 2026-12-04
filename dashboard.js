@@ -10,8 +10,6 @@
   const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
   const toDate = d => d instanceof Date ? d : (typeof d === "string" ? lireDate(d.slice(0, 10)) : new Date(d));
   const dateStr = d => ecrireDate(toDate(d));
-  const debutSemaine = d => { const r = new Date(d); r.setDate(r.getDate() - ((r.getDay() + 6) % 7)); r.setHours(0,0,0,0); return r; };
-  const semainesEntre = (a, b) => Math.round((b - a) / (7 * 86400000)) + 1;
 
   function statutJour(j, journal) {
     const date = dateStr(j.date);
@@ -21,12 +19,16 @@
         || {};
   }
 
-  function kpiSemaine(semaine, journal, planLength) {
+  function kpiSemaine(semaine, journal, etirements, planLength) {
     const seances = semaine.jours.filter(j => j.type !== "repos" && j.type !== "course");
     const faites = seances.filter(j => statutJour(j, journal).fait);
     const manquees = seances.filter(j => statutJour(j, journal).manquee);
     const prevu = seances.reduce((t, j) => t + j.exos.reduce((u, e) => u + e.duree, 0), 0);
-    const realise = faites.reduce((t, j) => t + j.exos.reduce((u, e) => u + e.duree, 0), 0);
+    const realise = faites.reduce((t, j) => {
+      const data = statutJour(j, journal), n = Number(data.dureeReelleMinutes);
+      return t + (data.dureeReelleMinutes != null && Number.isFinite(n) && n >= 0 && n <= 600
+        ? n * 60 : j.exos.reduce((u, e) => u + e.duree, 0));
+    }, 0);
     const ressentis = { facile: 0, correct: 0, dur: 0 };
     faites.forEach(j => { const r = statutJour(j, journal).ressenti; if (r in ressentis) ressentis[r]++; });
     const parSport = {};
@@ -36,7 +38,7 @@
     const dplus = faites.filter(j => j.type === "sortie_longue").reduce((t, j) => t + (Number(statutJour(j, journal).dplus) || 0), 0);
     const etirementsFaits = semaine.jours.filter(j => {
       const d = dateStr(j.date);
-      const e = (window.__journalEtirements || {})[d];
+      const e = (etirements || {})[d];
       return e?.fait === true;
     }).length;
     const nagesLibres = Object.entries(journal).filter(([k, v]) => {
@@ -54,8 +56,8 @@
     };
   }
 
-  function kpiGlobal(plan, journal) {
-    const semaines = plan.map(s => kpiSemaine(s, journal, plan.length));
+  function kpiGlobal(plan, journal, etirements) {
+    const semaines = plan.map(s => kpiSemaine(s, journal, etirements, plan.length));
     const totaux = semaines.reduce((t, s) => ({
       seances: t.seances + s.seances, faites: t.faites + s.faites, manquees: t.manquees + s.manquees,
       prevu: t.prevu + s.prevu, realise: t.realise + s.realise, dplus: t.dplus + s.dplus,
@@ -94,7 +96,7 @@
         <span class="kpi-badge ${p >= 80 ? "ok" : p >= 50 ? "moyen" : "faible"}">${p}%</span>
       </header>
       ${barre(s.faites, s.seances, "Séances faites")}
-      <p class="kpi-ligne"><span>${s.faites}/${s.seances} séances</span><span>${fmtMin(s.realise / 60)} / ${fmtMin(s.prevu / 60)}</span></p>
+      <p class="kpi-ligne"><span>${s.faites}/${s.seances} séances</span><span>${fmtMin(s.realise / 60)} réel (ou estimé) / ${fmtMin(s.prevu / 60)} prévus</span></p>
       ${s.manquees ? `<p class="kpi-ligne manquee">${s.manquees} manquée(s)</p>` : ""}
       ${s.dplus ? `<p class="kpi-ligne">⛰️ ${s.dplus} m D+</p>` : ""}
       ${s.etirementsFaits ? `<p class="kpi-ligne">🧘 ${s.etirementsFaits} jour(s) d'étirements</p>` : ""}
@@ -113,7 +115,6 @@
     const volume = fmtMin(t.realise / 60);
     const prevu = fmtMin(t.prevu / 60);
     const semaineMoy = g.semaines.length ? fmtMin((t.realise / 60) / g.semaines.length) : "0 min";
-    const rMax = Math.max(1, t.facile + t.correct + t.dur);
     const repartition = Object.entries(g.semaines.reduce((acc, s) => {
       Object.entries(s.faitesParSport).forEach(([k, v]) => { acc[k] = (acc[k] || 0) + v; });
       return acc;
@@ -121,7 +122,7 @@
     const totalSports = repartition.reduce((t, [, v]) => t + v, 0) || 1;
     return `<div class="kpi-grille">
       ${carteKpi("Régularité", `${regularite}%`, `${t.faites} / ${t.seances} séances`, barre(t.faites, t.seances, "Régularité"))}
-      ${carteKpi("Volume réalisé", volume, `sur ${prevu} prévues`, barre(t.realise, t.prevu || 1, "Volume"))}
+      ${carteKpi("Volume réalisé", volume, `durée réelle saisie, sinon estimée · ${prevu} prévues`, barre(t.realise, t.prevu || 1, "Volume"))}
       ${carteKpi("Moyenne / semaine", semaineMoy, `${g.semaines.length} semaines`)}
       ${carteKpi("Meilleure série", `${g.serieMax} sem.`, "semaines consécutives actives")}
       ${carteKpi("Séances manquées", t.manquees, t.manquees ? "pense aux reports" : "aucune, bravo")}
@@ -152,26 +153,27 @@
 
   function rendre() {
     if (!window.planApp) return;
+    const contenu = $("dashboard-contenu");
+    if (!contenu) return;
     const snap = window.planApp.snapshot();
     const plan = snap.plan || [];
     if (!plan.length || !snap.cfg) {
-      $("dashboard-contenu").innerHTML = `<p class="gris">Génère un plan pour voir tes indicateurs.</p>`;
+      contenu.innerHTML = `<p class="gris">Génère un plan pour voir tes indicateurs.</p>`;
       $("dashboard-sous-titre").textContent = "";
       return;
     }
-    window.__journalEtirements = snap.etirements || {};
-    const g = kpiGlobal(plan, snap.journal || {});
+    const g = kpiGlobal(plan, snap.journal || {}, snap.etirements || {});
     $("dashboard-sous-titre").textContent = `${plan.length} semaines · ${g.totaux.faites}/${g.totaux.seances} séances faites`;
-    $("dashboard-contenu").innerHTML = `
+    contenu.innerHTML = `
       <div class="dashboard-onglets" role="tablist">
         <button role="tab" data-dash="global" class="actif" aria-selected="true">Vue d'ensemble</button>
         <button role="tab" data-dash="semaines" aria-selected="false">Par semaine</button>
       </div>
       <div id="dash-panneau-global" class="dash-panneau">${htmlGlobal(g, plan)}</div>
       <div id="dash-panneau-semaines" class="dash-panneau cache">${htmlSemaines(g)}</div>`;
-    $("dashboard-contenu").querySelectorAll("[data-dash]").forEach(b => {
+    contenu.querySelectorAll("[data-dash]").forEach(b => {
       b.addEventListener("click", () => {
-        $("dashboard-contenu").querySelectorAll("[data-dash]").forEach(x => {
+        contenu.querySelectorAll("[data-dash]").forEach(x => {
           const on = x === b;
           x.classList.toggle("actif", on);
           x.setAttribute("aria-selected", String(on));

@@ -370,10 +370,11 @@ function reorganiserSeances(plan, journal = {}, aujourdhui = new Date()) {
     files.get(classe).push(seance);
   };
   const replacer = (j, t) => {
+    const change = j.type !== t.type;
     j.type = t.type;
     j.exos = t.exos;
     j.dplus = t.dplus;
-    j.reportee = true;
+    if (change) j.reportee = true;
     j.cle = `${ecrireDate(j.date)}|${j.type}`;
   };
   // Les statuts manqués des jours passés/futurs s'appliquent à la date, même si

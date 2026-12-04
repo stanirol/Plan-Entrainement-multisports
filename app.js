@@ -17,7 +17,7 @@ let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
 window.planApp = {
-  toast, ouvrirPrompt, ouvrirConfirm,
+  toast, ouvrirPrompt, ouvrirConfirm, flush,
   snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), plan: JSON.parse(JSON.stringify(plan)) }; },
   load(data) {
     const d = data || {};
@@ -109,10 +109,25 @@ function ouvrirConfirm({ titre, message, danger = false }) {
     dlg.addEventListener("close", onClose); dlg.showModal();
   });
 }
-function ecrire(cle, v) {
-  try { localStorage.setItem(cle, JSON.stringify(v)); window.dispatchEvent(new Event("plan-data-changed")); }
-  catch { $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?)."; }
+const ecrituresEnAttente = new Map();
+let timerEcriture = null;
+function flush() {
+  clearTimeout(timerEcriture); timerEcriture = null;
+  if (!ecrituresEnAttente.size) return;
+  const enAttente = [...ecrituresEnAttente]; ecrituresEnAttente.clear();
+  try {
+    for (const [cle, valeur] of enAttente) localStorage.setItem(cle, valeur);
+    window.dispatchEvent(new Event("plan-data-changed"));
+  } catch {
+    $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?).";
+  }
 }
+function ecrire(cle, v) {
+  ecrituresEnAttente.set(cle, JSON.stringify(v));
+  clearTimeout(timerEcriture); timerEcriture = setTimeout(flush, 250);
+}
+window.addEventListener("pagehide", flush);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
 const entree = cle => { if (!journal[cle] || typeof journal[cle] !== "object") journal[cle] = {}; return journal[cle]; };
 const statutJour = j => {
   const date = ecrireDate(j.date);
@@ -176,6 +191,16 @@ function htmlExercices(j) {
   }).join("");
 }
 
+function dureeReelle(data) {
+  const n = Number(data?.dureeReelleMinutes);
+  return data?.dureeReelleMinutes != null && Number.isFinite(n) && n >= 0 && n <= 600 ? n : null;
+}
+function htmlDureeReelle(j, data, prefix = "") {
+  const total = j.exos.reduce((t, e) => t + e.duree, 0);
+  const estimee = Math.min(600, Math.max(0, Math.round(total / 60)));
+  const reelle = dureeReelle(data), date = ecrireDate(j.date);
+  return `<div class="duree-reelle"><label for="${prefix}duree-reelle-${date}">Durée réelle (min)</label><input id="${prefix}duree-reelle-${date}" class="duree-reelle-input" type="number" min="0" max="600" step="1" inputmode="numeric" data-date="${date}" value="${reelle == null ? "" : reelle}" placeholder="${estimee}" aria-label="Durée réelle en minutes"><button type="button" class="petit enregistrer-duree" data-date="${date}">Enregistrer</button>${reelle == null ? "" : `<span class="duree-reelle-affichee">Durée réelle : ${reelle} min</span>`}<button type="button" class="petit effacer-duree" data-date="${date}" ${reelle == null ? "disabled" : ""}>Effacer</button></div>`;
+}
 function htmlJour(j, semaine) {
   const info = TYPES[j.type], data = statutJour(j);
   const total = j.exos.reduce((t, e) => t + e.duree, 0);
@@ -190,7 +215,8 @@ function htmlJour(j, semaine) {
   if (["sortie_longue", "enchainement"].includes(j.type) && total >= 5400)
     d += `<p class="consigne">🥤 Sortie de plus de 1 h 30 : emporte eau et ravitaillement, et teste ce que tu prendras le jour de la course. Vérifie aussi ton matériel (sac, chaussures, lampe).</p>`;
   if (j.exos.length) d += `<ol class="exos">${htmlExercices(j)}</ol>
-    <p><strong>Durée estimée : ${formatDuree(Math.round(total / 60) * 60)}</strong></p>
+    <p><strong>Durée estimée : ${formatDuree(Math.round(total / 60) * 60)}</strong>${dureeReelle(data) == null ? "" : ` · <strong>Durée réelle : ${dureeReelle(data)} min</strong>`}</p>
+    ${htmlDureeReelle(j, data)}
     <button class="lancer">▶ Lancer le minuteur</button>`;
   if (j.type === "pliometrie") d += `<p class="alerte"><strong>⚠️ Sécurité :</strong> commence par la boîte la plus basse, vérifie sa stabilité, réceptionne en douceur et redescends en marchant.</p>`;
   if (j.type !== "repos") {
@@ -228,7 +254,10 @@ function alerteIntensite(s) {
 function bilan(s) {
   const seances = s.jours.filter(j => j.type !== "repos" && j.type !== "course");
   const faites = seances.filter(j => statutJour(j).fait);
-  const minutes = liste => Math.round(liste.reduce((t, j) => t + j.exos.reduce((u, e) => u + e.duree, 0), 0) / 60);
+  const minutes = liste => Math.round(liste.reduce((t, j) => {
+    const data = statutJour(j), reelle = data.fait ? dureeReelle(data) : null;
+    return t + (reelle == null ? j.exos.reduce((u, e) => u + e.duree, 0) / 60 : reelle);
+  }, 0));
   const notes = ["facile", "correct", "dur"]
     .map(r => [r, faites.filter(j => statutJour(j).ressenti === r).length])
     .filter(([, n]) => n).map(([r, n]) => `${n} ${r}`);
@@ -238,7 +267,7 @@ function bilan(s) {
   const dureeNages = nagesLibres.reduce((t, v) => t + (Number(v.dureeMinutes) || 0), 0);
   return `<div class="bilan"><strong>Bilan de la semaine</strong>
     <progress max="${seances.length || 1}" value="${faites.length}" aria-label="Séances faites cette semaine"></progress>
-    ${faites.length} / ${seances.length} séances · ${formatDuree(minutes(faites) * 60)} sur ${formatDuree(minutes(seances) * 60)}
+    ${faites.length} / ${seances.length} séances · ${formatDuree(minutes(faites) * 60)} réalisées (réelle si saisie, sinon estimée) sur ${formatDuree(minutes(seances) * 60)} estimées
     ${nNatation ? `<br>🏊 Natation prévue : ${nNatation} séance(s)` : ""}
     ${nagesLibres.length ? `<br>🏊 Nage(s) enregistrée(s) : ${nagesLibres.length} · ${formatDuree(dureeNages * 60)}` : ""}
     ${notes.length ? `<br>Ressenti : ${notes.join(", ")}` : ""}</div>`;
@@ -321,8 +350,8 @@ function afficherAujourdhui() {
   const info = TYPES[jour.type], data = statutJour(jour);
   titre.innerHTML = `${info.nom} <span class="gris">· ${jour.jour} ${formatDate(jour.date)}</span>`;
   const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
-  contenu.innerHTML = `<p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · ${formatDuree(jour.exos.reduce((t,e)=>t+e.duree,0))}</strong></p>` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button></div>${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
-  $("auj-lancer")?.addEventListener("click",()=>ouvrir(jour.exos));
+  contenu.innerHTML = `<p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jour.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button></div>${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
+  $("auj-lancer")?.addEventListener("click",()=>ouvrir(jour.exos,jour));
   $("auj-fait")?.addEventListener("click",()=>{const e=entreeJour(jour); e.fait=true; e.manquee=false; sauverJournal(); toast("Séance marquée comme faite ✓","ok"); afficher();});
   $("auj-etirements")?.addEventListener("click",()=>{$("espace-etirements").hidden=false; $("espace-etirements").open=true; $("espace-etirements").scrollIntoView({behavior:"smooth"});});
   $("auj-nage")?.addEventListener("click",()=>{$("nage-date").value=date; $("dialog-nage").showModal();});
@@ -345,12 +374,13 @@ function configEtirementsNavigation() {
 
 // ===== PARTAGE =====
 async function partager(j) {
-  const texte = `Séance faite : ${TYPES[j.type].nom}, le ${formatDate(j.date)} 💪`;
+  const reelle = dureeReelle(statutJour(j));
+  const texte = `Séance faite : ${TYPES[j.type].nom}, le ${formatDate(j.date)}${reelle == null ? "" : ` · durée réelle ${reelle} min`} 💪`;
   try {
     if (navigator.share) await navigator.share({ text: texte });
-    else { await navigator.clipboard.writeText(texte); alert("Texte copié : colle-le dans un message."); }
+    else { await navigator.clipboard.writeText(texte); toast("Texte copié : colle-le dans un message.", "ok"); }
   } catch (err) {
-    if (err.name !== "AbortError") alert("Partage impossible sur cet appareil.");
+    if (err.name !== "AbortError") toast("Partage impossible sur cet appareil.", "erreur");
   }
 }
 
@@ -423,13 +453,15 @@ function generer() {
 }
 
 // ===== MINUTEUR =====
-const m = { exos: [], i: 0, reste: 0, fin: 0, id: null, audio: null, verrou: null };
+const m = { exos: [], i: 0, reste: 0, fin: 0, id: null, audioCtx: null, verrou: null, debutSession: 0, seance: null };
 function bip() {
   navigator.vibrate?.(200);
-  if (!m.audio) return;
-  const o = m.audio.createOscillator();
-  o.connect(m.audio.destination); o.frequency.value = 880;
-  o.start(); o.stop(m.audio.currentTime + 0.25);
+  if (!m.audioCtx) return;
+  const t = m.audioCtx.currentTime, o = m.audioCtx.createOscillator(), g = m.audioCtx.createGain();
+  o.connect(g); g.connect(m.audioCtx.destination); o.frequency.value = 880;
+  g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+  o.start(); o.stop(t + 0.26);
 }
 function dessiner() {
   const e = m.exos[m.i], s = m.exos[m.i + 1];
@@ -456,9 +488,20 @@ function demarrer() {
   }, 250);
   dessiner();
 }
+function enregistrerTempsMinuteur() {
+  if (!m.debutSession || !m.seance) return;
+  const data = entreeJour(m.seance);
+  if (data.dureeReelleManuelle !== true) {
+    data.dureeReelleMinutes = Math.min(600, Math.max(0, Math.round((Date.now() - m.debutSession) / 60000)));
+    sauverJournal();
+  }
+  m.debutSession = 0;
+}
 function suivant() {
   pause();
   if (m.i + 1 >= m.exos.length) {
+    enregistrerTempsMinuteur();
+    afficher();
     $("m-exo").textContent = "Séance terminée 👏";
     ["m-temps", "m-info", "m-suivant"].forEach(id => $(id).textContent = "");
     $("m-pause").hidden = $("m-passer").hidden = true;
@@ -469,43 +512,22 @@ function suivant() {
 async function verrouiller() {
   try { m.verrou = await navigator.wakeLock?.request("screen"); } catch { /* facultatif */ }
 }
-function ouvrir(exos) {
+function ouvrir(exos, seance = null) {
   pause();
-  const Audio = window.AudioContext || window.webkitAudioContext;
-  if (Audio && !m.audio) m.audio = new Audio();
-  m.audio?.resume();
+  m.seance = seance;
+  m.debutSession = Date.now();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (Ctx && !m.audioCtx) m.audioCtx = new Ctx();
+  m.audioCtx?.resume();
   Object.assign(m, { exos, i: 0, reste: exos[0].duree * 1000 });
   $("m-passer").hidden = false;
+  $("minuteur").setAttribute("aria-modal", "true");
   $("minuteur").classList.remove("cache");
   demarrer(); verrouiller();
 }
 function fermer() {
-  pause(); $("minuteur").classList.add("cache");
+  pause(); enregistrerTempsMinuteur(); $("minuteur").classList.add("cache");
   m.verrou?.release(); m.verrou = null;
-}
-
-// ===== SAUVEGARDE EN FICHIER =====
-function exporter() {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 7, reglages: cfg, journal, badminton: badSem, natation: natSem, natation_jours: natJoursSem, etirements: journalEtirements })], { type: "application/json" }));
-  a.download = `sauvegarde-entrainement-${ecrireDate(new Date())}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-async function importer(fichier) {
-  try {
-    const d = JSON.parse(await fichier.text());
-    const versionOk = [4, 5, 6, 7].includes(d.version);
-    if (!versionOk || typeof d.journal !== "object" || !d.journal) throw new Error();
-    if (!(await ouvrirConfirm({ titre: "Importer une sauvegarde", message: "Remplacer les données actuelles par cette sauvegarde ?", danger: true }))) return;
-    ecrire(CLE_JOURNAL, d.journal);
-    if (d.reglages) ecrire(CLE_REGLAGES, d.reglages);
-    if (d.badminton) ecrire(CLE_BAD, d.badminton);
-    ecrire(CLE_NAT, objetSain(d.natation));
-    ecrire(CLE_NAT_JOURS, objetSain(d.natation_jours));
-    ecrire(CLE_ETIREMENTS, objetSain(d.etirements));
-    location.reload();
-  } catch { $("message").textContent = "Ce fichier n'est pas une sauvegarde valide."; }
 }
 
 function afficherNagesLibres() {
@@ -638,7 +660,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const { j } = contexte(b);
     if (!j) return;
-    if (b.matches(".lancer")) ouvrir(j.exos);
+    if (b.matches(".lancer")) ouvrir(j.exos, j);
     if (b.matches(".partager")) partager(j);
     if (b.matches(".note")) { entreeJour(j).ressenti = b.dataset.note; sauverJournal(); afficher(); }
     if (b.matches(".changer")) {
@@ -648,11 +670,38 @@ document.addEventListener("DOMContentLoaded", () => {
       const origine = trouverExo(base);
       const liste = [origine, ...alternatives(origine, cfg.materiel, NIVEAUX[cfg.niveau].max)]
         .filter(x => !presents.includes(x.id));
-      if (liste.length < 2) { alert("Aucune autre alternative avec ton matériel et ton niveau."); return; }
+      if (liste.length < 2) { toast("Aucune autre alternative avec ton matériel et ton niveau.", "erreur"); return; }
       const suivantExo = liste[(liste.findIndex(x => x.id === actuel) + 1) % liste.length];
       (entree(j.cle).remplacements ??= {})[base] = suivantExo.id;
       sauverJournal(); afficher();
     }
+  });
+
+  function enregistrerDureeManuelle(input, rafraichir = true) {
+    const date = input.dataset.date;
+    const j = plan.flatMap(s => s.jours).find(x => ecrireDate(x.date) === date);
+    if (!j) return;
+    const raw = input.value.trim(), data = entreeJour(j);
+    if (raw === "") { delete data.dureeReelleMinutes; delete data.dureeReelleManuelle; }
+    else {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 0 || n > 600) {
+        input.setCustomValidity("Saisis une durée entière de 0 à 600 minutes."); input.reportValidity(); return;
+      }
+      input.setCustomValidity(""); data.dureeReelleMinutes = n; data.dureeReelleManuelle = true;
+    }
+    sauverJournal();
+    if (rafraichir) requestAnimationFrame(() => afficher());
+  }
+  [$("plan"), $("auj-contenu")].filter(Boolean).forEach(zone => {
+    zone.addEventListener("click", e => {
+      const b = e.target.closest(".enregistrer-duree,.effacer-duree"); if (!b) return;
+      const input = zone.querySelector(`.duree-reelle-input[data-date="${b.dataset.date}"]`); if (!input) return;
+      if (b.matches(".effacer-duree")) input.value = "";
+      enregistrerDureeManuelle(input);
+    });
+    zone.addEventListener("change", e => { if (e.target.matches(".duree-reelle-input")) enregistrerDureeManuelle(e.target); });
+    zone.addEventListener("focusout", e => { if (e.target.matches(".duree-reelle-input")) enregistrerDureeManuelle(e.target); });
   });
 
   $("plan").addEventListener("input", e => {

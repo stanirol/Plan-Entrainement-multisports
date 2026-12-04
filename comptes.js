@@ -48,6 +48,7 @@
     if (activeProfile && profiles[activeProfile]) select.value=activeProfile;
   }
   function storeLocal() {
+    window.planApp?.flush?.();
     if (!activeProfile || restoring) return;
     const profiles=localProfiles(); if (!profiles[activeProfile]) return;
     profiles[activeProfile].data=currentData(); profiles[activeProfile].activePlanId=activePlanId; writeProfiles(profiles);
@@ -114,9 +115,9 @@
     if (p.plans!==undefined && !Array.isArray(p.plans)) throw new Error("La liste des plans enregistrés est invalide.");
     if ((p.plans||[]).length>200) throw new Error("Trop de plans dans le fichier (200 max).");
     if (Object.keys(data.journal||{}).length>50000) throw new Error("Journal trop volumineux (50 000 entrées max).");
-    // Champ optionnel pour compatibilité avec les anciennes sauvegardes.
-    if (data.etirements===undefined) data.etirements={};
-    return {name:p.nom.trim().slice(0,40)||"Profil importé", data:clone(data), plans:clone(p.plans||[])};
+    const dataClone = clone(data);
+    if (dataClone.etirements===undefined) dataClone.etirements={};
+    return {name:p.nom.trim().slice(0,40)||"Profil importé", data:dataClone, plans:clone(p.plans||[])};
   }
   function downloadPayload(payload) {
     const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
