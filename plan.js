@@ -236,8 +236,7 @@ function exercices(type, cfg, o) {
         ? [etape("Corde à sauter", 120, { id: "corde", base: "corde", tour: 1, objectif: "120 s", manuel: false })]
         : [];
       return [etape("Échauffement articulaire et cardio", 300), ...corde, ...sauts,
-        ...circuit(o.trail ? [...SCHEMA_RENFO[cfg.niveau], "descente_lente"] : SCHEMA_RENFO[cfg.niveau], type === "pliometrie" ? Math.max(1, tours - 1) : tours, cfg, facteur, remplacements),
-        etape("Étirements", 240)];
+        ...circuit(o.trail ? [...SCHEMA_RENFO[cfg.niveau], "descente_lente"] : SCHEMA_RENFO[cfg.niveau], type === "pliometrie" ? Math.max(1, tours - 1) : tours, cfg, facteur, remplacements)];
     }
     case "gainage":
       return [etape("Échauffement", 180), ...circuit(GAINAGE_SCHEMA, leger ? 1 : 2, cfg, facteur, remplacements)];
@@ -249,8 +248,8 @@ function exercices(type, cfg, o) {
       : [etape("Échauffement nage facile", 600), etape("Technique : éducatifs (rattrapé, respiration, jambes)", 600),
         ...repeter(4, [etape("Série endurance soutenue", 240), etape("Repos / nage très lente", 60)]), etape("Retour au calme", 300)];
     case "badminton": return leger
-      ? [etape("Échauffement et mobilité", 600), etape("Jeu tranquille", 1800), etape("Étirements", 300)]
-      : [etape("Échauffement et mobilité", 600), etape("Déplacements au filet", 900), etape("Matchs ou entraînement", 2100), etape("Étirements", 300)];
+      ? [etape("Échauffement et mobilité", 600), etape("Jeu tranquille", 1800)]
+      : [etape("Échauffement et mobilité", 600), etape("Déplacements au filet", 900), etape("Matchs ou entraînement", 2100)];
     default: return [];
   }
 }

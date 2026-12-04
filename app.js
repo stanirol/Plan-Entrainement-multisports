@@ -69,8 +69,6 @@ function configSaine(source) {
   return {
     natation: Number.isInteger(Number(source.natation)) && Number(source.natation) >= 0 && Number(source.natation) <= 6 ? Number(source.natation) : 0,
     natationActive: typeof source.natationActive === "boolean" ? source.natationActive : null,
-    etirementsActifs: source.etirementsActifs === true,
-    etirementsFrequence: Number.isInteger(Number(source.etirementsFrequence)) && Number(source.etirementsFrequence) >= 0 && Number(source.etirementsFrequence) <= 7 ? Number(source.etirementsFrequence) : 0,
     semaines: Math.min(52, Math.max(1, parseInt(source.semaines, 10) || 8)),
     niveau: niveaux.indexOf(source.niveau) >= 0 ? source.niveau : "intermediaire",
     course: typeof source.course === "string" ? source.course : "",
@@ -186,9 +184,10 @@ function htmlJour(j, semaine) {
   }
   const nages = Object.entries(journal).filter(([cle, v]) => v?.sportLibre === "natation" && cle.split("|")[1] === date);
   const detailsNages = nages.map(([cle, v]) => `<p class="nage-faite"><strong>🏊 Nage faite</strong> · ${esc(v.dureeMinutes)} min${Number(v.distanceMetres) > 0 ? ` · ${esc(v.distanceMetres)} m` : ""} <button type="button" class="petit" data-supprimer-nage="${esc(cle)}">Supprimer</button></p>`).join("");
-  d += `${detailsNages}<button type="button" class="petit j-ai-nage" data-date-nage="${date}">🏊 J'ai nagé</button>`;
-  return `<details class="jour type-${j.type}${data.fait ? " faite" : ""}${data.manquee ? " manquee" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
-    <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}</summary><div class="detail">${d}</div></details>`;
+  d += `${detailsNages}<div class="actions-sport-jour"><button type="button" class="petit j-ai-nage" data-date-nage="${date}">🏊 J'ai nagé</button><button type="button" class="petit ouvrir-etirements" data-date-etirements="${date}" aria-controls="espace-etirements">🧘 Étirements</button></div>`;
+  const etirementsFaits = journalEtirements[date]?.fait === true;
+  return `<details class="jour type-${j.type}${data.fait ? " faite" : ""}${data.manquee ? " manquee" : ""}${etirementsFaits ? " etirements-faits" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
+    <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}${etirementsFaits ? ' <span class="indicateur-etirements" title="Étirements faits">🧘✓</span>' : ""}</summary><div class="detail">${d}</div></details>`;
 }
 
 // Alerte si trois jours intenses se suivent
@@ -311,9 +310,6 @@ function appliquerReglages(r) {
   $("badmintonAbsent").checked = r.badmintonAbsent === true;
   majBadminton();
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
-  $("etirementsActifs").checked = r.etirementsActifs === true;
-  $("etirementsFrequence").value = String(r.etirementsFrequence ?? 0);
-  majAffichageEtirements();
   if (Array.isArray(r.materiel)) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
 }
 function majBadminton() {
@@ -338,8 +334,6 @@ function generer() {
   const r = {}; CHAMPS.forEach(id => { r[id] = $(id).value; });
   r.badmintonAbsent = $("badmintonAbsent").checked;
   r.natationActive = $("natationActive").checked;
-  r.etirementsActifs = $("etirementsActifs").checked;
-  r.etirementsFrequence = Math.max(0, Math.min(7, Number($("etirementsFrequence").value) || 0));
   const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
   if (cal.erreur) { $("message").textContent = cal.erreur; return; }
   const avis = [];
@@ -359,7 +353,6 @@ function generer() {
     echanges: memeRepartition ? cfg.echanges || [] : [] };
   $("recommencer").checked = false;
   ecrire(CLE_REGLAGES, cfg);
-  majAffichageEtirements();
   allerAujourdhui();
   afficher();
   window.dispatchEvent(new Event("plan-data-changed"));
@@ -436,7 +429,7 @@ function fermer() {
 // ===== SAUVEGARDE EN FICHIER =====
 function exporter() {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 6, reglages: cfg, journal, badminton: badSem, natation: natSem })], { type: "application/json" }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 7, reglages: cfg, journal, badminton: badSem, natation: natSem, natation_jours: natJoursSem, etirements: journalEtirements })], { type: "application/json" }));
   a.download = `sauvegarde-entrainement-${ecrireDate(new Date())}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -444,13 +437,15 @@ function exporter() {
 async function importer(fichier) {
   try {
     const d = JSON.parse(await fichier.text());
-    const versionOk = d.version === 4 || d.version === 5 || d.version === 6;
+    const versionOk = [4, 5, 6, 7].includes(d.version);
     if (!versionOk || typeof d.journal !== "object" || !d.journal) throw new Error();
     if (!confirm("Remplacer les données actuelles par cette sauvegarde ?")) return;
     ecrire(CLE_JOURNAL, d.journal);
     if (d.reglages) ecrire(CLE_REGLAGES, d.reglages);
     if (d.badminton) ecrire(CLE_BAD, d.badminton);
     ecrire(CLE_NAT, objetSain(d.natation));
+    ecrire(CLE_NAT_JOURS, objetSain(d.natation_jours));
+    ecrire(CLE_ETIREMENTS, objetSain(d.etirements));
     location.reload();
   } catch { $("message").textContent = "Ce fichier n'est pas une sauvegarde valide."; }
 }
@@ -466,21 +461,16 @@ function afficherNagesLibres() {
 }
 
 // ===== ÉTIREMENTS (suivi et minuteur indépendants du sport) =====
-function debutSemaineEtirements() {
-  const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d;
-}
-function majAffichageEtirements() {
-  const zone=$("espace-etirements"); if(!zone)return;
-  const actif=!!cfg?.etirementsActifs;
-  zone.hidden=!actif;
-  if(actif) afficherEtirements();
+let dateFocusEtirements = ecrireDate(new Date());
+function debutSemaineEtirements(dateStr = dateFocusEtirements) {
+  const d=lireDate(dateStr); d.setHours(0,0,0,0); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d;
 }
 function afficherEtirements() {
-  const zone=$("espace-etirements"); if(!zone || !cfg?.etirementsActifs)return;
-  $("etirements-objectif").textContent=`Objectif : ${Number(cfg.etirementsFrequence)||0} séance(s) cette semaine. Suivi de la semaine en cours, sans effet sur les séances sportives.`;
-  const lundi=debutSemaineEtirements(), noms=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"], lib=window.BibliothequeEtirements;
+  const zone=$("espace-etirements"); if(!zone)return;
+  $("etirements-objectif").textContent="Choisis une séance (durée et zone), lance le guidage puis coche « Fait » pour la date sélectionnée.";
+  const lundi=debutSemaineEtirements(dateFocusEtirements), noms=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"], lib=window.BibliothequeEtirements;
   $("etirements-semaine").innerHTML=noms.map((nom,i)=>{
-    const date=new Date(lundi); date.setDate(date.getDate()+i); const cle=ecrireDate(date), r=journalEtirements[cle]||{}, options=lib.seances.map((s,k)=>`<option value="${k}" ${String(r.seance??0)===String(k)?"selected":""}>${esc(s.nom)} · ${Math.round(lib.total(s)/60)} min</option>`).join("");
+    const date=new Date(lundi); date.setDate(date.getDate()+i); const cle=ecrireDate(date), r=journalEtirements[cle]||{}, options=lib.seances.map((s,k)=>{const zones=[...new Set(lib.postures.filter(p=>s.ids.includes(p.id)).map(p=>p.zone))].join(", ");return `<option value="${k}" ${String(r.seance??0)===String(k)?"selected":""}>${esc(s.nom)} · ${Math.round(lib.total(s)/60)} min · ${esc(zones)}</option>`;}).join("");
     return `<article class="etirement-jour" data-date="${cle}"><h3>${nom} <small>${formatDate(date)}</small></h3><label>Séance<select class="etirement-type" data-date="${cle}">${options}</select></label><button class="petit lancer-etirements" type="button" data-date="${cle}">▶ Démarrer guidage</button><label class="ligne etirement-fait"><input type="checkbox" class="etirement-coche" data-date="${cle}" ${r.fait?"checked":""}> Fait</label><label>Durée réelle (minutes)<input class="etirement-duree" type="number" min="0" max="240" step="1" inputmode="numeric" value="${r.dureeMinutes==null?"":esc(r.dureeMinutes)}" data-date="${cle}" placeholder="ex. 10"></label></article>`;
   }).join("");
 }
@@ -505,7 +495,7 @@ function configEtirementsUI() {
   $("etirements-semaine").addEventListener("change",e=>{
     const date=e.target.dataset.date; if(!date)return;
     if(e.target.matches(".etirement-type")) enregistrerEtirement(date,{seance:Number(e.target.value)});
-    if(e.target.matches(".etirement-coche")) enregistrerEtirement(date,{fait:e.target.checked});
+    if(e.target.matches(".etirement-coche")) { enregistrerEtirement(date,{fait:e.target.checked}); requestAnimationFrame(() => { afficher(); afficherEtirements(); }); }
   });
   $("etirements-semaine").addEventListener("input",e=>{if(e.target.matches(".etirement-duree")){const v=e.target.value; if(v===""||(+v>=0&&+v<=240))enregistrerEtirement(e.target.dataset.date,{dureeMinutes:v===""?null:Number(v)});}});
   $("etirements-semaine").addEventListener("click",e=>{const b=e.target.closest(".lancer-etirements");if(!b)return;const sel=document.querySelector(`.etirement-type[data-date="${b.dataset.date}"]`), routine=window.BibliothequeEtirements.seances[Number(sel.value)];lancerMinuteurEtirement(window.BibliothequeEtirements.etapes(routine));});
@@ -532,12 +522,10 @@ document.addEventListener("DOMContentLoaded", () => {
   if (sauvegarde && configSaine(sauvegarde).debut) {
     cfg = configSaine(sauvegarde);
     $("reglages").open = false;
-    allerAujourdhui(); afficher(); majAffichageEtirements();
+    allerAujourdhui(); afficher();
   }
 
   $("badminton").addEventListener("change", majRepos);
-  $("etirementsActifs").addEventListener("change", () => { if(cfg){cfg.etirementsActifs=$("etirementsActifs").checked; ecrire(CLE_REGLAGES,cfg);} majAffichageEtirements(); });
-  $("etirementsFrequence").addEventListener("change", () => { if(cfg){cfg.etirementsFrequence=Number($("etirementsFrequence").value)||0; ecrire(CLE_REGLAGES,cfg);} majAffichageEtirements(); });
   configEtirementsUI();
   $("badmintonAbsent").addEventListener("change", majBadminton);
   $("generer").addEventListener("click", generer);
@@ -568,6 +556,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.matches("[data-supprimer-nage]")) { delete journal[b.dataset.supprimerNage]; sauverJournal(); afficher(); afficherNagesLibres(); return; }
+    if (b.matches(".ouvrir-etirements")) {
+      dateFocusEtirements = b.dataset.dateEtirements;
+      const zone = $("espace-etirements"); zone.hidden = false; afficherEtirements();
+      requestAnimationFrame(() => document.querySelector(`.etirement-jour[data-date="${dateFocusEtirements}"]`)?.scrollIntoView({behavior:"smooth",block:"center"}));
+      return;
+    }
     if (b.matches(".j-ai-nage")) {
       const form = $("form-nage-libre"), dateInput = $("nage-date");
       dateInput.value = b.dataset.dateNage; $("nage-duree").value = ""; $("nage-distance").value = "";

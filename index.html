@@ -83,10 +83,6 @@
       </label>
       <label class="ligne sport-option"><input type="checkbox" id="natationActive"> Je pratique aussi la natation</label>
       <p class="aide-sport">Si activée, la natation peut être programmée semaine par semaine comme un sport supplémentaire. Le plan protège le repos, la sortie longue et les séances intenses.</p>
-      <fieldset class="etirements-reglages"><legend>🧘 Étirements (indépendants du plan sportif)</legend>
-        <label class="ligne sport-option etirements-option"><input type="checkbox" id="etirementsActifs"> Je fais des étirements</label>
-        <label>Fréquence souhaitée (séances par semaine)<select id="etirementsFrequence"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select></label>
-      </fieldset>
       <label>Jour de repos
         <select id="repos">
           <option value="0">Lundi</option><option value="1">Mardi</option><option value="2">Mercredi</option>
@@ -129,7 +125,7 @@
     </dialog>
     <section id="espace-etirements" class="carte espace-etirements" aria-labelledby="titre-etirements" hidden>
       <h2 id="titre-etirements">🧘 Étirements — suivi indépendant</h2>
-      <p class="aide-sport">Choisis une séance par jour, coche « Fait » et note la durée réelle. Ces données n’entrent pas dans le plan, sa progression ni le report des séances manquées.</p>
+      <p class="aide-sport">Choisis une séance par jour, coche « Fait » et note la durée réelle. Le suivi est indépendant : aucune incidence sur les séances prévues, le bilan ou les reports.</p>
       <p id="etirements-objectif" class="etirements-objectif"></p>
       <div id="etirements-semaine" class="etirements-semaine"></div>
     </section>
