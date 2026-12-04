@@ -293,3 +293,37 @@ body { padding-bottom: 76px; }
 .duree-reelle .petit { margin:0; }
 .duree-reelle-affichee { color:var(--foret,#17664f); font-weight:700; }
 @media(max-width:480px) { .duree-reelle { align-items:stretch; } .duree-reelle input { width:5.5rem !important; } }
+
+/* Charge d'entraînement, forme du jour et douleurs */
+.forme-jour { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:10px 0; padding:10px; border-radius:10px; background:#f0f5ef; }
+.forme-jour strong { margin-right:4px; }
+.choix-forme.actif { background:#17664f; color:white; }
+.badge-forme { padding:5px 9px; border-radius:999px; background:#fff0d2; color:#805117; font-size:.82em; font-weight:700; }
+.rpe-saisie { display:flex; align-items:center; gap:8px; max-width:260px; font-weight:700; }
+.rpe-saisie input { width:90px !important; }
+.douleurs-seance { margin:8px 0; padding:8px; border-radius:8px; background:#f8efed; }
+.douleur-item { padding:6px 8px; border-left:3px solid #b0453a; color:#7c332d; }
+.alerte-douleur { padding:10px 12px; border-radius:8px; font-weight:700; }
+.alerte-douleur.vigilance { color:#805117; background:#fff0d2; }
+.alerte-douleur.forte { color:#922f27; background:#f9e0dc; }
+.charge-resume,.carte-douleurs { margin:12px 0; padding:14px; border:1px solid #e1eade; border-radius:12px; background:#fbfcf8; }
+.charge-resume h3,.carte-douleurs h3 { margin:0 0 8px; color:#163a30; font:700 1.05em Georgia,serif; }
+.charge-cartes { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; }
+.charge-histogramme { display:flex; align-items:end; gap:8px; min-height:120px; padding:12px 4px 0; border-bottom:1px solid #cdd8ce; }
+.charge-colonne { flex:1; min-width:25px; height:105px; display:flex; flex-direction:column; align-items:center; justify-content:end; gap:4px; font-size:.7em; }
+.charge-colonne i { display:block; width:min(70%,32px); min-height:3px; border-radius:5px 5px 0 0; background:linear-gradient(0deg,#17664f,#58a27d); }
+.charge-colonne small { color:#62776b; }
+.carte-douleurs { display:flex; align-items:center; gap:10px; }
+.carte-douleurs h3 { margin:0 auto 0 0; }
+.carte-douleurs strong { font-size:1.4em; color:#9b322c; }
+.carte-douleurs span { color:#62776b; font-size:.85em; }
+@media (prefers-color-scheme: dark) {
+  .forme-jour,.charge-resume,.carte-douleurs { background:#1c2b25; border-color:#2a3d34; color:#e6efe9; }
+  .douleurs-seance { background:#332522; }
+  .douleur-item { color:#f0b3a9; }
+  .badge-forme,.alerte-douleur.vigilance { background:#45391f; color:#f1d28b; }
+  .alerte-douleur.forte { background:#442724; color:#f0b3a9; }
+  .charge-resume h3,.carte-douleurs h3 { color:#e6efe9; }
+  .charge-colonne small { color:#9fc3b2; }
+}
+@media (prefers-reduced-motion: reduce) { .charge-colonne i { transition:none !important; } }

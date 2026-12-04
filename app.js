@@ -5,6 +5,8 @@ const CLE_BAD = "planEntrainementBad";
 const CLE_NAT = "planEntrainementNatation";
 const CLE_NAT_JOURS = "planEntrainementNatationJours";
 const CLE_ETIREMENTS = "planEntrainementEtirementsV1";
+const CLE_FORME = "planEntrainementFormeJour";
+const CLE_DOULEURS = "planEntrainementDouleurs";
 const $ = id => document.getElementById(id);
 
 let cfg = null;      // réglages du plan affiché
@@ -13,12 +15,15 @@ let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
 let natSem = {};     // nombre de séances natation/semaine (anciens profils)
 let natJoursSem = {}; // jours explicites par semaine, [] = aucun, absent = placement automatique
 let journalEtirements = {}; // suivi isolé des étirements (jamais inclus au journal sportif)
+let formeJour = {};
+let douleurs = {};
 let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
 window.planApp = {
   toast, ouvrirPrompt, ouvrirConfirm, flush,
-  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), plan: JSON.parse(JSON.stringify(plan)) }; },
+  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), plan: JSON.parse(JSON.stringify(plan)) }; },
+  applyFormeJour, alerteDouleur,
   load(data) {
     const d = data || {};
     cfg = d.cfg ? configSaine(d.cfg) : null;
@@ -27,6 +32,8 @@ window.planApp = {
     natSem = objetSain(d.natSem);
     natJoursSem = objetSain(d.natJoursSem);
     journalEtirements = objetSain(d.etirements);
+    formeJour = nettoyerFormeJour(objetSain(d.formeJour));
+    douleurs = nettoyerDouleurs(objetSain(d.douleurs));
     appliquerReglages(cfg || {});
     afficherEtirements();
     semaineVue = 0; ouverts.clear();
@@ -41,6 +48,40 @@ function lireJournalDepuis(source) {
   return resultat;
 }
 
+function nettoyerFormeJour(source) {
+  const maintenant = new Date(); const limite = new Date(maintenant); limite.setDate(limite.getDate()-7);
+  const resultat = {};
+  Object.entries(source).forEach(([date, valeur]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !["fatigue","normal","forme"].includes(valeur)) return;
+    const d = new Date(date+"T12:00:00"); if (d >= limite && d <= maintenant) resultat[date]=valeur;
+  });
+  return resultat;
+}
+function nettoyerDouleurs(source) {
+  const out={};
+  Object.entries(source).forEach(([cle, liste]) => {
+    if (!Array.isArray(liste)) return;
+    out[cle]=liste.filter(x=>x&&typeof x==="object"&&typeof x.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&typeof x.zone==="string"&&x.zone.length<=40&&Number.isInteger(Number(x.intensite))&&Number(x.intensite)>=1&&Number(x.intensite)<=10&&typeof x.note==="string"&&x.note.length<=200).map(x=>({date:x.date,zone:x.zone.trim().slice(0,40),intensite:Number(x.intensite),note:x.note.slice(0,200)}));
+    if(!out[cle].length) delete out[cle];
+  }); return out;
+}
+function applyFormeJour(date, forme, seance, enregistrer=true) {
+  if (!date || !["fatigue","normal","forme"].includes(forme)) return seance;
+  if(enregistrer){formeJour[date]=forme;ecrire(CLE_FORME,formeJour);}
+  const original=seance || plan.flatMap(s=>s.jours).find(j=>ecrireDate(j.date)===date);
+  if(!original) return null;
+  const copie=JSON.parse(JSON.stringify(original));
+  if(forme==="fatigue") copie.exos=copie.exos.map(e=>({...e,duree:Math.max(0,Math.round((Number(e.duree)||0)*0.8/60)*60)}));
+  return copie;
+}
+function alerteDouleur(source= douleurs, aujourdhui=ecrireDate(new Date())) {
+  const debut=new Date(aujourdhui+"T12:00:00"); debut.setDate(debut.getDate()-2); const min=debut.toISOString().slice(0,10);
+  const rec=[]; Object.entries(source||{}).forEach(([cle,liste])=>(Array.isArray(liste)?liste:[]).forEach(x=>{if(x.date>=min&&x.date<=aujourdhui)rec.push({...x,cle});}));
+  const zones={}; rec.forEach(x=>{const z=x.zone.toLocaleLowerCase("fr-FR"); (zones[z]??=[]).push(x);});
+  const forte=Object.values(zones).some(a=>a.filter(x=>x.intensite>=5).length>=2);
+  return rec.length ? {niveau:forte?"forte":"vigilance",message:forte?"Douleurs répétées et marquées : adapte ou interromps l’effort et demande conseil si nécessaire.":"Douleur signalée récemment : reste attentif et adapte l’effort si besoin.",entrees:rec} : null;
+}
+function sauverFormeDouleurs(){ecrire(CLE_FORME,formeJour);ecrire(CLE_DOULEURS,douleurs);}
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const formatDate = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 function formatDuree(s) {
@@ -224,7 +265,7 @@ function htmlJour(j, semaine) {
       <label class="manquee"><input type="checkbox" class="seance-manquee" data-date="${date}" ${data.manquee ? "checked" : ""}> Séance non réalisée</label>`;
     if (data.manquee) d += `<label class="raison-manquee">Raison<select class="raison" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>`;
     if (j.reportee || data.reportee) d += `<p class="badge-reportee">↪ Séance reportée à un autre créneau</p>`;
-    if (data.fait) d += `<div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
+    if (data.fait) d += `<label class="rpe-saisie">RPE (1–10)<input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10"></label><div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
       `<button class="petit note" data-note="${r}" aria-pressed="${data.ressenti === r}">${r}</button>`).join("")}</div>
       <button class="petit partager">📤 Partager</button>`;
   }
@@ -238,6 +279,8 @@ function htmlJour(j, semaine) {
   const nages = Object.entries(journal).filter(([cle, v]) => v?.sportLibre === "natation" && cle.split("|")[1] === date);
   const detailsNages = nages.map(([cle, v]) => `<p class="nage-faite"><strong>🏊 Nage faite</strong> · ${esc(v.dureeMinutes)} min${Number(v.distanceMetres) > 0 ? ` · ${esc(v.distanceMetres)} m` : ""} <button type="button" class="petit" data-supprimer-nage="${esc(cle)}">Supprimer</button></p>`).join("");
   d += `${detailsNages}<div class="actions-sport-jour"><button type="button" class="petit j-ai-nage" data-date-nage="${date}">🏊 J'ai nagé</button><button type="button" class="petit ouvrir-etirements" data-date-etirements="${date}" aria-controls="espace-etirements">🧘 Étirements</button></div>`;
+  const douleursJour=douleurs[j.cle]||[];
+  d += `<div class="douleurs-seance"><button type="button" class="petit signaler-douleur" data-cle="${esc(j.cle)}" data-date="${date}">Signaler une douleur</button>${douleursJour.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit supprimer-douleur" data-cle="${esc(j.cle)}" data-index="${i}">Supprimer</button></p>`).join("")}</div>`;
   const etirementsFaits = journalEtirements[date]?.fait === true;
   return `<details class="jour type-${j.type}${data.fait ? " faite" : ""}${data.manquee ? " manquee" : ""}${etirementsFaits ? " etirements-faits" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
     <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}${etirementsFaits ? ' <span class="indicateur-etirements" title="Étirements faits">🧘✓</span>' : ""}</summary><div class="detail">${d}</div></details>`;
@@ -350,12 +393,21 @@ function afficherAujourdhui() {
   const info = TYPES[jour.type], data = statutJour(jour);
   titre.innerHTML = `${info.nom} <span class="gris">· ${jour.jour} ${formatDate(jour.date)}</span>`;
   const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
-  contenu.innerHTML = `<p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jour.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button></div>${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
-  $("auj-lancer")?.addEventListener("click",()=>ouvrir(jour.exos,jour));
+  const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
+  const douleursAuj=douleurs[jour.cle]||[];
+  contenu.innerHTML = `${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-douleur">Signaler une douleur</button></div>${data.fait?`<label class="rpe-saisie">RPE (1–10)<input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10"></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
+  $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
+  contenu.querySelectorAll(".choix-forme").forEach(b=>b.addEventListener("click",()=>{applyFormeJour(date,b.dataset.forme,jour);afficherAujourdhui();}));
+  $("forme-reset")?.addEventListener("click",()=>{delete formeJour[date];sauverFormeDouleurs();afficherAujourdhui();});
+  contenu.querySelectorAll(".supprimer-douleur").forEach(b=>b.addEventListener("click",()=>supprimerDouleur(b.dataset.cle,Number(b.dataset.index))));
   $("auj-fait")?.addEventListener("click",()=>{const e=entreeJour(jour); e.fait=true; e.manquee=false; sauverJournal(); toast("Séance marquée comme faite ✓","ok"); afficher();});
   $("auj-etirements")?.addEventListener("click",()=>{$("espace-etirements").hidden=false; $("espace-etirements").open=true; $("espace-etirements").scrollIntoView({behavior:"smooth"});});
   $("auj-nage")?.addEventListener("click",()=>{$("nage-date").value=date; $("dialog-nage").showModal();});
+  $("auj-douleur")?.addEventListener("click",()=>ouvrirDialogDouleur(jour.cle,date));
+  contenu.querySelectorAll("[data-auj-douleur-supprimer]").forEach(b=>b.addEventListener("click",()=>supprimerDouleur(jour.cle,Number(b.dataset.aujDouleurSupprimer))));
 }
+function ouvrirDialogDouleur(cle,date){const dlg=$("dialog-douleur"); if(!dlg?.showModal)return; $("douleur-cle").value=cle; $("douleur-date").value=date; $("douleur-note").value=""; dlg.showModal();}
+function supprimerDouleur(cle,index){if(!Array.isArray(douleurs[cle]))return; douleurs[cle].splice(index,1); if(!douleurs[cle].length)delete douleurs[cle]; sauverFormeDouleurs(); afficher();}
 function configTabs() {
   document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.addEventListener("click",()=>{
     document.querySelectorAll("#tabs [data-tab]").forEach(x=>{x.classList.toggle("actif",x===b);x.setAttribute("aria-current",x===b?"page":"false");});
@@ -587,6 +639,9 @@ function configEtirementsUI() {
 // ===== INITIALISATION =====
 document.addEventListener("DOMContentLoaded", () => {
   journal = lireJournal();
+  formeJour=nettoyerFormeJour(objetSain(lire(CLE_FORME,{})));
+  ecrire(CLE_FORME,formeJour);
+  douleurs=nettoyerDouleurs(objetSain(lire(CLE_DOULEURS,{})));
   if (!Object.keys(journal).length) { // reprend les séances cochées de l'ancienne version
     const anciennes = lire("planEntrainementFaites", []);
     if (Array.isArray(anciennes)) anciennes.forEach(c => { journal[c] = { fait: true }; });
@@ -607,6 +662,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("badminton").addEventListener("change", majRepos);
   configEtirementsUI();
+  $("douleur-annuler").addEventListener("click",()=>$("dialog-douleur").close());
+  $("dialog-douleur-form").addEventListener("submit",e=>{e.preventDefault();const dlg=$("dialog-douleur"),cle=$("douleur-cle").value,date=$("douleur-date").value,zone=$("douleur-zone").value,intensite=Number($("douleur-intensite").value),note=$("douleur-note").value.trim();if(!zone||!Number.isInteger(intensite)||intensite<1||intensite>10||note.length>200)return; (douleurs[cle]??=[]).push({date,zone,intensite,note});sauverFormeDouleurs();dlg.close();afficher();afficherAujourdhui();});
+  [$("plan"),$("auj-contenu")].filter(Boolean).forEach(zone=>zone.addEventListener("change",e=>{if(!e.target.matches(".saisie-rpe"))return;const j=plan.flatMap(s=>s.jours).find(x=>ecrireDate(x.date)===e.target.dataset.date);if(!j)return;const n=Number(e.target.value);if(e.target.value==="")delete entreeJour(j).rpe;else if(Number.isInteger(n)&&n>=1&&n<=10)entreeJour(j).rpe=n;sauverJournal();window.dispatchEvent(new Event("plan-data-changed"));}));
   configTabs(); configEtirementsNavigation(); afficherAujourdhui();
   window.addEventListener("plan-data-changed",()=>{clearTimeout(window.__aujT);window.__aujT=setTimeout(afficherAujourdhui,200);});
   [$("comptes"), $("reglages"), $("espace-etirements")].forEach(section => {
@@ -644,6 +702,8 @@ document.addEventListener("DOMContentLoaded", () => {
   $("plan").addEventListener("click", e => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.matches(".signaler-douleur")) { ouvrirDialogDouleur(b.dataset.cle,b.dataset.date); return; }
+    if (b.matches(".supprimer-douleur")) { supprimerDouleur(b.dataset.cle,Number(b.dataset.index)); return; }
     if (b.matches("[data-supprimer-nage]")) { delete journal[b.dataset.supprimerNage]; sauverJournal(); afficher(); afficherNagesLibres(); return; }
     if (b.matches(".ouvrir-etirements")) {
       dateFocusEtirements = b.dataset.dateEtirements;

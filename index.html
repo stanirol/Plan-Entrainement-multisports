@@ -163,6 +163,13 @@
     <h2 id="dialog-confirm-titre">Confirmer</h2><p id="dialog-confirm-message"></p>
     <div class="actions-dialog"><button value="ok" class="danger" type="submit">Confirmer</button><button value="annuler" class="petit" type="submit">Annuler</button></div>
   </form></dialog>
+  <dialog id="dialog-douleur" class="dialog-nage" aria-labelledby="douleur-titre"><form id="dialog-douleur-form">
+    <h2 id="douleur-titre">Signaler une douleur</h2><input type="hidden" id="douleur-cle"><input type="hidden" id="douleur-date">
+    <label>Zone concernée<input id="douleur-zone" type="text" maxlength="40" required></label>
+    <label>Intensité (1–10)<input id="douleur-intensite" type="number" min="1" max="10" step="1" required></label>
+    <label>Note (facultative, 200 caractères max)<textarea id="douleur-note" maxlength="200" rows="3"></textarea></label>
+    <div class="actions-dialog"><button type="submit">Enregistrer</button><button type="button" class="petit" id="douleur-annuler">Annuler</button></div>
+  </form></dialog>
   <div id="minuteur" class="cache" role="dialog" aria-label="Minuteur">
     <p id="m-exo" aria-live="polite"></p>
     <p id="m-temps"></p>
@@ -174,6 +181,7 @@
   <script src="exercices.js"></script>
   <script src="etirements.js"></script>
   <script src="plan.js"></script>
+  <script src="charge.js"></script>
   <script src="app.js"></script>
   <script src="dashboard.js"></script>
   <script src="comptes.js"></script>

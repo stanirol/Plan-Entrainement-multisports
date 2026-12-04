@@ -163,8 +163,17 @@
       return;
     }
     const g = kpiGlobal(plan, snap.journal || {}, snap.etirements || {});
+    const journal=snap.journal||{};
+    const alertDouleur=typeof alerteDouleur==="function"?alerteDouleur(snap.douleurs||{}):null;
+    const totRpe=[]; plan.forEach(s=>(s.jours||[]).forEach(j=>{const date=dateStr(j.date),c=Object.entries(journal).filter(([k])=>k.startsWith(date+"|")),e=journal[j.cle]||(c.find(([,v])=>v?.fait)||[null,{}])[1];if(e?.fait&&Number.isInteger(Number(e.rpe))&&Number(e.rpe)>=1&&Number(e.rpe)<=10)totRpe.push({rpe:Number(e.rpe),charge:window.chargeEntrainement.chargeSeance(j,e),date});}));
+    const weeks=window.chargeEntrainement.chargeSemaine(plan,journal);
+    const acute=window.chargeEntrainement.chargeAigue(plan,journal), chronic=window.chargeEntrainement.chargeChronique(plan,journal), ratio=window.chargeEntrainement.acwr(acute,chronic);
+    const douleursTotal=Object.values(snap.douleurs||{}).reduce((n,x)=>n+(Array.isArray(x)?x.length:0),0);
     $("dashboard-sous-titre").textContent = `${plan.length} semaines · ${g.totaux.faites}/${g.totaux.seances} séances faites`;
     contenu.innerHTML = `
+      ${alertDouleur?`<p class="alerte-douleur ${alertDouleur.niveau}" role="status" aria-live="polite">${alertDouleur.message}</p>`:""}
+      <div class="charge-resume"><h3>Charge d’entraînement</h3>${totRpe.length?`<div class="charge-cartes">${carteKpi("Charge aiguë · 7 jours",Math.round(acute),"minutes × RPE")}${carteKpi("ACWR",ratio==null?"—":ratio.toFixed(2),ratio==null?"Historique insuffisant":window.chargeEntrainement.niveauAcwr(ratio))}</div><div class="charge-histogramme" role="img" aria-label="Charge hebdomadaire calculée avec RPE">${weeks.map(w=>`<div class="charge-colonne"><span>${Math.round(w.charge)}</span><i style="height:${Math.max(3,Math.min(100,w.charge/Math.max(1,...weeks.map(x=>x.charge))*100))}%"></i><small>${w.date.slice(5)}</small></div>`).join("")}</div>`:`<p class="gris">Aucun RPE renseigné pour les séances faites.</p>`}</div>
+      <div class="carte-douleurs"><h3>Douleurs signalées</h3><strong>${douleursTotal}</strong><span>signalement(s) enregistré(s)</span></div>
       <div class="dashboard-onglets" role="tablist">
         <button role="tab" data-dash="global" class="actif" aria-selected="true">Vue d'ensemble</button>
         <button role="tab" data-dash="semaines" aria-selected="false">Par semaine</button>

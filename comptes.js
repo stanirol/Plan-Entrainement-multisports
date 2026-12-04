@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const PROFILE_KEY = "multisportProfilsV1", ACTIVE_KEY = "multisportProfilActifV1";
   const SHARE_FORMAT = "multisport-plan-partage", SHARE_VERSION = 1, MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-  const EMPTY = () => ({cfg:null,journal:{},badSem:{},natSem:{},natJoursSem:{},etirements:{},plan:[]});
+  const EMPTY = () => ({cfg:null,journal:{},badSem:{},natSem:{},natJoursSem:{},etirements:{},formeJour:{},douleurs:{},plan:[]});
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const ready = () => window.planApp;
   let activeProfile = null, activePlanId = null, plansCache = [], restoring = false;
@@ -63,12 +63,12 @@
     const snap=currentData(); if (!snap.cfg) return note("Génère d'abord un plan avant de l'enregistrer.",true);
     const nom=await ouvrirPrompt({titre:"Nom du plan",valeur:`Plan ${new Date().toLocaleDateString("fr-FR")}`}); if(nom===null)return;
     const profiles=localProfiles(), p=profiles[activeProfile]; if (!p) return note("Aucun profil local actif.",true);
-    const now=new Date().toISOString(), record={id:"local-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nom:nom?.trim()||`Plan ${new Date().toLocaleDateString("fr-FR")}`,date_course:snap.cfg.course||null,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},etirements:snap.etirements||{},created_at:now,updated_at:now};
+    const now=new Date().toISOString(), record={id:"local-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nom:nom?.trim()||`Plan ${new Date().toLocaleDateString("fr-FR")}`,date_course:snap.cfg.course||null,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},etirements:snap.etirements||{},formeJour:snap.formeJour||{},douleurs:snap.douleurs||{},created_at:now,updated_at:now};
     p.plans=[record,...(p.plans||[])].slice(0,50); profiles[activeProfile]=p; activePlanId=record.id; p.activePlanId=activePlanId; writeProfiles(profiles); refreshPlanCache(); note("Plan enregistré sur ce profil, sur cet appareil.");
   }
   function openPlan(p) {
     if (!p.parametres) return note("Ce plan n'a pas de réglages exploitables.",true);
-    activePlanId=p.id; loadProfileData({cfg:p.parametres,journal:p.journal?.journal||{},badSem:p.journal?.badminton||{},natSem:p.journal?.natation||{},natJoursSem:p.journal?.natation_jours||{},etirements:p.etirements||{},plan:p.plan||[]});
+    activePlanId=p.id; loadProfileData({cfg:p.parametres,journal:p.journal?.journal||{},badSem:p.journal?.badminton||{},natSem:p.journal?.natation||{},natJoursSem:p.journal?.natation_jours||{},etirements:p.etirements||{},formeJour:p.formeJour||{},douleurs:p.douleurs||{},plan:p.plan||[]});
     // Enregistrer immédiatement les données affichées dans le profil local.
     storeLocal(); const profiles=localProfiles(); if(profiles[activeProfile]){profiles[activeProfile].activePlanId=p.id;writeProfiles(profiles);} note("Plan chargé, journal et réglages restaurés.");
     if ($("reglages")) $("reglages").open=false;
@@ -112,11 +112,15 @@
     const data=p.data;
     if (!(data.cfg===null || (data.cfg && typeof data.cfg==="object" && !Array.isArray(data.cfg))) || !data.journal || typeof data.journal!=="object" || Array.isArray(data.journal) || (data.badSem!==undefined && (!data.badSem || typeof data.badSem!=="object" || Array.isArray(data.badSem))) || (data.natSem!==undefined && (!data.natSem || typeof data.natSem!=="object" || Array.isArray(data.natSem))) || !Array.isArray(data.plan)) throw new Error("Les réglages, le journal, les sports ou le plan sont absents ou invalides.");
     if (data.etirements!==undefined && (!data.etirements || typeof data.etirements!=="object" || Array.isArray(data.etirements))) throw new Error("Le suivi des étirements est invalide.");
+    if (data.formeJour!==undefined && (!data.formeJour || typeof data.formeJour!=="object" || Array.isArray(data.formeJour) || Object.values(data.formeJour).some(v=>!["fatigue","normal","forme"].includes(v)))) throw new Error("Les données de forme du jour sont invalides.");
+    if (data.douleurs!==undefined && (!data.douleurs || typeof data.douleurs!=="object" || Array.isArray(data.douleurs) || Object.values(data.douleurs).some(a=>!Array.isArray(a)||a.some(x=>!x||typeof x!=="object"||typeof x.date!=="string"||typeof x.zone!=="string"||x.zone.length>40||!Number.isInteger(Number(x.intensite))||Number(x.intensite)<1||Number(x.intensite)>10||typeof x.note!=="string"||x.note.length>200)))) throw new Error("Les signalements de douleur sont invalides.");
     if (p.plans!==undefined && !Array.isArray(p.plans)) throw new Error("La liste des plans enregistrés est invalide.");
     if ((p.plans||[]).length>200) throw new Error("Trop de plans dans le fichier (200 max).");
     if (Object.keys(data.journal||{}).length>50000) throw new Error("Journal trop volumineux (50 000 entrées max).");
     const dataClone = clone(data);
     if (dataClone.etirements===undefined) dataClone.etirements={};
+    if (dataClone.formeJour===undefined) dataClone.formeJour={};
+    if (dataClone.douleurs===undefined) dataClone.douleurs={};
     return {name:p.nom.trim().slice(0,40)||"Profil importé", data:dataClone, plans:clone(p.plans||[])};
   }
   function downloadPayload(payload) {

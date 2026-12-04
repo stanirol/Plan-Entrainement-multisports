@@ -1,9 +1,9 @@
 // Cache versionné pour forcer une installation complète et éviter les mélanges de versions.
-const CACHE_NAME = "plan-entrainement-v29";
+const CACHE_NAME = "plan-entrainement-v30";
 const PREFIX_CACHE = "plan-entrainement-";
 const FICHIERS_A_CACHER = [
   "./", "./index.html", "./style.css", "./manifest.json", "./sw.js",
-  "./app.js", "./dashboard.js", "./comptes.js", "./exercices.js", "./etirements.js", "./plan.js",
+  "./app.js", "./dashboard.js", "./comptes.js", "./exercices.js", "./etirements.js", "./plan.js", "./charge.js",
   "./icone-180.png", "./icone-192.png", "./icone-512.png"
 ];
 
