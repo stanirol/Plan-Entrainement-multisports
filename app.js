@@ -101,17 +101,6 @@ const entreeJour = j => {
   const cleExistante = Object.keys(journal).find(k => k.startsWith(`${date}|`) && (journal[k]?.fait || journal[k]?.manquee));
   return entree(cleExistante || j.cle);
 };
-// Toggle pur et testable : une séance ne peut pas être faite et manquée simultanément.
-function appliquerToggleSeance(cibleJournal, cle, champ, coche) {
-  if (!cibleJournal[cle] || typeof cibleJournal[cle] !== "object") cibleJournal[cle] = {};
-  const data = cibleJournal[cle];
-  data[champ] = !!coche;
-  const autre = champ === "fait" ? "manquee" : "fait";
-  if (coche) data[autre] = false;
-  // Normalise aussi les éventuelles anciennes entrées incohérentes.
-  if (data.fait && data.manquee) data[autre] = false;
-  return data;
-}
 const sauverJournal = () => ecrire(CLE_JOURNAL, journal);
 
 function majProgression() {
@@ -182,8 +171,8 @@ function htmlJour(j, semaine) {
     <button class="lancer">▶ Lancer le minuteur</button>`;
   if (j.type === "pliometrie") d += `<p class="alerte"><strong>⚠️ Sécurité :</strong> commence par la boîte la plus basse, vérifie sa stabilité, réceptionne en douceur et redescends en marchant.</p>`;
   if (j.type !== "repos") {
-    d += `<label class="fait"><input type="checkbox" class="seance-faite" ${data.fait ? "checked" : ""}> Séance faite</label>
-      <label class="manquee"><input type="checkbox" class="seance-manquee" ${data.manquee ? "checked" : ""}> Séance non réalisée</label>`;
+    d += `<label class="fait"><input type="checkbox" class="seance-faite" data-date="${date}" ${data.fait ? "checked" : ""}> Séance faite</label>
+      <label class="manquee"><input type="checkbox" class="seance-manquee" data-date="${date}" ${data.manquee ? "checked" : ""}> Séance non réalisée</label>`;
     if (data.fait) d += `<div class="ressenti" role="group" aria-label="Ressenti">Ressenti : ${["facile", "correct", "dur"].map(r =>
       `<button class="petit note" data-note="${r}" aria-pressed="${data.ressenti === r}">${r}</button>`).join("")}</div>
       <button class="petit partager">📤 Partager</button>`;
@@ -620,19 +609,24 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   $("plan").addEventListener("change", e => {
-    if (e.target.matches(".seance-faite")) {
+    if (e.target.matches(".seance-faite,.seance-manquee")) {
+      // Les contrôles sont traités uniquement sur change (pas aussi sur click) : le label
+      // natif reste responsable du basculement, notamment sur iOS/tactile.
       const { j } = contexte(e.target);
       if (!j) return;
-      const cle = Object.keys(journal).find(k => k.startsWith(`${ecrireDate(j.date)}|`) && (journal[k]?.fait || journal[k]?.manquee)) || j.cle;
-      appliquerToggleSeance(journal, cle, "fait", e.target.checked);
-      sauverJournal(); afficher();
-    }
-    if (e.target.matches(".seance-manquee")) {
-      const { j } = contexte(e.target);
-      if (!j) return;
-      const cle = Object.keys(journal).find(k => k.startsWith(`${ecrireDate(j.date)}|`) && (journal[k]?.fait || journal[k]?.manquee)) || j.cle;
-      appliquerToggleSeance(journal, cle, "manquee", e.target.checked);
-      sauverJournal(); afficher();
+      const data = entreeJour(j);
+      if (e.target.matches(".seance-faite")) {
+        data.fait = e.target.checked;
+        if (e.target.checked) data.manquee = false;
+      } else {
+        data.manquee = e.target.checked;
+        if (e.target.checked) data.fait = false;
+      }
+      sauverJournal();
+      // Le remplacement du DOM pendant l'activation native d'un label peut faire
+      // perdre l'état visuel du contrôle sur Safari iOS. Enregistrer d'abord, repeindre
+      // à la frame suivante, après la fin de l'activation native.
+      requestAnimationFrame(() => afficher());
     }
     if (e.target.matches(".echanger") && e.target.value) {
       const { j } = contexte(e.target);

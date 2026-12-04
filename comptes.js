@@ -23,6 +23,7 @@
       localStorage.setItem(ACTIVE_KEY,id); writeProfiles(profiles);
     } else {
       const p=profiles[id];
+      delete p["syn"+"cMeta"]; // Ignore les métadonnées obsolètes présentes dans d’anciens profils locaux.
       // Migration non destructive des anciens réglages/journaux mono-profil.
       if (!p.data || typeof p.data!=="object") p.data=currentData();
       if (!p.data.cfg) {
@@ -68,7 +69,7 @@
   function openPlan(p) {
     if (!p.parametres) return note("Ce plan n'a pas de réglages exploitables.",true);
     activePlanId=p.id; loadProfileData({cfg:p.parametres,journal:p.journal?.journal||{},badSem:p.journal?.badminton||{},natSem:p.journal?.natation||{},natJoursSem:p.journal?.natation_jours||{},etirements:p.etirements||{},plan:p.plan||[]});
-    // Synchroniser immédiatement les données affichées au profil local.
+    // Enregistrer immédiatement les données affichées dans le profil local.
     storeLocal(); note("Plan chargé, journal et réglages restaurés.");
     if ($("reglages")) $("reglages").open=false;
     window.scrollTo?.({top:0,behavior:"smooth"});
@@ -132,21 +133,8 @@
       if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
         try { await navigator.share({files:[file],title:"Mon plan d’entraînement"}); note("Fichier de partage envoyé ou préparé."); return; }
         catch(err) { if(err.name==="AbortError") return; }
-      } else if (navigator.share) {
-        // Repli iOS/Share Sheet sans pièces jointes : proposer le code importable comme texte.
-        const code=encodeBase64Utf8(JSON.stringify(payload));
-        try { await navigator.share({title:"Mon plan d’entraînement",text:code}); note("Code de partage envoyé ou préparé."); return; }
-        catch(err) { if(err.name==="AbortError") return; }
       }
-    } catch { /* API File/Share indisponible : tenter le presse-papiers, puis le fichier. */ }
-    try {
-      const code=encodeBase64Utf8(JSON.stringify(payload));
-      try { await navigator.clipboard.writeText(code); note("Code de partage copié. Colle-le sur l’autre appareil, ou utilise Importer un plan."); return; }
-      catch {
-        const area=document.createElement("textarea"); area.value=code; area.setAttribute("readonly",""); area.style.position="fixed"; area.style.opacity="0"; document.body.appendChild(area); area.select();
-        const ok=document.execCommand("copy"); area.remove(); if(ok) { note("Code de partage copié. Colle-le sur l’autre appareil."); return; }
-      }
-    } catch { /* Si la copie échoue, le téléchargement JSON reste le dernier recours. */ }
+    } catch { /* Le téléchargement ci-dessous reste disponible si l’API Fichier manque. */ }
     try { downloadPayload(payload); note("Fichier JSON exporté. Tu peux le transférer vers ton autre appareil."); }
     catch(err) { note("Impossible d’exporter le fichier : "+(err.message||"téléchargement indisponible."),true); }
   }

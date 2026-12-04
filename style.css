@@ -174,17 +174,6 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 .minuteur-etirements button { margin:6px; }
 @media print { .espace-etirements { display:none !important; } }
 
-/* Contrôles tactiles généreux : Safari iOS peut manquer de précision sur les petits labels. */
-.seance-faite, .seance-manquee { touch-action: manipulation; accent-color: #17664f; width: 24px; height: 24px; flex: 0 0 24px; margin: 0 8px 0 0; }
-label.fait, label.manquee { display: flex; align-items: center; min-height: 48px; padding: 8px 12px; gap: 8px; border-radius: 10px; cursor: pointer; -webkit-tap-highlight-color: rgba(20,80,65,.18); touch-action: manipulation; }
-label.fait { background: #e8f3ed; }
-label.manquee { background: #fff2e3; }
-label.fait:active, label.manquee:active { filter: brightness(.96); }
-.partage-plans { margin: 0 0 16px; }
-.partage-plans h2 { margin-top: 0; color: #163a30; font: 700 1.2em Georgia,serif; }
-.sync-note { margin: 0 0 12px; color: #45534d; }
-#copier-code-partage { background: #315c50; }
-@media (max-width: 600px) {
-  .partage-plans { padding: 12px; }
-  .partage-plans .actions-partage > button { min-height: 46px; }
-}
+/* Contrôles tactiles des cases */
+.seance-faite,.seance-manquee,.etirement-coche { min-width:24px; min-height:24px; touch-action:manipulation; }
+.fait,.manquee,.etirement-fait { min-height:44px; display:flex; align-items:center; gap:10px; touch-action:manipulation; }
