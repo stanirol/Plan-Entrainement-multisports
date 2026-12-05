@@ -19,6 +19,8 @@
         || {};
   }
 
+  const TYPES_COURSE_A_PIED = new Set(["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"]);
+  function dplusReel(data) { const n=Number(data?.dplus); return data?.dplus!=null&&Number.isInteger(n)&&n>=0&&n<=9999?n:0; }
   function kpiSemaine(semaine, journal, etirements, planLength) {
     const seances = semaine.jours.filter(j => j.type !== "repos" && j.type !== "course");
     const faites = seances.filter(j => statutJour(j, journal).fait);
@@ -35,7 +37,7 @@
     seances.forEach(j => { parSport[j.type] = (parSport[j.type] || 0) + 1; });
     const faitesParSport = {};
     faites.forEach(j => { faitesParSport[j.type] = (faitesParSport[j.type] || 0) + 1; });
-    const dplus = faites.filter(j => j.type === "sortie_longue").reduce((t, j) => t + (Number(statutJour(j, journal).dplus) || 0), 0);
+    const dplus = semaine.jours.filter(j => TYPES_COURSE_A_PIED.has(j.type)).reduce((t, j) => t + dplusReel(statutJour(j, journal)), 0);
     const etirementsFaits = semaine.jours.filter(j => {
       const d = dateStr(j.date);
       const e = (etirements || {})[d];
@@ -74,7 +76,7 @@
   function barre(valeur, max, libelle) {
     const p = pct(valeur, max);
     return `<div class="kpi-barre" role="img" aria-label="${libelle} : ${p}%">
-      <div class="kpi-barre-fill" data-width="${p}"></div>
+      <div class="kpi-barre-fill kpi-width-${p}"></div>
     </div>`;
   }
 
@@ -98,13 +100,13 @@
       ${barre(s.faites, s.seances, "Séances faites")}
       <p class="kpi-ligne"><span>${s.faites}/${s.seances} séances</span><span>${fmtMin(s.realise / 60)} réel (ou estimé) / ${fmtMin(s.prevu / 60)} prévus</span></p>
       ${s.manquees ? `<p class="kpi-ligne manquee">${s.manquees} manquée(s)</p>` : ""}
-      ${s.dplus ? `<p class="kpi-ligne">⛰️ ${s.dplus} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}
+      ${s.dplus ? `<p class="kpi-ligne">⛰️ ${s.dplus} m <abbr title="Dénivelé positif cumulé">D+</abbr> réel saisi</p>` : ""}
       ${s.etirementsFaits ? `<p class="kpi-ligne">🧘 ${s.etirementsFaits} jour(s) d'étirements</p>` : ""}
       ${s.nagesLibres ? `<p class="kpi-ligne">🏊 ${s.nagesLibres} nage(s) libre(s) · ${fmtMin(s.dureeNages)}</p>` : ""}
       ${rMax > 1 ? `<div class="kpi-ressentis" aria-label="Ressenti">
-        <span class="r-facile" data-flex="${s.ressentis.facile || 0.01}">${s.ressentis.facile || ""}</span>
-        <span class="r-correct" data-flex="${s.ressentis.correct || 0.01}">${s.ressentis.correct || ""}</span>
-        <span class="r-dur" data-flex="${s.ressentis.dur || 0.01}">${s.ressentis.dur || ""}</span>
+        <span class="r-facile flex-poids-${Math.max(1,Math.min(100,Math.round((s.ressentis.facile || 0.01)*10)))}">${s.ressentis.facile || ""}</span>
+        <span class="r-correct flex-poids-${Math.max(1,Math.min(100,Math.round((s.ressentis.correct || 0.01)*10)))}">${s.ressentis.correct || ""}</span>
+        <span class="r-dur flex-poids-${Math.max(1,Math.min(100,Math.round((s.ressentis.dur || 0.01)*10)))}">${s.ressentis.dur || ""}</span>
       </div>` : ""}
     </article>`;
   }
@@ -126,16 +128,16 @@
       ${carteKpi("Moyenne / semaine", semaineMoy, `${g.semaines.length} semaines`)}
       ${carteKpi("Meilleure série", `${g.serieMax} sem.`, "semaines consécutives actives")}
       ${carteKpi("Séances manquées", t.manquees, t.manquees ? "pense aux reports" : "aucune, bravo")}
-      ${carteKpi("Dénivelé cumulé", `${t.dplus} m`, "sur les sorties longues")}
+      ${carteKpi("Dénivelé cumulé", `${t.dplus} m`, "D+ réel saisi sur les sorties course à pied")}
       ${carteKpi("Étirements", `${t.etirementsFaits} j`, "jours validés")}
       ${carteKpi("Natation libre", `${t.nagesLibres} · ${fmtMin(t.dureeNages)}`, "séances hors plan")}
     </div>
     <div class="kpi-bloc">
       <h4>Ressenti global</h4>
       <div class="kpi-ressentis grand" aria-label="Répartition des ressentis">
-        <span class="r-facile" data-flex="${t.facile || 0.01}">${t.facile ? `${t.facile} facile${t.facile>1?"s":""}` : ""}</span>
-        <span class="r-correct" data-flex="${t.correct || 0.01}">${t.correct ? `${t.correct} correct${t.correct>1?"s":""}` : ""}</span>
-        <span class="r-dur" data-flex="${t.dur || 0.01}">${t.dur ? `${t.dur} dur${t.dur>1?"s":""}` : ""}</span>
+        <span class="r-facile flex-poids-${Math.max(1,Math.min(100,Math.round((t.facile || 0.01)*10)))}">${t.facile ? `${t.facile} facile${t.facile>1?"s":""}` : ""}</span>
+        <span class="r-correct flex-poids-${Math.max(1,Math.min(100,Math.round((t.correct || 0.01)*10)))}">${t.correct ? `${t.correct} correct${t.correct>1?"s":""}` : ""}</span>
+        <span class="r-dur flex-poids-${Math.max(1,Math.min(100,Math.round((t.dur || 0.01)*10)))}">${t.dur ? `${t.dur} dur${t.dur>1?"s":""}` : ""}</span>
       </div>
     </div>
     <div class="kpi-bloc">
@@ -172,7 +174,7 @@
     $("dashboard-sous-titre").textContent = `${plan.length} semaines · ${g.totaux.faites}/${g.totaux.seances} séances faites`;
     contenu.innerHTML = `
       ${alertDouleur?`<p class="alerte-douleur ${alertDouleur.niveau}" role="status" aria-live="polite">${alertDouleur.message}</p>`:""}
-      <div class="charge-resume"><h3>Charge d’entraînement</h3><p class="aide-sport"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE</abbr> : effort ressenti (1–10). <abbr title="Ratio de charge aiguë/chronique">ACWR</abbr> : comparaison de charge récente et habituelle ; indicateur descriptif, pas un diagnostic.</p>${totRpe.length?`<div class="charge-cartes">${carteKpi("Charge aiguë · 7 jours",Math.round(acute),"minutes × RPE")}${carteKpi(`<abbr title="Ratio de charge aiguë/chronique">ACWR</abbr>`,ratio==null?"—":ratio.toFixed(2),ratio==null?"Historique insuffisant":window.chargeEntrainement.niveauAcwr(ratio))}</div><div class="charge-histogramme" role="img" aria-label="Charge hebdomadaire calculée avec RPE">${weeks.map(w=>`<div class="charge-colonne"><span>${Math.round(w.charge)}</span><i data-height="${Math.max(3,Math.min(100,w.charge/Math.max(1,...weeks.map(x=>x.charge))*100))}"></i><small>${w.date.slice(5)}</small></div>`).join("")}</div>`:`<p class="gris">Aucun RPE renseigné pour les séances faites.</p>`}</div>
+      <div class="charge-resume"><h3>Charge d’entraînement</h3><p class="aide-sport"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE</abbr> : effort ressenti (1–10). <abbr title="Ratio de charge aiguë/chronique">ACWR</abbr> : comparaison de charge récente et habituelle ; indicateur descriptif, pas un diagnostic.</p>${totRpe.length?`<div class="charge-cartes">${carteKpi("Charge aiguë · 7 jours",Math.round(acute),"minutes × RPE")}${carteKpi(`<abbr title="Ratio de charge aiguë/chronique">ACWR</abbr>`,ratio==null?"—":ratio.toFixed(2),ratio==null?"Historique insuffisant":window.chargeEntrainement.niveauAcwr(ratio))}</div><div class="charge-histogramme" role="img" aria-label="Charge hebdomadaire calculée avec RPE">${weeks.map(w=>`<div class="charge-colonne"><span>${Math.round(w.charge)}</span><i class="charge-height-${Math.max(3,Math.min(100,Math.round(w.charge/Math.max(1,...weeks.map(x=>x.charge))*100)))}"></i><small>${w.date.slice(5)}</small></div>`).join("")}</div>`:`<p class="gris">Aucun RPE renseigné pour les séances faites.</p>`}</div>
       <div class="carte-douleurs"><h3>Douleurs signalées</h3><strong>${douleursTotal}</strong><span>signalement(s) enregistré(s)</span></div>
       <div class="dashboard-onglets" role="tablist">
         <button role="tab" data-dash="global" class="actif" aria-selected="true">Vue d'ensemble</button>
@@ -180,9 +182,6 @@
       </div>
       <div id="dash-panneau-global" class="dash-panneau">${htmlGlobal(g, plan)}</div>
       <div id="dash-panneau-semaines" class="dash-panneau cache">${htmlSemaines(g)}</div>`;
-    contenu.querySelectorAll("[data-width]").forEach(el => { el.style.width = `${Math.max(0, Math.min(100, Number(el.dataset.width) || 0))}%`; });
-    contenu.querySelectorAll("[data-height]").forEach(el => { el.style.height = `${Math.max(0, Math.min(100, Number(el.dataset.height) || 0))}%`; });
-    contenu.querySelectorAll("[data-flex]").forEach(el => { el.style.flex = String(Math.max(0.01, Number(el.dataset.flex) || 0.01)); });
     contenu.querySelectorAll("[data-dash]").forEach(b => {
       b.addEventListener("click", () => {
         contenu.querySelectorAll("[data-dash]").forEach(x => {

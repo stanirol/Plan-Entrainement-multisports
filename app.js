@@ -20,6 +20,7 @@ let douleurs = {};
 let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
+const TYPES_COURSE_A_PIED = new Set(["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"]);
 window.planApp = {
   toast, ouvrirPrompt, ouvrirConfirm, flush,
   snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), plan: JSON.parse(JSON.stringify(plan)) }; },
@@ -197,7 +198,7 @@ function majProgression() {
   const seances = []; plan.forEach(s => s.jours.forEach(j => { if (j.type !== "repos") seances.push(j); }));
   const n = seances.filter(j => statutJour(j).fait).length;
   const pct = seances.length ? Math.round(100 * n / seances.length) : 0;
-  $("progress-fill").style.width = pct + "%";
+  const barre = $("progress-fill"); barre.className = `progress-fill progress-pct-${pct}`;
   const a = ajustement(journal);
   $("progress-texte").textContent = `${n} / ${seances.length} séances faites (${pct} %)` +
     (a < 1 ? " · Séances à venir allégées selon ton ressenti" : a > 1 ? " · Séances à venir un peu renforcées" : "");
@@ -247,11 +248,17 @@ function dureeReelle(data) {
   const n = Number(data?.dureeReelleMinutes);
   return data?.dureeReelleMinutes != null && Number.isFinite(n) && n >= 0 && n <= 600 ? n : null;
 }
+function dplusReel(data) {
+  const n = Number(data?.dplus);
+  return data?.dplus != null && Number.isInteger(n) && n >= 0 && n <= 9999 ? n : null;
+}
 function htmlDureeReelle(j, data, prefix = "") {
   const total = j.exos.reduce((t, e) => t + e.duree, 0);
   const estimee = Math.min(600, Math.max(0, Math.round(total / 60)));
-  const reelle = dureeReelle(data), date = ecrireDate(j.date);
-  return `<div class="duree-reelle"><label for="${prefix}duree-reelle-${date}">Durée réelle (min)</label><input id="${prefix}duree-reelle-${date}" class="duree-reelle-input" type="number" min="0" max="600" step="1" inputmode="numeric" data-date="${date}" value="${reelle == null ? "" : reelle}" placeholder="${estimee}" aria-label="Durée réelle en minutes"><button type="button" class="petit enregistrer-duree" data-date="${date}">Enregistrer</button>${reelle == null ? "" : `<span class="duree-reelle-affichee">Durée réelle : ${reelle} min</span>`}<button type="button" class="petit effacer-duree" data-date="${date}" ${reelle == null ? "disabled" : ""}>Effacer</button></div>`;
+  const reelle = dureeReelle(data), date = ecrireDate(j.date), courseAPied = TYPES_COURSE_A_PIED.has(j.type);
+  const dplus = courseAPied ? dplusReel(data) : null;
+  const prevu = courseAPied && Number.isInteger(Number(j.dplus)) && Number(j.dplus) > 0 ? Number(j.dplus) : null;
+  return `<div class="duree-reelle"><label for="${prefix}duree-reelle-${date}">Durée réelle (min)</label><input id="${prefix}duree-reelle-${date}" class="duree-reelle-input" type="number" min="0" max="600" step="1" inputmode="numeric" data-date="${date}" value="${reelle == null ? "" : reelle}" placeholder="${estimee}" aria-label="Durée réelle en minutes"><button type="button" class="petit enregistrer-duree" data-date="${date}">Enregistrer</button>${reelle == null ? "" : `<span class="duree-reelle-affichee">Durée réelle : ${reelle} min</span>`}<button type="button" class="petit effacer-duree" data-date="${date}" ${reelle == null ? "disabled" : ""}>Effacer</button>${courseAPied ? `<label for="${prefix}dplus-reel-${date}">Dénivelé positif réel (m)</label><input id="${prefix}dplus-reel-${date}" class="dplus dplus-reel-input" type="number" min="0" max="9999" step="1" inputmode="numeric" data-date="${date}" value="${dplus == null ? "" : dplus}" aria-label="Dénivelé positif réel en mètres" aria-describedby="${prefix}aide-dplus-${date}"><button type="button" class="petit enregistrer-dplus" data-date="${date}">Enregistrer</button>${prevu == null ? "" : `<span class="dplus-prevu">D+ prévu : ${prevu} m</span>`}${dplus == null ? "" : `<span class="dplus-affiche">D+ réel : ${dplus} m</span>`}<small class="aide-dplus" id="${prefix}aide-dplus-${date}">D+ : dénivelé positif cumulé, soit la somme des montées. Valeur réelle optionnelle, entière, de 0 à 9 999 m.</small><button type="button" class="petit effacer-dplus" data-date="${date}" ${dplus == null ? "disabled" : ""}>Effacer</button>` : ""}</div>`;
 }
 function htmlJour(j, semaine) {
   const info = TYPES[j.type], data = statutJour(j);
@@ -260,16 +267,17 @@ function htmlJour(j, semaine) {
   const allure = conseilAllure(j.type);
   let d = `<p><em>${info.desc}</em>${info.effort ? `<br><span class="gris">Effort : ${info.effort}</span>` : ""}</p>`;
   if (allure) d += `<p class="perf">${allure}</p>`;
-  if (j.type === "sortie_longue" && OBJECTIFS[cfg.distance]?.trail) {
-    if (j.dplus) d += `<p class="perf">Repère de dénivelé : environ ${j.dplus} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>`;
-    d += `<label>Dénivelé réalisé (m)<input type="number" min="0" inputmode="numeric" class="dplus" value="${esc(data.dplus)}"></label>`;
-  }
+  if (TYPES_COURSE_A_PIED.has(j.type) && Number.isInteger(Number(j.dplus)) && Number(j.dplus) > 0)
+    d += `<p class="perf">D+ prévu : ${Number(j.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>`;
+  if (TYPES_COURSE_A_PIED.has(j.type) && dplusReel(data) != null)
+    d += `<p class="perf">D+ réel saisi : ${dplusReel(data)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>`;
   if (["sortie_longue", "enchainement"].includes(j.type) && total >= 5400)
     d += `<p class="consigne">🥤 Sortie de plus de 1 h 30 : emporte eau et ravitaillement, et teste ce que tu prendras le jour de la course. Vérifie aussi ton matériel (sac, chaussures, lampe).</p>`;
   if (j.exos.length) d += `<ol class="exos">${htmlExercices(j)}</ol>
     <p><strong>Durée estimée : ${formatDuree(Math.round(total / 60) * 60)}</strong>${dureeReelle(data) == null ? "" : ` · <strong>Durée réelle : ${dureeReelle(data)} min</strong>`}</p>
     ${htmlDureeReelle(j, data)}
     <button class="lancer">▶ Lancer le minuteur</button>`;
+  else if (TYPES_COURSE_A_PIED.has(j.type)) d += htmlDureeReelle(j, data);
   if (j.type === "pliometrie") d += `<p class="alerte"><strong>⚠️ Sécurité :</strong> commence par la boîte la plus basse, vérifie sa stabilité, réceptionne en douceur et redescends en marchant.</p>`;
   if (j.type !== "repos") {
     d += `<label class="fait"><input type="checkbox" class="seance-faite" data-date="${date}" ${data.fait ? "checked" : ""}> Séance faite</label>
@@ -315,6 +323,7 @@ function bilan(s) {
   const notes = ["facile", "correct", "dur"]
     .map(r => [r, faites.filter(j => statutJour(j).ressenti === r).length])
     .filter(([, n]) => n).map(([r, n]) => `${n} ${r}`);
+  const dplusSemaine = s.jours.filter(j => TYPES_COURSE_A_PIED.has(j.type)).reduce((t, j) => t + (dplusReel(statutJour(j)) ?? 0), 0);
   const nNatation = s.jours.filter(j => j.type === "natation").length;
   const lundi = ecrireDate(s.date), dimanche = ecrireDate(ajouterJours(s.date, 6));
   const nagesLibres = Object.entries(journal).filter(([cle, v]) => v?.sportLibre === "natation" && cle.split("|")[1] >= lundi && cle.split("|")[1] <= dimanche).map(([, v]) => v);
@@ -322,6 +331,7 @@ function bilan(s) {
   return `<div class="bilan"><strong>Bilan de la semaine</strong>
     <progress max="${seances.length || 1}" value="${faites.length}" aria-label="Séances faites cette semaine"></progress>
     ${faites.length} / ${seances.length} séances · ${formatDuree(minutes(faites) * 60)} réalisées (réelle si saisie, sinon estimée) sur ${formatDuree(minutes(seances) * 60)} estimées
+    ${dplusSemaine ? `<br>⛰️ D+ réel saisi cette semaine : ${dplusSemaine} m` : ""}
     ${nNatation ? `<br>🏊 Natation prévue : ${nNatation} séance(s)` : ""}
     ${nagesLibres.length ? `<br>🏊 Nage(s) enregistrée(s) : ${nagesLibres.length} · ${formatDuree(dureeNages * 60)}` : ""}
     ${notes.length ? `<br>Ressenti : ${notes.join(", ")}` : ""}</div>`;
@@ -368,10 +378,12 @@ function htmlSemaine(s, i) {
   if (s.allege) titre += " (allégée)";
   if (s.affutage && !s.estCourse) titre += " (affûtage)";
   if (s.estCourse) titre += " 🎯";
+  const toutOuvert = s.jours.length > 0 && s.jours.every(j => ouverts.has(ecrireDate(j.date)));
   return `<article class="semaine${s.estCourse ? " semaine-course" : ""}" data-s="${i}">
     <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
+    <button type="button" class="petit tout-deplier" aria-controls="jours-semaine-${i}" aria-expanded="${toutOuvert}">${toutOuvert ? "Tout replier" : "Tout déplier"}</button>
     <div class="legende-sports">${cfg?.badmintonAbsent ? "" : '<span class="leg-badminton">🏸 Badminton · intense</span>'}${natationActive() ? '<span class="leg-natation">🏊 Natation · cardio</span>' : ""}</div>
-    ${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}${s.jours.map(j => htmlJour(j, s)).join("")}</article>`;
+    ${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}<div class="jours-semaine" id="jours-semaine-${i}">${s.jours.map(j => htmlJour(j, s)).join("")}</div></article>`;
 }
 
 function afficher() {
@@ -406,12 +418,14 @@ function afficherAujourdhui() {
   const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
   const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
   const douleursAuj=douleurs[jour.cle]||[];
-  contenu.innerHTML = `${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-douleur">Signaler une douleur</button></div>${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
+  contenu.innerHTML = `${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : (TYPES_COURSE_A_PIED.has(jour.type) ? htmlDureeReelle(jour,data,"auj-") : "")}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.manquee ? '<p class="badge-reportee">↪ Cette séance sera reportée au prochain créneau compatible.</p>' : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
   $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
   contenu.querySelectorAll(".choix-forme").forEach(b=>b.addEventListener("click",()=>{applyFormeJour(date,b.dataset.forme,jour);afficherAujourdhui();}));
   $("forme-reset")?.addEventListener("click",()=>{delete formeJour[date];sauverFormeDouleurs();afficherAujourdhui();});
   contenu.querySelectorAll(".supprimer-douleur").forEach(b=>b.addEventListener("click",()=>supprimerDouleur(b.dataset.cle,Number(b.dataset.index))));
   $("auj-fait")?.addEventListener("click",()=>{const e=entreeJour(jour); e.fait=true; e.manquee=false; sauverJournal(); toast("Séance marquée comme faite ✓","ok"); afficher();});
+  $("auj-manquee")?.addEventListener("click",()=>{const e=entreeJour(jour), annuler=e.manquee===true; e.manquee=!annuler; if(!annuler)e.fait=false; sauverJournal(); toast(annuler?"Statut « non réalisée » annulé.":"Séance marquée non réalisée ; elle sera reportée au prochain créneau compatible.","info"); afficher();});
+  contenu.addEventListener("change",e=>{if(e.target.matches(".raison-auj")){const entree=entreeJour(jour);entree.raison=e.target.value;sauverJournal();}});
   $("auj-etirements")?.addEventListener("click",()=>{$("espace-etirements").hidden=false; $("espace-etirements").open=true; $("espace-etirements").scrollIntoView({behavior:"smooth"});});
   $("auj-nage")?.addEventListener("click",()=>{$("nage-date").value=date; $("dialog-nage").showModal();});
   $("auj-douleur")?.addEventListener("click",()=>ouvrirDialogDouleur(jour.cle,date));
@@ -426,7 +440,7 @@ function configTabs() {
     if(b.dataset.tab==="comptes") $("comptes").open=true; if(b.dataset.tab==="dashboard") $("dashboard").open=true;
     document.getElementById(cible)?.scrollIntoView({behavior:"smooth",block:"start"});
   }));
-  $("auj-aller-semaine")?.addEventListener("click",()=>document.querySelector('#tabs [data-tab="semaine"]')?.click());
+  $("auj-aller-semaine")?.addEventListener("click",()=>{allerAujourdhui();ouverts.add(ecrireDate(new Date()));afficher();document.querySelector('#tabs [data-tab="semaine"]')?.click();});
   $("auj-ouvrir-reglages")?.addEventListener("click",()=>{$("reglages").open=true;$("reglages").scrollIntoView({behavior:"smooth"});});
 }
 function configEtirementsNavigation() {
@@ -451,7 +465,6 @@ function allerAujourdhui() {
   if (!cfg?.debut) return;
   const jours = ecartJours(lireDate(cfg.debut), lireDate(ecrireDate(new Date())));
   semaineVue = Math.max(0, Math.floor(jours / 7));
-  ouverts.add(ecrireDate(new Date()));
 }
 
 // ===== RÉGLAGES =====
@@ -758,12 +771,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("plan").addEventListener("toggle", e => {
     const d = e.target.dataset?.date;
-    if (d) e.target.open ? ouverts.add(d) : ouverts.delete(d);
+    if (d) { e.target.open ? ouverts.add(d) : ouverts.delete(d); mettreAJourBoutonsTout(); }
   }, true);
+  function mettreAJourBoutonsTout() {
+    document.querySelectorAll("#plan .semaine").forEach(article=>{
+      const jours=[...article.querySelectorAll(".jour")], tous=jours.length>0&&jours.every(j=>j.open), bouton=article.querySelector(".tout-deplier");
+      if(bouton){bouton.textContent=tous?"Tout replier":"Tout déplier";bouton.setAttribute("aria-expanded",String(tous));}
+    });
+  }
 
   $("plan").addEventListener("click", e => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.matches(".tout-deplier")) {
+      const groupe=$(b.getAttribute("aria-controls")), jours=[...(groupe?.querySelectorAll(".jour")||[])], ouvrir=!(jours.length&&jours.every(j=>j.open));
+      jours.forEach(j=>{j.open=ouvrir;const date=j.dataset.date;if(ouvrir)ouverts.add(date);else ouverts.delete(date);});
+      b.textContent=ouvrir?"Tout replier":"Tout déplier";b.setAttribute("aria-expanded",String(ouvrir));return;
+    }
     if (b.matches(".signaler-douleur")) { ouvrirDialogDouleur(b.dataset.cle,b.dataset.date); return; }
     if (b.matches(".supprimer-douleur")) { supprimerDouleur(b.dataset.cle,Number(b.dataset.index)); return; }
     if (b.matches("[data-supprimer-nage]")) { delete journal[b.dataset.supprimerNage]; sauverJournal(); afficher(); afficherNagesLibres(); return; }
@@ -815,22 +839,35 @@ document.addEventListener("DOMContentLoaded", () => {
     sauverJournal();
     if (rafraichir) requestAnimationFrame(() => afficher());
   }
+  function enregistrerDplusManuel(input, rafraichir = true) {
+    const date = input.dataset.date, j = plan.flatMap(s => s.jours).find(x => ecrireDate(x.date) === date);
+    if (!j || !TYPES_COURSE_A_PIED.has(j.type)) return;
+    const raw = input.value.trim(), data = entreeJour(j);
+    if (raw === "") delete data.dplus;
+    else {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 0 || n > 9999) {
+        input.setCustomValidity("Saisis un nombre entier de 0 à 9 999 mètres."); input.reportValidity(); return;
+      }
+      input.setCustomValidity(""); data.dplus = n;
+    }
+    sauverJournal();
+    if (rafraichir) requestAnimationFrame(() => afficher());
+  }
   [$("plan"), $("auj-contenu")].filter(Boolean).forEach(zone => {
     zone.addEventListener("click", e => {
-      const b = e.target.closest(".enregistrer-duree,.effacer-duree"); if (!b) return;
-      const input = zone.querySelector(`.duree-reelle-input[data-date="${b.dataset.date}"]`); if (!input) return;
-      if (b.matches(".effacer-duree")) input.value = "";
-      enregistrerDureeManuelle(input);
+      const b = e.target.closest(".enregistrer-duree,.effacer-duree,.enregistrer-dplus,.effacer-dplus"); if (!b) return;
+      const estDplus = b.matches(".enregistrer-dplus,.effacer-dplus");
+      const input = zone.querySelector(`.${estDplus ? "dplus-reel-input" : "duree-reelle-input"}[data-date="${b.dataset.date}"]`); if (!input) return;
+      if (b.matches(".effacer-duree,.effacer-dplus")) input.value = "";
+      if (estDplus) enregistrerDplusManuel(input); else enregistrerDureeManuelle(input);
     });
-    zone.addEventListener("change", e => { if (e.target.matches(".duree-reelle-input")) enregistrerDureeManuelle(e.target); });
-    zone.addEventListener("focusout", e => { if (e.target.matches(".duree-reelle-input")) enregistrerDureeManuelle(e.target); });
+    zone.addEventListener("change", e => { if (e.target.matches(".duree-reelle-input")) enregistrerDureeManuelle(e.target); if(e.target.matches(".dplus-reel-input")) enregistrerDplusManuel(e.target); });
+    zone.addEventListener("focusout", e => { if (e.target.matches(".duree-reelle-input")) enregistrerDureeManuelle(e.target); if(e.target.matches(".dplus-reel-input")) enregistrerDplusManuel(e.target); });
   });
 
   $("plan").addEventListener("input", e => {
-    if (e.target.matches(".dplus")) {
-      entree(contexte(e.target).j.cle).dplus = e.target.value;
-      sauverJournal(); return;
-    }
+    if (e.target.matches(".dplus-reel-input")) { enregistrerDplusManuel(e.target, false); return; }
     const { champ, k } = e.target.dataset;
     if (!champ) return;
     const { j } = contexte(e.target);

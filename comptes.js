@@ -186,7 +186,7 @@
       const code=encodeBase64Utf8(JSON.stringify(payloadProfile()));
       try { await navigator.clipboard.writeText(code); }
       catch {
-        const area=document.createElement("textarea"); area.value=code; area.setAttribute("readonly",""); area.style.position="fixed"; area.style.opacity="0"; document.body.appendChild(area); area.select();
+        const area=document.createElement("textarea"); area.value=code; area.setAttribute("readonly",""); area.className="copy-fallback"; document.body.appendChild(area); area.select();
         const ok=document.execCommand("copy"); area.remove(); if(!ok) throw new Error("Copie refusée par le navigateur.");
       }
       note("Code de partage copié. Colle-le dans l’écran d’import sur ton autre appareil.");
