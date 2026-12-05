@@ -25,7 +25,7 @@ window.planApp = {
   snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), plan: JSON.parse(JSON.stringify(plan)) }; },
   applyFormeJour, alerteDouleur,
   load(data) {
-    const d = data || {};
+    const d = copieSaine(data || {});
     cfg = d.cfg ? configSaine(d.cfg) : null;
     journal = lireJournalDepuis(d.journal);
     badSem = objetSain(d.badSem);
@@ -42,9 +42,19 @@ window.planApp = {
     window.dispatchEvent(new Event("plan-data-changed"));
   }
 };
+function copieSaine(value) {
+  if (Array.isArray(value)) return value.map(copieSaine);
+  if (!value || typeof value !== "object") return value;
+  const out = Object.create(null);
+  Object.keys(value).forEach(key => {
+    if (["__proto__", "constructor", "prototype"].includes(key)) return;
+    out[key] = copieSaine(value[key]);
+  });
+  return out;
+}
 function lireJournalDepuis(source) {
-  source = objetSain(source); const resultat={};
-  Object.keys(source).forEach(k=>{const v=source[k]; resultat[k]=v&&typeof v==="object"&&!Array.isArray(v)?v:{ };});
+  source = objetSain(source); const resultat=Object.create(null);
+  Object.keys(source).forEach(k=>{if(["__proto__","constructor","prototype"].includes(k))return;const v=source[k]; resultat[k]=v&&typeof v==="object"&&!Array.isArray(v)?copieSaine(v):Object.create(null);});
   return resultat;
 }
 
@@ -98,10 +108,11 @@ function objetSain(valeur) {
   return valeur && typeof valeur === "object" && !Array.isArray(valeur) ? valeur : {};
 }
 function lireJournal() {
-  const source = objetSain(lire(CLE_JOURNAL, {})), resultat = {};
+  const source = objetSain(lire(CLE_JOURNAL, {})), resultat = Object.create(null);
   Object.keys(source).forEach(k => {
+    if (["__proto__", "constructor", "prototype"].includes(k)) return;
     const v = source[k];
-    resultat[k] = v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    resultat[k] = v && typeof v === "object" && !Array.isArray(v) ? copieSaine(v) : Object.create(null);
   });
   return resultat;
 }

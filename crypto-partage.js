@@ -19,7 +19,7 @@
     return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: ITERATIONS, hash: "SHA-256" }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   }
   async function encrypt(payload, password) {
-    if (typeof password !== "string" || password.length < 8) throw new Error("Choisis un mot de passe d’au moins 8 caractères.");
+    if (typeof password !== "string" || password.length < 12) throw new Error("Choisis un mot de passe d’au moins 12 caractères.");
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await keyFromPassword(password, salt);

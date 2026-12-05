@@ -40,7 +40,7 @@
         <div id="zone-import" class="zone-import" hidden>
           <label>Choisir un fichier de partage (.json)<input type="file" id="fichier-partage" accept=".json,application/json"></label>
           <label>Mot de passe (export chiffré)<input type="password" id="mot-de-passe-partage" autocomplete="current-password" aria-describedby="aide-mot-de-passe"></label>
-          <small id="aide-mot-de-passe">Le mot de passe est nécessaire pour déchiffrer l’export et ne peut pas être récupéré.</small>
+          <small id="aide-mot-de-passe">Pour un nouvel export chiffré, choisis au moins 12 caractères. Le mot de passe est nécessaire pour déchiffrer l’export et ne peut pas être récupéré.</small>
           <label>Ou coller un code de partage<textarea id="code-partage" rows="4" autocapitalize="off" spellcheck="false" placeholder="Colle ici le code reçu"></textarea></label>
           <div class="actions-partage"><button id="analyser-import" type="button" class="petit">Vérifier et afficher l’aperçu</button><button id="annuler-import" type="button" class="lien-bouton">Annuler</button></div>
           <p id="import-message" role="status" aria-live="polite"></p>
@@ -172,7 +172,7 @@
     <label>Valeur<input type="text" id="dialog-prompt-valeur" maxlength="80"></label>
     <div class="actions-dialog"><button value="ok" id="dialog-prompt-ok" type="submit">Valider</button><button value="annuler" class="petit" type="submit">Annuler</button></div>
   </form></dialog>
-  <dialog id="dialog-secret" class="dialog-nage" aria-labelledby="dialog-secret-titre"><form id="dialog-secret-form"><h2 id="dialog-secret-titre">Mot de passe</h2><p id="dialog-secret-message"></p><label>Mot de passe<input type="password" id="dialog-secret-valeur" autocomplete="new-password" minlength="8"></label><div class="actions-dialog"><button type="submit">Continuer</button><button type="button" class="petit" id="dialog-secret-annuler">Annuler</button></div></form></dialog>
+  <dialog id="dialog-secret" class="dialog-nage" aria-labelledby="dialog-secret-titre"><form id="dialog-secret-form"><h2 id="dialog-secret-titre">Mot de passe</h2><p id="dialog-secret-message"></p><label>Mot de passe<input type="password" id="dialog-secret-valeur" autocomplete="new-password" minlength="12"></label><div class="actions-dialog"><button type="submit">Continuer</button><button type="button" class="petit" id="dialog-secret-annuler">Annuler</button></div></form></dialog>
   <dialog id="dialog-confirm" class="dialog-nage" aria-labelledby="dialog-confirm-titre"><form method="dialog">
     <h2 id="dialog-confirm-titre">Confirmer</h2><p id="dialog-confirm-message"></p>
     <div class="actions-dialog"><button value="ok" class="danger" type="submit">Confirmer</button><button value="annuler" class="petit" type="submit">Annuler</button></div>

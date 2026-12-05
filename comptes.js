@@ -105,7 +105,18 @@
     if (!record) throw new Error("Aucun profil local actif à exporter.");
     return {format:SHARE_FORMAT, version:SHARE_VERSION, exporte_le:new Date().toISOString(), profil:{nom:String(record.name||"Mon profil"), data:clone(currentData()), plans:clone(Array.isArray(record.plans)?record.plans:[])}};
   }
+  function verifierClesImport(value) {
+    if (!value || typeof value !== "object") return;
+    for (const key of Object.keys(value)) {
+      if (["__proto__", "constructor", "prototype"].includes(key)) {
+        throw new Error(`Le fichier contient une clé interdite (« ${key} »). Import refusé.`);
+      }
+      verifierClesImport(value[key]);
+    }
+  }
+  function tailleImportOctets(text) { return new TextEncoder().encode(text).length; }
   function validatePayload(d) {
+    verifierClesImport(d);
     if (!d || typeof d!=="object" || Array.isArray(d) || d.format!==SHARE_FORMAT || d.version!==SHARE_VERSION || typeof d.exporte_le!=="string") throw new Error("Format inconnu ou version de partage non prise en charge.");
     const p=d.profil;
     if (!p || typeof p!=="object" || Array.isArray(p) || typeof p.nom!=="string" || !p.data || typeof p.data!=="object" || Array.isArray(p.data)) throw new Error("Le profil du fichier est incomplet.");
@@ -141,7 +152,7 @@
   async function exportEncrypted() {
     storeLocal();
     try {
-      const password=await demanderMotDePasse({titre:"Créer un mot de passe d’export",message:"Ce mot de passe sera nécessaire pour déchiffrer la copie, et ne peut pas être récupéré. Il ne modifie pas l’export JSON habituel.",minlength:8,autocomplete:"new-password"});
+      const password=await demanderMotDePasse({titre:"Créer un mot de passe d’export",message:"Choisis au moins 12 caractères. Ce mot de passe sera nécessaire pour déchiffrer la copie, et ne peut pas être récupéré. Il ne modifie pas l’export JSON habituel.",minlength:12,autocomplete:"new-password"});
       if(password===null)return;
       const payload=payloadProfile(), envelope=await window.partageChiffre.encrypt(payload,password);
       downloadEncrypted(envelope);note("Copie chiffrée exportée. Conserve son mot de passe : il est irrécupérable.");
@@ -198,13 +209,17 @@
         text=await file.text();
       } else {
         const code=$("code-partage").value.trim(); if(!code) throw new Error("Choisis un fichier JSON ou colle un code de partage.");
+        if(tailleImportOctets(code)>MAX_IMPORT_BYTES) throw new Error("Le contenu collé dépasse la taille maximale de 5 Mo.");
         text=code.startsWith("{") ? code : decodeBase64Utf8(code);
       }
+      if(tailleImportOctets(text)>MAX_IMPORT_BYTES) throw new Error("Le contenu dépasse la taille maximale de 5 Mo.");
       let parsed=JSON.parse(text);
+      verifierClesImport(parsed);
       if(parsed?.format===window.partageChiffre.FORMAT) {
         const password=$("mot-de-passe-partage").value || await demanderMotDePasse({titre:"Déchiffrer l’export",message:"Saisis le mot de passe utilisé lors de l’export. Sans lui, le fichier ne peut pas être récupéré."});
         if(password===null)return;
         parsed=await window.partageChiffre.decrypt(parsed,password);
+        verifierClesImport(parsed);
         $("mot-de-passe-partage").value="";
       }
       previewProfile(validatePayload(parsed));
