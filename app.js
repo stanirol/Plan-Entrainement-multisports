@@ -171,8 +171,13 @@ function flush() {
   try {
     for (const [cle, valeur] of enAttente) localStorage.setItem(cle, valeur);
     window.dispatchEvent(new Event("plan-data-changed"));
-  } catch {
-    $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?).";
+  } catch (err) {
+    const quota = err?.name === "QuotaExceededError" || err?.name === "NS_ERROR_DOM_QUOTA_REACHED" || err?.name === "QUOTA_EXCEEDED_ERR" || err?.code === 22 || err?.code === 1014;
+    const message = quota
+      ? "Le stockage de l’appareil est plein : les dernières données n’ont pas été enregistrées. Exporte tes données puis supprime d’anciennes données."
+      : "Sauvegarde impossible sur cet appareil (navigation privée ?).";
+    $("message").textContent = message;
+    toast(message, "erreur");
   }
 }
 function ecrire(cle, v) {
