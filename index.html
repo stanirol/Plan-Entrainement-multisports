@@ -139,17 +139,17 @@
           <label>Heure de début<input id="calendrier-heure" type="time" value="09:00"></label>
           <label>Rappel<select id="calendrier-rappel"><option value="at" selected>À l’heure de la séance</option><option value="30m">30 min avant</option><option value="1h">1 h avant</option><option value="veille20">La veille à 20 h</option></select></label>
         </div>
-        <button type="button" id="exporter-calendrier">Partager / ouvrir dans Calendrier</button>
-        <button type="button" id="abonner-calendrier">S'abonner au calendrier (iPhone/iPad)</button>
-        <p id="calendrier-abonnement-message" class="aide-sport" role="status" aria-live="polite" hidden></p>
-        <p class="aide-sport">L’abonnement est en lecture seule. Le lien contient une copie figée de ce plan au moment du clic : les mises à jour automatiques ne sont pas garanties et ne reflètent pas les changements ultérieurs de votre profil. Pour l’abonnement, le fichier .ics est transmis au serveur Netlify du site.</p>
-        <button type="button" id="envoyer-calendrier-mail">Préparer un courriel</button>
-        <p class="aide-sport">Le courriel ne peut pas joindre automatiquement le fichier .ics. Utilisez d’abord « Partager / ouvrir dans Calendrier » pour enregistrer ou partager le fichier, puis joignez manuellement mes-seances.ics à votre message.</p>
-        <p class="aide-sport">Dans la feuille de partage, choisis Calendrier puis « Tout ajouter ». Si le partage direct n’est pas disponible, utilise le lien ci-dessous.</p>
+        <button type="button" id="exporter-calendrier">Partager / envoyer le fichier .ics</button>
+        <div id="abonnement-calendrier-zone" hidden>
+          <button type="button" id="abonner-calendrier">S'abonner au calendrier (iPhone/iPad)</button>
+          <p class="aide-sport">L’abonnement est en lecture seule. Il utilise une copie du plan créée au moment de l’abonnement ; les changements ultérieurs du profil ne seront pas synchronisés automatiquement.</p>
+          <p id="calendrier-abonnement-message" class="aide-sport" role="status" aria-live="polite" hidden></p>
+        </div>
+        <p class="aide-sport">Méthode conseillée sur iPhone/iPad : touchez « Partager / envoyer le fichier .ics », choisissez Mail, Messages ou AirDrop dans la feuille de partage et envoyez le fichier à vous-même. Ouvrez ensuite le message reçu, touchez la pièce jointe .ics puis « Tout ajouter ». Si le partage de fichier n’est pas proposé, téléchargez le fichier ci-dessous, joignez-le à un courriel ou message envoyé à vous-même, puis touchez la pièce jointe et « Tout ajouter ».</p>
+        <p class="aide-sport">Si les séances ne s’ajoutent pas au calendrier souhaité, vérifiez sur l’iPhone : Réglages &gt; Calendrier &gt; Calendrier par défaut.</p>
         <div id="calendrier-fallback" class="calendrier-fallback" role="status" aria-live="polite" hidden>
-          <p>Le partage direct n’a pas abouti. Ouvre le fichier .ics puis choisis <strong>Calendrier → Tout ajouter</strong>.</p>
-          <a id="ouvrir-ics" class="bouton-lien-ics" target="_blank" rel="noopener">Ouvrir le fichier .ics</a>
-          <p class="aide-sport">Si rien ne s’ouvre, vérifie les téléchargements ou appuie longuement sur le lien pour le partager vers Calendrier.</p>
+          <p>Le partage direct n’a pas abouti. Téléchargez le fichier .ics, envoyez-le à vous-même par Mail, Messages ou AirDrop, puis touchez la pièce jointe reçue et choisissez <strong>Tout ajouter</strong>.</p>
+          <a id="ouvrir-ics" class="bouton-lien-ics" download="mes-seances.ics">Télécharger mes-seances.ics</a>
         </div>
       </div>
     </details>

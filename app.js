@@ -981,6 +981,30 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
   let calendarObjectUrl = null;
+  const zoneAbonnement = $("abonnement-calendrier-zone");
+  async function calendrierDistantDisponible() {
+    const host = String(location.hostname || "").toLowerCase();
+    if (host === "netlify.app" || host.endsWith(".netlify.app") || host === "netlify.com" || host.endsWith(".netlify.com")) return true;
+    if (typeof fetch !== "function") return false;
+    // Sonde légère d’une Function réelle : l’endpoint doit annoncer un flux iCalendar.
+    const exemple = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Multisport//Probe//FR\r\nEND:VCALENDAR\r\n";
+    const encoded = "r" + btoa(unescape(encodeURIComponent(exemple))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    const endpoint = new URL("/calendrier.ics", location.href);
+    endpoint.searchParams.set("data", encoded);
+    for (const method of ["HEAD", "GET"]) {
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 4000) : null;
+      try {
+        const response = await fetch(endpoint.href, { method, cache: "no-store", credentials: "same-origin", signal: controller?.signal });
+        const prisEnCharge = response.status === 200 && /^text\/calendar(?:\s*;|$)/i.test(response.headers.get("content-type") || "");
+        if (response.body && typeof response.body.cancel === "function") response.body.cancel().catch(() => {});
+        if (prisEnCharge) return true;
+      } catch { /* Hébergement statique ou Function inaccessible. */ }
+      finally { if (timer) clearTimeout(timer); }
+    }
+    return false;
+  }
+  calendrierDistantDisponible().then(disponible => { if (zoneAbonnement) zoneAbonnement.hidden = !disponible; });
   window.addEventListener("pagehide", () => { if (calendarObjectUrl) URL.revokeObjectURL(calendarObjectUrl); });
   $("calendrier-periode")?.addEventListener("change", () => {
     calendarPrefs.period = ["full", "current", "current-next"].includes($("calendrier-periode").value) ? $("calendrier-periode").value : "full";
@@ -1022,7 +1046,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch { /* Partage de fichiers indisponible : lien Blob ci-dessous. */ }
     try {
       calendarObjectUrl = URL.createObjectURL(blob);
-      if (openLink) openLink.href = calendarObjectUrl;
+      if (openLink) { openLink.href = calendarObjectUrl; openLink.download = fileName; }
       if (fallback) fallback.hidden = false;
       fallback?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } catch {
@@ -1066,7 +1090,7 @@ document.addEventListener("DOMContentLoaded", () => {
       for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
       data = "r" + btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     }
-    const url = `webcal://${location.host}/calendrier.ics?data=${data}`;
+    const url = `webcal://${location.host}/calendrier.ics?data=${data}`; // webcal correspond au transport HTTPS sécurisé.
     if (url.length > 2000) {
       if (message) {
         message.textContent = `Le lien d’abonnement fait ${url.length} caractères, au-delà de la limite de prudence (~2 000). Utilisez l’export fichier .ics ci-dessous comme solution de secours.`;
@@ -1085,11 +1109,6 @@ document.addEventListener("DOMContentLoaded", () => {
       message.hidden = false;
     }
     window.location.href = url;
-  });
-  $("envoyer-calendrier-mail")?.addEventListener("click", () => {
-    const subject = encodeURIComponent("Mon calendrier d’entraînement");
-    const body = encodeURIComponent("Bonjour,\n\nVeuillez trouver en pièce jointe le fichier mes-seances.ics exporté depuis l’application.\n\n(Le fichier doit être joint manuellement : mailto ne permet pas de joindre une pièce jointe.)");
-    window.location.href = `mailto:?subject=${subject}&body=${body}`;
   });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
