@@ -131,14 +131,17 @@
       <button id="imprimer" aria-label="Imprimer">🖨</button>
     </nav>
     <section id="export-calendrier" class="carte export-calendrier" aria-labelledby="titre-export-calendrier" hidden>
-      <h2 id="titre-export-calendrier">🗓 Ajouter mes séances au calendrier</h2>
-      <p class="aide-sport">Exporte localement toutes les séances à venir jusqu’à la fin du plan. Les réglages badminton, statuts et reports sont pris en compte ; les jours de repos et séances déjà faites sont omis.</p>
-      <div class="calendrier-options">
-        <label>Heure de début<input id="calendrier-heure" type="time" value="09:00"></label>
-        <label>Rappel<select id="calendrier-rappel"><option value="at" selected>À l’heure de la séance</option><option value="30m">30 min avant</option><option value="1h">1 h avant</option><option value="veille20">La veille à 20 h</option></select></label>
+      <div class="calendrier-entete"><h2 id="titre-export-calendrier">🗓 Ajouter mes séances au calendrier</h2><button type="button" id="basculer-calendrier" class="petit" aria-controls="contenu-export-calendrier" aria-expanded="false">Déplier</button></div>
+      <div id="contenu-export-calendrier" hidden>
+        <p class="aide-sport">Exporte localement les séances à venir selon la période choisie. Les réglages badminton, natation, statuts et reports sont pris en compte ; les jours de repos et séances déjà faites sont omis.</p>
+        <div class="calendrier-options">
+          <label>Période d’export<select id="calendrier-periode"><option value="full">Entraînement complet</option><option value="current">Semaine en cours</option><option value="current-next">Semaine en cours + semaine à venir</option></select></label>
+          <label>Heure de début<input id="calendrier-heure" type="time" value="09:00"></label>
+          <label>Rappel<select id="calendrier-rappel"><option value="at" selected>À l’heure de la séance</option><option value="30m">30 min avant</option><option value="1h">1 h avant</option><option value="veille20">La veille à 20 h</option></select></label>
+        </div>
+        <button type="button" id="exporter-calendrier">Ajouter mes séances au calendrier</button>
+        <p class="aide-sport">Aucun renseignement n’est envoyé en ligne. Le fichier .ics téléchargé peut être importé dans ton agenda.</p>
       </div>
-      <button type="button" id="exporter-calendrier">Ajouter mes séances au calendrier</button>
-      <p class="aide-sport">Aucun renseignement n’est envoyé en ligne. Le fichier .ics téléchargé peut être importé dans ton agenda.</p>
     </section>
     <section id="plan"></section>
     <details id="dashboard" class="carte dashboard-carte" aria-labelledby="titre-dashboard">

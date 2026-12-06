@@ -849,3 +849,6 @@ main { scroll-padding-bottom:100px; }
 .calendrier-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 12px; }
 .calendrier-options label { margin-top: 4px; }
 @media (prefers-color-scheme: dark) { .export-calendrier h2 { color: #e6efe9; } }
+
+.calendrier-entete { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.calendrier-entete h2 { margin:0; }

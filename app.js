@@ -17,7 +17,7 @@ let natJoursSem = {}; // jours explicites par semaine, [] = aucun, absent = plac
 let journalEtirements = {}; // suivi isolé des étirements (jamais inclus au journal sportif)
 let formeJour = {};
 let douleurs = {};
-let calendarPrefs = { time: "09:00", alarm: "at" };
+let calendarPrefs = { time: "09:00", alarm: "at", period: "full" };
 let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
@@ -37,7 +37,7 @@ window.planApp = {
     formeJour = nettoyerFormeJour(objetSain(d.formeJour));
     douleurs = nettoyerDouleurs(objetSain(d.douleurs));
     const pref = objetSain(d.calendarPrefs);
-    calendarPrefs = { time: /^([01]\d|2[0-3]):[0-5]\d$/.test(pref.time || "") ? pref.time : "09:00", alarm: ["at", "30m", "1h", "veille20"].includes(pref.alarm) ? pref.alarm : "at" };
+    calendarPrefs = { time: /^([01]\d|2[0-3]):[0-5]\d$/.test(pref.time || "") ? pref.time : "09:00", alarm: ["at", "30m", "1h", "veille20"].includes(pref.alarm) ? pref.alarm : "at", period: ["full", "current", "current-next"].includes(pref.period) ? pref.period : "full" };
     syncCalendarPreferences();
     appliquerReglages(cfg || {});
     afficherEtirements();
@@ -104,9 +104,10 @@ function formatDuree(s) {
   return !m ? `${r} s` : r ? `${m} min ${r} s` : `${m} min`;
 }
 function syncCalendarPreferences() {
-  const time = $("calendrier-heure"), alarm = $("calendrier-rappel");
+  const time = $("calendrier-heure"), alarm = $("calendrier-rappel"), period = $("calendrier-periode");
   if (time) time.value = calendarPrefs.time;
   if (alarm) alarm.value = calendarPrefs.alarm;
+  if (period) period.value = calendarPrefs.period;
 }
 function lire(cle, defaut) {
   try {
@@ -972,6 +973,24 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   syncCalendarPreferences();
+  const calendarToggle = $("basculer-calendrier"), calendarContent = $("contenu-export-calendrier");
+  const calendarCollapsed = (() => { try { return localStorage.getItem("multisportCalendrierReplie") !== "false"; } catch { return true; } })();
+  if (calendarToggle && calendarContent) {
+    calendarContent.hidden = calendarCollapsed;
+    calendarToggle.setAttribute("aria-expanded", String(!calendarCollapsed));
+    calendarToggle.textContent = calendarCollapsed ? "Déplier" : "Replier";
+    calendarToggle.addEventListener("click", () => {
+      const collapsed = !calendarContent.hidden;
+      calendarContent.hidden = collapsed;
+      calendarToggle.setAttribute("aria-expanded", String(!collapsed));
+      calendarToggle.textContent = collapsed ? "Déplier" : "Replier";
+      try { localStorage.setItem("multisportCalendrierReplie", String(collapsed)); } catch {}
+    });
+  }
+  $("calendrier-periode")?.addEventListener("change", () => {
+    calendarPrefs.period = ["full", "current", "current-next"].includes($("calendrier-periode").value) ? $("calendrier-periode").value : "full";
+    window.dispatchEvent(new Event("plan-data-changed"));
+  });
   $("calendrier-heure")?.addEventListener("change", () => {
     calendarPrefs.time = /^([01]\d|2[0-3]):[0-5]\d$/.test($("calendrier-heure").value) ? $("calendrier-heure").value : "09:00";
     window.dispatchEvent(new Event("plan-data-changed"));
@@ -991,7 +1010,8 @@ document.addEventListener("DOMContentLoaded", () => {
     reorganiserSeances(exportPlan, journal, now);
     const text = window.CalendarExport.buildICalendar(exportPlan, journal, {
       time: $("calendrier-heure").value || "09:00",
-      alarm: $("calendrier-rappel").value || "at"
+      alarm: $("calendrier-rappel").value || "at",
+      period: $("calendrier-periode").value || "full"
     }, now);
     const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
     const fileName = "mes-seances.ics";

@@ -66,11 +66,19 @@
     const reference = now instanceof Date ? new Date(now) : new Date();
     const referenceHour = reference.getHours(), referenceMinute = reference.getMinutes();
     reference.setHours(0, 0, 0, 0);
+    const period = ["full", "current", "current-next"].includes(options.period) ? options.period : "full";
+    const weekStart = new Date(reference);
+    weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+    const lastIncluded = period === "full" ? null : new Date(weekStart);
+    if (lastIncluded) {
+      lastIncluded.setDate(lastIncluded.getDate() + (period === "current" ? 6 : 13));
+      lastIncluded.setHours(23, 59, 59, 999);
+    }
     const dates = [];
     for (const semaine of plan || []) for (const jour of semaine.jours || []) {
       const date = jour.date instanceof Date ? jour.date : new Date(`${jour.date}T12:00:00`);
       const key = dateKey(date);
-      if (date < reference || jour.type === "repos") continue;
+      if (date < reference || jour.type === "repos" || (lastIncluded && date > lastIncluded)) continue;
       if (key === dateKey(reference)) {
         const [hour, minute] = time.split(":").map(Number);
         if (hour < referenceHour || (hour === referenceHour && minute <= referenceMinute)) continue;

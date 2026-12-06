@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const PROFILE_KEY = "multisportProfilsV1", ACTIVE_KEY = "multisportProfilActifV1";
   const SHARE_FORMAT = "multisport-plan-partage", SHARE_VERSION = 1, MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-  const EMPTY = () => ({cfg:null,journal:{},badSem:{},natSem:{},natJoursSem:{},etirements:{},formeJour:{},douleurs:{},calendarPrefs:{time:"09:00",alarm:"at"},plan:[]});
+  const EMPTY = () => ({cfg:null,journal:{},badSem:{},natSem:{},natJoursSem:{},etirements:{},formeJour:{},douleurs:{},calendarPrefs:{time:"09:00",alarm:"at",period:"full"},plan:[]});
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const ready = () => window.planApp;
   let activeProfile = null, activePlanId = null, plansCache = [], restoring = false;
@@ -63,7 +63,7 @@
     const snap=currentData(); if (!snap.cfg) return note("Génère d'abord un plan avant de l'enregistrer.",true);
     const nom=await ouvrirPrompt({titre:"Nom du plan",valeur:`Plan ${new Date().toLocaleDateString("fr-FR")}`}); if(nom===null)return;
     const profiles=localProfiles(), p=profiles[activeProfile]; if (!p) return note("Aucun profil local actif.",true);
-    const now=new Date().toISOString(), record={id:"local-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nom:nom?.trim()||`Plan ${new Date().toLocaleDateString("fr-FR")}`,date_course:snap.cfg.course||null,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},etirements:snap.etirements||{},formeJour:snap.formeJour||{},douleurs:snap.douleurs||{},calendarPrefs:snap.calendarPrefs||{time:"09:00",alarm:"at"},created_at:now,updated_at:now};
+    const now=new Date().toISOString(), record={id:"local-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nom:nom?.trim()||`Plan ${new Date().toLocaleDateString("fr-FR")}`,date_course:snap.cfg.course||null,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},etirements:snap.etirements||{},formeJour:snap.formeJour||{},douleurs:snap.douleurs||{},calendarPrefs:snap.calendarPrefs||{time:"09:00",alarm:"at",period:"full"},created_at:now,updated_at:now};
     p.plans=[record,...(p.plans||[])].slice(0,50); profiles[activeProfile]=p; activePlanId=record.id; p.activePlanId=activePlanId; writeProfiles(profiles); refreshPlanCache(); note("Plan enregistré sur ce profil, sur cet appareil.");
   }
   function openPlan(p) {
@@ -123,7 +123,7 @@
     const data=p.data;
     if (!(data.cfg===null || (data.cfg && typeof data.cfg==="object" && !Array.isArray(data.cfg))) || !data.journal || typeof data.journal!=="object" || Array.isArray(data.journal) || (data.badSem!==undefined && (!data.badSem || typeof data.badSem!=="object" || Array.isArray(data.badSem))) || (data.natSem!==undefined && (!data.natSem || typeof data.natSem!=="object" || Array.isArray(data.natSem))) || !Array.isArray(data.plan)) throw new Error("Les réglages, le journal, les sports ou le plan sont absents ou invalides.");
     if (data.etirements!==undefined && (!data.etirements || typeof data.etirements!=="object" || Array.isArray(data.etirements))) throw new Error("Le suivi des étirements est invalide.");
-    if (data.calendarPrefs!==undefined && (!data.calendarPrefs || typeof data.calendarPrefs!=="object" || Array.isArray(data.calendarPrefs) || (data.calendarPrefs.time!==undefined && (typeof data.calendarPrefs.time!=="string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.calendarPrefs.time))) || (data.calendarPrefs.alarm!==undefined && !["at","30m","1h","veille20"].includes(data.calendarPrefs.alarm)))) throw new Error("Les préférences de calendrier sont invalides.");
+    if (data.calendarPrefs!==undefined && (!data.calendarPrefs || typeof data.calendarPrefs!=="object" || Array.isArray(data.calendarPrefs) || (data.calendarPrefs.time!==undefined && (typeof data.calendarPrefs.time!=="string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.calendarPrefs.time))) || (data.calendarPrefs.alarm!==undefined && !["at","30m","1h","veille20"].includes(data.calendarPrefs.alarm)) || (data.calendarPrefs.period!==undefined && !["full","current","current-next"].includes(data.calendarPrefs.period)))) throw new Error("Les préférences de calendrier sont invalides.");
     if (data.formeJour!==undefined && (!data.formeJour || typeof data.formeJour!=="object" || Array.isArray(data.formeJour) || Object.values(data.formeJour).some(v=>!["fatigue","normal","forme"].includes(v)))) throw new Error("Les données de forme du jour sont invalides.");
     if (data.douleurs!==undefined && (!data.douleurs || typeof data.douleurs!=="object" || Array.isArray(data.douleurs) || Object.values(data.douleurs).some(a=>!Array.isArray(a)||a.some(x=>!x||typeof x!=="object"||typeof x.date!=="string"||typeof x.zone!=="string"||x.zone.length>40||!Number.isInteger(Number(x.intensite))||Number(x.intensite)<1||Number(x.intensite)>10||typeof x.note!=="string"||x.note.length>200)))) throw new Error("Les signalements de douleur sont invalides.");
     if (p.plans!==undefined && !Array.isArray(p.plans)) throw new Error("La liste des plans enregistrés est invalide.");
@@ -133,7 +133,8 @@
     if (dataClone.etirements===undefined) dataClone.etirements={};
     if (dataClone.formeJour===undefined) dataClone.formeJour={};
     if (dataClone.douleurs===undefined) dataClone.douleurs={};
-    if (dataClone.calendarPrefs===undefined) dataClone.calendarPrefs={time:"09:00",alarm:"at"};
+    if (dataClone.calendarPrefs===undefined) dataClone.calendarPrefs={time:"09:00",alarm:"at",period:"full"};
+    else if (dataClone.calendarPrefs.period===undefined) dataClone.calendarPrefs.period="full";
     return {name:p.nom.trim().slice(0,40)||"Profil importé", data:dataClone, plans:clone(p.plans||[])};
   }
   function demanderMotDePasse({titre,message,minlength=0,autocomplete="current-password"}) {
@@ -269,7 +270,7 @@
       storeLocal();
       if(activePlanId && currentData().cfg) {
         const profiles=localProfiles(), lp=profiles[activeProfile], snap=currentData();
-        if(lp?.plans) { lp.plans=lp.plans.map(p=>p.id===activePlanId?{...p,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},calendarPrefs:snap.calendarPrefs||{time:"09:00",alarm:"at"},etirements:snap.etirements||{},date_course:snap.cfg.course||null,updated_at:new Date().toISOString()}:p); writeProfiles(profiles); refreshPlanCache(); }
+        if(lp?.plans) { lp.plans=lp.plans.map(p=>p.id===activePlanId?{...p,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},calendarPrefs:snap.calendarPrefs||{time:"09:00",alarm:"at",period:"full"},etirements:snap.etirements||{},date_course:snap.cfg.course||null,updated_at:new Date().toISOString()}:p); writeProfiles(profiles); refreshPlanCache(); }
       }
     });
   }
