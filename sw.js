@@ -1,5 +1,5 @@
 // Cache versionné pour forcer une installation complète et éviter les mélanges de versions.
-const CACHE_NAME = "plan-entrainement-v37";
+const CACHE_NAME = "plan-entrainement-v38";
 const PREFIX_CACHE = "plan-entrainement-";
 const FICHIERS_A_CACHER = [
   "./", "./index.html", "./style.css", "./manifest.json", "./sw.js",
@@ -32,6 +32,8 @@ self.addEventListener("fetch", event => {
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
 
   const url = new URL(req.url);
+  // L'abonnement est servi dynamiquement par Netlify Function : jamais le mettre en cache.
+  if (url.pathname === "/calendrier.ics" || url.pathname.startsWith("/.netlify/functions/")) return;
   const fichier = url.pathname.split("/").pop();
   const dynamique = req.mode === "navigate" || /\.(?:html|js)$/.test(fichier);
   if (dynamique) {

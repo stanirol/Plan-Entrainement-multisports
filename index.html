@@ -140,7 +140,12 @@
           <label>Rappel<select id="calendrier-rappel"><option value="at" selected>À l’heure de la séance</option><option value="30m">30 min avant</option><option value="1h">1 h avant</option><option value="veille20">La veille à 20 h</option></select></label>
         </div>
         <button type="button" id="exporter-calendrier">Partager / ouvrir dans Calendrier</button>
-        <p class="aide-sport">Aucun renseignement n’est envoyé en ligne. Dans la feuille de partage, choisis Calendrier puis « Tout ajouter ». Si le partage direct n’est pas disponible, utilise le lien ci-dessous.</p>
+        <button type="button" id="abonner-calendrier">S'abonner au calendrier (iPhone/iPad)</button>
+        <p id="calendrier-abonnement-message" class="aide-sport" role="status" aria-live="polite" hidden></p>
+        <p class="aide-sport">L’abonnement est en lecture seule. Le lien contient une copie figée de ce plan au moment du clic : les mises à jour automatiques ne sont pas garanties et ne reflètent pas les changements ultérieurs de votre profil. Pour l’abonnement, le fichier .ics est transmis au serveur Netlify du site.</p>
+        <button type="button" id="envoyer-calendrier-mail">Préparer un courriel</button>
+        <p class="aide-sport">Le courriel ne peut pas joindre automatiquement le fichier .ics. Utilisez d’abord « Partager / ouvrir dans Calendrier » pour enregistrer ou partager le fichier, puis joignez manuellement mes-seances.ics à votre message.</p>
+        <p class="aide-sport">Dans la feuille de partage, choisis Calendrier puis « Tout ajouter ». Si le partage direct n’est pas disponible, utilise le lien ci-dessous.</p>
         <div id="calendrier-fallback" class="calendrier-fallback" role="status" aria-live="polite" hidden>
           <p>Le partage direct n’a pas abouti. Ouvre le fichier .ics puis choisis <strong>Calendrier → Tout ajouter</strong>.</p>
           <a id="ouvrir-ics" class="bouton-lien-ics" target="_blank" rel="noopener">Ouvrir le fichier .ics</a>

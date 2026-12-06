@@ -1034,6 +1034,63 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
   });
+  $("abonner-calendrier")?.addEventListener("click", async () => {
+    const message = $("calendrier-abonnement-message");
+    if (!cfg || !plan.length || !window.CalendarExport) return;
+    const now = new Date();
+    let exportPlan = genererPlan(cfg, journal, now, badSem, natSem, natJoursSem);
+    const manques = Object.values(journal).filter(v => v?.manquee === true).length;
+    if (manques && !cfg.course && exportPlan.length < 52) {
+      exportPlan = genererPlan({ ...cfg, semaines: Math.min(52, exportPlan.length + manques + 2) }, journal, now, badSem, natSem, natJoursSem);
+    }
+    reorganiserSeances(exportPlan, journal, now);
+    const text = window.CalendarExport.buildICalendar(exportPlan, journal, {
+      time: $("calendrier-heure").value || "09:00",
+      alarm: $("calendrier-rappel").value || "at",
+      period: $("calendrier-periode").value || "full"
+    }, now);
+    const bytes = new TextEncoder().encode(text);
+    let data;
+    // gzip réduit souvent le contenu .ics ; garder le format brut si CompressionStream n'existe pas.
+    if (typeof CompressionStream === "function") {
+      try {
+        const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+        const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+        let binary = "";
+        for (let i = 0; i < compressed.length; i++) binary += String.fromCharCode(compressed[i]);
+        data = "g" + btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+      } catch { /* Compression non prise en charge par ce navigateur. */ }
+    }
+    if (!data) {
+      let binary = "";
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      data = "r" + btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    }
+    const url = `webcal://${location.host}/calendrier.ics?data=${data}`;
+    if (url.length > 2000) {
+      if (message) {
+        message.textContent = `Le lien d’abonnement fait ${url.length} caractères, au-delà de la limite de prudence (~2 000). Utilisez l’export fichier .ics ci-dessous comme solution de secours.`;
+        message.hidden = false;
+      }
+      const fallback = $("calendrier-fallback"), openLink = $("ouvrir-ics");
+      if (calendarObjectUrl) URL.revokeObjectURL(calendarObjectUrl);
+      calendarObjectUrl = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+      if (openLink) openLink.href = calendarObjectUrl;
+      if (fallback) fallback.hidden = false;
+      fallback?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
+    if (message) {
+      message.textContent = "Ouverture de l’abonnement Calendrier en lecture seule. Le lien contient le plan actuel ; les changements futurs du profil ne sont pas synchronisés automatiquement.";
+      message.hidden = false;
+    }
+    window.location.href = url;
+  });
+  $("envoyer-calendrier-mail")?.addEventListener("click", () => {
+    const subject = encodeURIComponent("Mon calendrier d’entraînement");
+    const body = encodeURIComponent("Bonjour,\n\nVeuillez trouver en pièce jointe le fichier mes-seances.ics exporté depuis l’application.\n\n(Le fichier doit être joint manuellement : mailto ne permet pas de joindre une pièce jointe.)");
+    window.location.href = `mailto:?subject=${subject}&body=${body}`;
+  });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
   }

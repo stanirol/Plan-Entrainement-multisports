@@ -1,0 +1,6 @@
+# Les en-têtes existants restent définis dans _headers (dont le MIME .ics).
+[[redirects]]
+  from = "/calendrier.ics"
+  to = "/.netlify/functions/calendrier"
+  status = 200
+  force = true
