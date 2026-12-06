@@ -7,6 +7,7 @@
   const datePart = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
   const escapeText = value => String(value ?? "")
     .replace(/\\/g, "\\\\").replace(/\r\n|\r|\n/g, "\\n")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .replace(/,/g, "\\,").replace(/;/g, "\\;");
 
   function foldLine(line) {
@@ -50,7 +51,10 @@
     let minutes = 24 * 60 + hour * 60 + minute - 20 * 60;
     const days = Math.floor(minutes / (24 * 60)); minutes %= 24 * 60;
     const h = Math.floor(minutes / 60), m = minutes % 60;
-    return `-P${days}DT${h ? `${h}H` : ""}${m ? `${m}M` : ""}`;
+    const datePart = days ? `${days}D` : "";
+    const timePart = `${h ? `${h}H` : ""}${m ? `${m}M` : ""}`;
+    // RFC 5545 interdit un composant T vide (ex. P1DT); omettre aussi P0D.
+    return `-${datePart ? `P${datePart}${timePart ? `T${timePart}` : ""}` : `PT${timePart}`}`;
   }
 
   function statusFor(jour, journal, dateString) {
@@ -91,7 +95,7 @@
     }
     dates.sort((a, b) => a.date - b.date);
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Multisport//Plan d'entraînement//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Multisport//Plan d'entraînement//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Multisport – Plan d'entraînement"];
     for (const { jour, date, key, status } of dates) {
       const types = (typeof TYPES !== "undefined" && TYPES) || (typeof require === "function" ? require("./plan.js").TYPES : {});
       const meta = types[jour.type] || { nom: jour.type, desc: "", effort: "" };
@@ -99,7 +103,7 @@
       const startDate = new Date(date); startDate.setHours(12, 0, 0, 0);
       const [startH, startM] = time.split(":").map(Number);
       startDate.setHours(startH, startM, 0, 0);
-      const estimatedSeconds = seconds > 0 ? Math.round(seconds) : 3600;
+      const estimatedSeconds = seconds > 0 ? Math.max(60, Math.round(seconds)) : 3600;
       const endDate = new Date(startDate.getTime() + estimatedSeconds * 1000);
       const endTime = `${pad(endDate.getHours())}:${pad(endDate.getMinutes())}`;
       const description = [

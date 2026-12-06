@@ -4,3 +4,6 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   X-Frame-Options: DENY
+
+/*.ics
+  Content-Type: text/calendar; charset=utf-8

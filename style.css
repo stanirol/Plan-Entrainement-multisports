@@ -4,10 +4,10 @@ header { background: #1f6feb; color: white; padding: calc(16px + env(safe-area-i
 header h1 { margin: 0; font-size: 1.4em; }
 main { max-width: 720px; margin: 0 auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
 .carte, .semaine { background: white; padding: 12px 16px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
-#reglages > summary, #comptes > summary, .espace-etirements > summary { cursor: pointer; font-weight: bold; min-height: 48px; padding: 8px 2px; display: flex; align-items: center; gap: 6px; touch-action: manipulation; list-style: none; }
-#reglages > summary::-webkit-details-marker, #comptes > summary::-webkit-details-marker, .espace-etirements > summary::-webkit-details-marker { display: none; }
-#reglages > summary::after, #comptes > summary::after, .espace-etirements > summary::after { content: "▸"; margin-left: auto; font-size: 1.1em; }
-#reglages[open] > summary::after, #comptes[open] > summary::after, .espace-etirements[open] > summary::after { content: "▾"; }
+#reglages > summary, #comptes > summary, #export-calendrier > summary, .espace-etirements > summary { cursor: pointer; font-weight: bold; min-height: 48px; padding: 8px 2px; display: flex; align-items: center; gap: 6px; touch-action: manipulation; list-style: none; }
+#reglages > summary::-webkit-details-marker, #comptes > summary::-webkit-details-marker, #export-calendrier > summary::-webkit-details-marker, .espace-etirements > summary::-webkit-details-marker { display: none; }
+#reglages > summary::after, #comptes > summary::after, #export-calendrier > summary::after, .espace-etirements > summary::after { content: "▸"; margin-left: auto; font-size: 1.1em; }
+#reglages[open] > summary::after, #comptes[open] > summary::after, #export-calendrier[open] > summary::after, .espace-etirements[open] > summary::after { content: "▾"; }
 label { display: block; margin-top: 12px; }
 input:not([type=checkbox]), select { width: 100%; padding: 8px; margin-top: 4px; font-size: 16px; border: 1px solid #ccc; border-radius: 6px; background: white; color: inherit; }
 input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
@@ -850,5 +850,9 @@ main { scroll-padding-bottom:100px; }
 .calendrier-options label { margin-top: 4px; }
 @media (prefers-color-scheme: dark) { .export-calendrier h2 { color: #e6efe9; } }
 
-.calendrier-entete { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.calendrier-entete h2 { margin:0; }
+.export-calendrier > summary { color:#163a30; font:700 1.15em Georgia,serif; }
+.calendrier-fallback { margin-top:12px; padding:12px; border:1px solid #e2a33a; border-radius:9px; background:#fff8e9; color:#493915; }
+.calendrier-fallback p { margin:4px 0 10px; }
+.bouton-lien-ics { display:inline-block; margin:4px 0; padding:11px 15px; border-radius:8px; background:var(--foret); color:white; font-weight:700; text-decoration:none; }
+.bouton-lien-ics:focus-visible { outline:2px solid #1f6feb; outline-offset:2px; }
+@media (prefers-color-scheme: dark) { .export-calendrier > summary { color:#e6efe9; } .calendrier-fallback { background:#453817; color:#fff1c9; } }

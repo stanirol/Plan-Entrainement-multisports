@@ -973,20 +973,15 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   syncCalendarPreferences();
-  const calendarToggle = $("basculer-calendrier"), calendarContent = $("contenu-export-calendrier");
-  const calendarCollapsed = (() => { try { return localStorage.getItem("multisportCalendrierReplie") !== "false"; } catch { return true; } })();
-  if (calendarToggle && calendarContent) {
-    calendarContent.hidden = calendarCollapsed;
-    calendarToggle.setAttribute("aria-expanded", String(!calendarCollapsed));
-    calendarToggle.textContent = calendarCollapsed ? "Déplier" : "Replier";
-    calendarToggle.addEventListener("click", () => {
-      const collapsed = !calendarContent.hidden;
-      calendarContent.hidden = collapsed;
-      calendarToggle.setAttribute("aria-expanded", String(!collapsed));
-      calendarToggle.textContent = collapsed ? "Déplier" : "Replier";
-      try { localStorage.setItem("multisportCalendrierReplie", String(collapsed)); } catch {}
+  const calendarDetails = $("export-calendrier");
+  if (calendarDetails) {
+    try { calendarDetails.open = localStorage.getItem("multisportCalendrierReplie") === "false"; } catch { calendarDetails.open = false; }
+    calendarDetails.addEventListener("toggle", () => {
+      try { localStorage.setItem("multisportCalendrierReplie", String(!calendarDetails.open)); } catch {}
     });
   }
+  let calendarObjectUrl = null;
+  window.addEventListener("pagehide", () => { if (calendarObjectUrl) URL.revokeObjectURL(calendarObjectUrl); });
   $("calendrier-periode")?.addEventListener("change", () => {
     calendarPrefs.period = ["full", "current", "current-next"].includes($("calendrier-periode").value) ? $("calendrier-periode").value : "full";
     window.dispatchEvent(new Event("plan-data-changed"));
@@ -1015,23 +1010,28 @@ document.addEventListener("DOMContentLoaded", () => {
     }, now);
     const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
     const fileName = "mes-seances.ics";
+    const fallback = $("calendrier-fallback"), openLink = $("ouvrir-ics");
+    if (fallback) fallback.hidden = true;
+    if (calendarObjectUrl) { URL.revokeObjectURL(calendarObjectUrl); calendarObjectUrl = null; }
     try {
-      const file = new File([blob], fileName, { type: "text/calendar" });
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      const file = new File([blob], fileName, { type: "text/calendar;charset=utf-8", lastModified: Date.now() });
+      if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
         try { await navigator.share({ files: [file], title: "Mes séances d’entraînement" }); return; }
-        catch (err) { if (err.name === "AbortError") return; }
+        catch (err) { if (err && err.name === "AbortError") return; }
       }
-    } catch { /* Safari ancien : le téléchargement Blob reste disponible. */ }
+    } catch { /* Partage de fichiers indisponible : lien Blob ci-dessous. */ }
     try {
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url; link.download = fileName; link.hidden = true;
-      document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      calendarObjectUrl = URL.createObjectURL(blob);
+      if (openLink) openLink.href = calendarObjectUrl;
+      if (fallback) fallback.hidden = false;
+      fallback?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } catch {
-      // Dernier recours WebKit pour le téléchargement d’un petit fichier local.
-      const dataUrl = `data:text/calendar;charset=utf-8,${encodeURIComponent(text)}`;
-      const link = document.createElement("a"); link.href = dataUrl; link.download = fileName; link.click();
+      if (fallback) {
+        fallback.hidden = false;
+        const p = fallback.querySelector("p");
+        if (p) p.textContent = "Impossible de préparer le fichier localement. Réessaie l’export ou contacte l’assistance.";
+        if (openLink) openLink.hidden = true;
+      }
     }
   });
   if ("serviceWorker" in navigator) {
