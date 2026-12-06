@@ -17,13 +17,14 @@ let natJoursSem = {}; // jours explicites par semaine, [] = aucun, absent = plac
 let journalEtirements = {}; // suivi isolé des étirements (jamais inclus au journal sportif)
 let formeJour = {};
 let douleurs = {};
+let calendarPrefs = { time: "09:00", alarm: "at" };
 let plan = [];
 let semaineVue = 0;
 const ouverts = new Set();
 const TYPES_COURSE_A_PIED = new Set(["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"]);
 window.planApp = {
   toast, ouvrirPrompt, ouvrirConfirm, flush,
-  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), plan: JSON.parse(JSON.stringify(plan)) }; },
+  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
   applyFormeJour, alerteDouleur,
   load(data) {
     const d = copieSaine(data || {});
@@ -35,11 +36,14 @@ window.planApp = {
     journalEtirements = objetSain(d.etirements);
     formeJour = nettoyerFormeJour(objetSain(d.formeJour));
     douleurs = nettoyerDouleurs(objetSain(d.douleurs));
+    const pref = objetSain(d.calendarPrefs);
+    calendarPrefs = { time: /^([01]\d|2[0-3]):[0-5]\d$/.test(pref.time || "") ? pref.time : "09:00", alarm: ["at", "30m", "1h", "veille20"].includes(pref.alarm) ? pref.alarm : "at" };
+    syncCalendarPreferences();
     appliquerReglages(cfg || {});
     afficherEtirements();
     semaineVue = 0; ouverts.clear();
     if (cfg) { appliquerReglages(cfg); $("reglages").open = false; $("onboarding").hidden = true; localStorage.setItem("multisportOnboardingDone", "true"); allerAujourdhui(); afficher(); }
-    else { plan=[]; $("plan").innerHTML=""; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=false; }
+    else { plan=[]; $("plan").innerHTML=""; $("export-calendrier").hidden=true; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=false; }
     window.dispatchEvent(new Event("plan-data-changed"));
   }
 };
@@ -98,6 +102,11 @@ const formatDate = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "
 function formatDuree(s) {
   const m = Math.floor(s / 60), r = s % 60;
   return !m ? `${r} s` : r ? `${m} min ${r} s` : `${m} min`;
+}
+function syncCalendarPreferences() {
+  const time = $("calendrier-heure"), alarm = $("calendrier-rappel");
+  if (time) time.value = calendarPrefs.time;
+  if (alarm) alarm.value = calendarPrefs.alarm;
 }
 function lire(cle, defaut) {
   try {
@@ -171,13 +180,8 @@ function flush() {
   try {
     for (const [cle, valeur] of enAttente) localStorage.setItem(cle, valeur);
     window.dispatchEvent(new Event("plan-data-changed"));
-  } catch (err) {
-    const quota = err?.name === "QuotaExceededError" || err?.name === "NS_ERROR_DOM_QUOTA_REACHED" || err?.name === "QUOTA_EXCEEDED_ERR" || err?.code === 22 || err?.code === 1014;
-    const message = quota
-      ? "Le stockage de l’appareil est plein : les dernières données n’ont pas été enregistrées. Exporte tes données puis supprime d’anciennes données."
-      : "Sauvegarde impossible sur cet appareil (navigation privée ?).";
-    $("message").textContent = message;
-    toast(message, "erreur");
+  } catch {
+    $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?).";
   }
 }
 function ecrire(cle, v) {
@@ -392,10 +396,11 @@ function htmlSemaine(s, i) {
 }
 
 function afficher() {
-  if (!cfg) return;
+  if (!cfg) { $("export-calendrier").hidden = true; return; }
   const maintenant = new Date();
   plan = genererPlan(cfg, journal, maintenant, badSem, natSem, natJoursSem);
-  if (!plan.length) return;
+  if (!plan.length) { $("export-calendrier").hidden = true; return; }
+  $("export-calendrier").hidden = false;
   // Allonge le même cycle progressif pour absorber les retards, sans repousser
   // une course cible. Deux semaines tampon réduisent le risque d'une file résiduelle.
   const manques = Object.values(journal).filter(v => v?.manquee === true).length;
@@ -966,6 +971,49 @@ document.addEventListener("DOMContentLoaded", () => {
     delete journal[b.dataset.supprimerNage]; sauverJournal(); afficherNagesLibres();
   });
 
+  syncCalendarPreferences();
+  $("calendrier-heure")?.addEventListener("change", () => {
+    calendarPrefs.time = /^([01]\d|2[0-3]):[0-5]\d$/.test($("calendrier-heure").value) ? $("calendrier-heure").value : "09:00";
+    window.dispatchEvent(new Event("plan-data-changed"));
+  });
+  $("calendrier-rappel")?.addEventListener("change", () => {
+    calendarPrefs.alarm = ["at", "30m", "1h", "veille20"].includes($("calendrier-rappel").value) ? $("calendrier-rappel").value : "at";
+    window.dispatchEvent(new Event("plan-data-changed"));
+  });
+  $("exporter-calendrier")?.addEventListener("click", async () => {
+    if (!cfg || !plan.length || !window.CalendarExport) return;
+    const now = new Date();
+    let exportPlan = genererPlan(cfg, journal, now, badSem, natSem, natJoursSem);
+    const manques = Object.values(journal).filter(v => v?.manquee === true).length;
+    if (manques && !cfg.course && exportPlan.length < 52) {
+      exportPlan = genererPlan({ ...cfg, semaines: Math.min(52, exportPlan.length + manques + 2) }, journal, now, badSem, natSem, natJoursSem);
+    }
+    reorganiserSeances(exportPlan, journal, now);
+    const text = window.CalendarExport.buildICalendar(exportPlan, journal, {
+      time: $("calendrier-heure").value || "09:00",
+      alarm: $("calendrier-rappel").value || "at"
+    }, now);
+    const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
+    const fileName = "mes-seances.ics";
+    try {
+      const file = new File([blob], fileName, { type: "text/calendar" });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: "Mes séances d’entraînement" }); return; }
+        catch (err) { if (err.name === "AbortError") return; }
+      }
+    } catch { /* Safari ancien : le téléchargement Blob reste disponible. */ }
+    try {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = fileName; link.hidden = true;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      // Dernier recours WebKit pour le téléchargement d’un petit fichier local.
+      const dataUrl = `data:text/calendar;charset=utf-8,${encodeURIComponent(text)}`;
+      const link = document.createElement("a"); link.href = dataUrl; link.download = fileName; link.click();
+    }
+  });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
   }

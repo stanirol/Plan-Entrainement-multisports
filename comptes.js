@@ -3,19 +3,13 @@
   const $ = id => document.getElementById(id);
   const PROFILE_KEY = "multisportProfilsV1", ACTIVE_KEY = "multisportProfilActifV1";
   const SHARE_FORMAT = "multisport-plan-partage", SHARE_VERSION = 1, MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-  const EMPTY = () => ({cfg:null,journal:{},badSem:{},natSem:{},natJoursSem:{},etirements:{},formeJour:{},douleurs:{},plan:[]});
+  const EMPTY = () => ({cfg:null,journal:{},badSem:{},natSem:{},natJoursSem:{},etirements:{},formeJour:{},douleurs:{},calendarPrefs:{time:"09:00",alarm:"at"},plan:[]});
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const ready = () => window.planApp;
   let activeProfile = null, activePlanId = null, plansCache = [], restoring = false;
   const localProfiles = () => { try { const p=JSON.parse(localStorage.getItem(PROFILE_KEY)); return p&&typeof p==="object"&&!Array.isArray(p)?p:{}; } catch { return {}; } };
-  const MESSAGE_STOCKAGE_PLEIN = "Le stockage de l’appareil est plein : les dernières données n’ont pas été enregistrées. Exporte tes données puis supprime d’anciennes données.";
-  const estQuotaDepasse = err => err?.name === "QuotaExceededError" || err?.name === "NS_ERROR_DOM_QUOTA_REACHED" || err?.name === "QUOTA_EXCEEDED_ERR" || err?.code === 22 || err?.code === 1014;
+  const writeProfiles = p => localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
   const note = (text, error=false) => { $("compte-message").textContent=text; $("compte-message").classList.toggle("erreur",error); window.planApp?.toast?.(text,error?"erreur":"info"); };
-  function enregistrerLocal(cle, valeur) {
-    try { localStorage.setItem(cle, valeur); }
-    catch (err) { if (estQuotaDepasse(err)) { note(MESSAGE_STOCKAGE_PLEIN, true); throw new Error(MESSAGE_STOCKAGE_PLEIN); } throw err; }
-  }
-  const writeProfiles = p => enregistrerLocal(PROFILE_KEY, JSON.stringify(p));
   const clone = x => JSON.parse(JSON.stringify(x));
   const currentData = () => ready()?.snapshot() || EMPTY();
   function loadProfileData(data) { restoring=true; try { ready().load(data||EMPTY()); } finally { restoring=false; } }
@@ -26,7 +20,7 @@
       id="profil-"+Date.now().toString(36);
       // L'application a déjà chargé les anciennes clés locales : les intégrer au premier profil.
       profiles[id]={name:"Mon profil",data:currentData(),plans:[]};
-      enregistrerLocal(ACTIVE_KEY,id); writeProfiles(profiles);
+      localStorage.setItem(ACTIVE_KEY,id); writeProfiles(profiles);
     } else {
       const p=profiles[id];
       delete p["syn"+"cMeta"]; // Ignore les métadonnées obsolètes présentes dans d’anciens profils locaux.
@@ -69,12 +63,12 @@
     const snap=currentData(); if (!snap.cfg) return note("Génère d'abord un plan avant de l'enregistrer.",true);
     const nom=await ouvrirPrompt({titre:"Nom du plan",valeur:`Plan ${new Date().toLocaleDateString("fr-FR")}`}); if(nom===null)return;
     const profiles=localProfiles(), p=profiles[activeProfile]; if (!p) return note("Aucun profil local actif.",true);
-    const now=new Date().toISOString(), record={id:"local-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nom:nom?.trim()||`Plan ${new Date().toLocaleDateString("fr-FR")}`,date_course:snap.cfg.course||null,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},etirements:snap.etirements||{},formeJour:snap.formeJour||{},douleurs:snap.douleurs||{},created_at:now,updated_at:now};
+    const now=new Date().toISOString(), record={id:"local-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nom:nom?.trim()||`Plan ${new Date().toLocaleDateString("fr-FR")}`,date_course:snap.cfg.course||null,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},etirements:snap.etirements||{},formeJour:snap.formeJour||{},douleurs:snap.douleurs||{},calendarPrefs:snap.calendarPrefs||{time:"09:00",alarm:"at"},created_at:now,updated_at:now};
     p.plans=[record,...(p.plans||[])].slice(0,50); profiles[activeProfile]=p; activePlanId=record.id; p.activePlanId=activePlanId; writeProfiles(profiles); refreshPlanCache(); note("Plan enregistré sur ce profil, sur cet appareil.");
   }
   function openPlan(p) {
     if (!p.parametres) return note("Ce plan n'a pas de réglages exploitables.",true);
-    activePlanId=p.id; loadProfileData({cfg:p.parametres,journal:p.journal?.journal||{},badSem:p.journal?.badminton||{},natSem:p.journal?.natation||{},natJoursSem:p.journal?.natation_jours||{},etirements:p.etirements||{},formeJour:p.formeJour||{},douleurs:p.douleurs||{},plan:p.plan||[]});
+    activePlanId=p.id; loadProfileData({cfg:p.parametres,journal:p.journal?.journal||{},badSem:p.journal?.badminton||{},natSem:p.journal?.natation||{},natJoursSem:p.journal?.natation_jours||{},etirements:p.etirements||{},formeJour:p.formeJour||{},douleurs:p.douleurs||{},calendarPrefs:p.calendarPrefs||currentData().calendarPrefs,plan:p.plan||[]});
     // Enregistrer immédiatement les données affichées dans le profil local.
     storeLocal(); const profiles=localProfiles(); if(profiles[activeProfile]){profiles[activeProfile].activePlanId=p.id;writeProfiles(profiles);} note("Plan chargé, journal et réglages restaurés.");
     if ($("reglages")) $("reglages").open=false;
@@ -111,38 +105,25 @@
     if (!record) throw new Error("Aucun profil local actif à exporter.");
     return {format:SHARE_FORMAT, version:SHARE_VERSION, exporte_le:new Date().toISOString(), profil:{nom:String(record.name||"Mon profil"), data:clone(currentData()), plans:clone(Array.isArray(record.plans)?record.plans:[])}};
   }
-  function verifierImportComplexite(value) {
-    const pile = [{ valeur: value, profondeur: 0 }];
-    while (pile.length) {
-      const { valeur, profondeur } = pile.pop();
-      if (profondeur > 40) throw new Error("Le contenu est trop complexe pour être importé.");
-      if (typeof valeur === "string") {
-        if (valeur.length > 100000) throw new Error("Le contenu est trop volumineux pour être importé.");
-        continue;
+  function verifierClesImport(value) {
+    if (!value || typeof value !== "object") return;
+    for (const key of Object.keys(value)) {
+      if (["__proto__", "constructor", "prototype"].includes(key)) {
+        throw new Error(`Le fichier contient une clé interdite (« ${key} »). Import refusé.`);
       }
-      if (!valeur || typeof valeur !== "object") continue;
-      if (Array.isArray(valeur)) {
-        if (valeur.length > 20000) throw new Error("Le contenu contient une liste trop volumineuse.");
-        for (let i = valeur.length - 1; i >= 0; i--) pile.push({ valeur: valeur[i], profondeur: profondeur + 1 });
-      } else {
-        const cles = Object.keys(valeur);
-        for (const cle of cles) {
-          if (cle.length > 100000) throw new Error("Le contenu est trop volumineux pour être importé.");
-          if (["__proto__", "constructor", "prototype"].includes(cle)) throw new Error("Le fichier contient une clé interdite. Import refusé.");
-        }
-        for (let i = cles.length - 1; i >= 0; i--) pile.push({ valeur: valeur[cles[i]], profondeur: profondeur + 1 });
-      }
+      verifierClesImport(value[key]);
     }
   }
   function tailleImportOctets(text) { return new TextEncoder().encode(text).length; }
   function validatePayload(d) {
-    verifierImportComplexite(d);
-    if (!d || typeof d!=="object" || Array.isArray(d) || d.format!==SHARE_FORMAT || d.version!==SHARE_VERSION || typeof d.exporte_le!=="string" || !d.profil || typeof d.profil!=="object" || Array.isArray(d.profil) || Object.keys(d).some(k=>!["format","version","exporte_le","profil"].includes(k))) throw new Error("Format inconnu ou document de partage incomplet.");
+    verifierClesImport(d);
+    if (!d || typeof d!=="object" || Array.isArray(d) || d.format!==SHARE_FORMAT || d.version!==SHARE_VERSION || typeof d.exporte_le!=="string") throw new Error("Format inconnu ou version de partage non prise en charge.");
     const p=d.profil;
     if (!p || typeof p!=="object" || Array.isArray(p) || typeof p.nom!=="string" || !p.data || typeof p.data!=="object" || Array.isArray(p.data)) throw new Error("Le profil du fichier est incomplet.");
     const data=p.data;
     if (!(data.cfg===null || (data.cfg && typeof data.cfg==="object" && !Array.isArray(data.cfg))) || !data.journal || typeof data.journal!=="object" || Array.isArray(data.journal) || (data.badSem!==undefined && (!data.badSem || typeof data.badSem!=="object" || Array.isArray(data.badSem))) || (data.natSem!==undefined && (!data.natSem || typeof data.natSem!=="object" || Array.isArray(data.natSem))) || !Array.isArray(data.plan)) throw new Error("Les réglages, le journal, les sports ou le plan sont absents ou invalides.");
     if (data.etirements!==undefined && (!data.etirements || typeof data.etirements!=="object" || Array.isArray(data.etirements))) throw new Error("Le suivi des étirements est invalide.");
+    if (data.calendarPrefs!==undefined && (!data.calendarPrefs || typeof data.calendarPrefs!=="object" || Array.isArray(data.calendarPrefs) || (data.calendarPrefs.time!==undefined && (typeof data.calendarPrefs.time!=="string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.calendarPrefs.time))) || (data.calendarPrefs.alarm!==undefined && !["at","30m","1h","veille20"].includes(data.calendarPrefs.alarm)))) throw new Error("Les préférences de calendrier sont invalides.");
     if (data.formeJour!==undefined && (!data.formeJour || typeof data.formeJour!=="object" || Array.isArray(data.formeJour) || Object.values(data.formeJour).some(v=>!["fatigue","normal","forme"].includes(v)))) throw new Error("Les données de forme du jour sont invalides.");
     if (data.douleurs!==undefined && (!data.douleurs || typeof data.douleurs!=="object" || Array.isArray(data.douleurs) || Object.values(data.douleurs).some(a=>!Array.isArray(a)||a.some(x=>!x||typeof x!=="object"||typeof x.date!=="string"||typeof x.zone!=="string"||x.zone.length>40||!Number.isInteger(Number(x.intensite))||Number(x.intensite)<1||Number(x.intensite)>10||typeof x.note!=="string"||x.note.length>200)))) throw new Error("Les signalements de douleur sont invalides.");
     if (p.plans!==undefined && !Array.isArray(p.plans)) throw new Error("La liste des plans enregistrés est invalide.");
@@ -152,6 +133,7 @@
     if (dataClone.etirements===undefined) dataClone.etirements={};
     if (dataClone.formeJour===undefined) dataClone.formeJour={};
     if (dataClone.douleurs===undefined) dataClone.douleurs={};
+    if (dataClone.calendarPrefs===undefined) dataClone.calendarPrefs={time:"09:00",alarm:"at"};
     return {name:p.nom.trim().slice(0,40)||"Profil importé", data:dataClone, plans:clone(p.plans||[])};
   }
   function demanderMotDePasse({titre,message,minlength=0,autocomplete="current-password"}) {
@@ -234,16 +216,16 @@
       }
       if(tailleImportOctets(text)>MAX_IMPORT_BYTES) throw new Error("Le contenu dépasse la taille maximale de 5 Mo.");
       let parsed=JSON.parse(text);
-      verifierImportComplexite(parsed);
+      verifierClesImport(parsed);
       if(parsed?.format===window.partageChiffre.FORMAT) {
         const password=$("mot-de-passe-partage").value || await demanderMotDePasse({titre:"Déchiffrer l’export",message:"Saisis le mot de passe utilisé lors de l’export. Sans lui, le fichier ne peut pas être récupéré."});
         if(password===null)return;
         parsed=await window.partageChiffre.decrypt(parsed,password);
-        verifierImportComplexite(parsed);
+        verifierClesImport(parsed);
         $("mot-de-passe-partage").value="";
       }
       previewProfile(validatePayload(parsed));
-    } catch(err) { $("mot-de-passe-partage").value=""; importError(err?.name==="SyntaxError" ? "Le contenu n’est pas un JSON valide." : (err?.message || "Impossible de lire ce partage.")); }
+    } catch(err) { $("mot-de-passe-partage").value=""; importError(err?.name==="SyntaxError" ? "Le contenu n’est pas un JSON valide." : (err.message||"Impossible de lire ce partage.")); }
   }
   async function applyImported(createNew) {
     if(!importedProfile) return importError("Vérifie d’abord un fichier ou un code de partage.");
@@ -254,11 +236,11 @@
       storeLocal(); const profiles=localProfiles();
       const id=createNew?"profil-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6):activeProfile;
       profiles[id]={name,data:clone(importedProfile.data),plans:clone(importedProfile.plans||[])};
-      writeProfiles(profiles); enregistrerLocal(ACTIVE_KEY,id); activeProfile=id; activePlanId=null;
+      writeProfiles(profiles); localStorage.setItem(ACTIVE_KEY,id); activeProfile=id; activePlanId=null;
       loadProfileData(profiles[id].data); refreshProfiles(); refreshPlanCache();
       $("zone-import").hidden=true; $("fichier-partage").value=""; $("code-partage").value=""; $("import-apercu").hidden=true; importedProfile=null;
       note(createNew?"Profil importé créé et activé sur cet appareil.":"Profil actuel remplacé par les données importées.");
-    } catch(err) { importError(err?.message === MESSAGE_STOCKAGE_PLEIN ? MESSAGE_STOCKAGE_PLEIN : "Import impossible : "+(err.message||"stockage local indisponible.")); }
+    } catch(err) { importError("Import impossible : "+(err.message||"stockage local indisponible.")); }
   }
   function bind() {
     ensureProfile(); refreshPlanCache();
@@ -266,11 +248,11 @@
     $("profil-creer").addEventListener("click",()=>{
       const name=$("profil-nouveau-nom").value.trim(); if(!name)return note("Saisis un nom pour le profil.",true);
       storeLocal(); const profiles=localProfiles(), id="profil-"+Date.now().toString(36);
-      profiles[id]={name,data:EMPTY(),plans:[]}; writeProfiles(profiles); enregistrerLocal(ACTIVE_KEY,id); activeProfile=id; activePlanId=null;
+      profiles[id]={name,data:EMPTY(),plans:[]}; writeProfiles(profiles); localStorage.setItem(ACTIVE_KEY,id); activeProfile=id; activePlanId=null;
       refreshProfiles(); loadProfileData(EMPTY()); refreshPlanCache(); $("profil-nouveau-nom").value=""; note("Profil local créé.");
     });
     $("profil-renommer")?.addEventListener("click",async()=>{const profiles=localProfiles(),p=profiles[activeProfile];if(!p)return;const nom=await ouvrirPrompt({titre:"Renommer le profil",valeur:p.name||""});if(nom===null||!nom.trim())return;p.name=nom.trim().slice(0,40);profiles[activeProfile]=p;writeProfiles(profiles);refreshProfiles();note("Profil renommé.");});
-    $("profil-supprimer")?.addEventListener("click",async()=>{const profiles=localProfiles(),ids=Object.keys(profiles);if(ids.length<=1)return note("Impossible de supprimer le dernier profil.",true);const p=profiles[activeProfile];if(!(await ouvrirConfirm({titre:"Supprimer le profil",message:`Supprimer « ${p?.name||"ce profil"} » et ses plans ? Cette action est irréversible.`,danger:true})))return;delete profiles[activeProfile];const next=Object.keys(profiles)[0];writeProfiles(profiles);enregistrerLocal(ACTIVE_KEY,next);activeProfile=next;activePlanId=profiles[next]?.activePlanId||null;refreshProfiles();loadProfileData(profiles[next].data||EMPTY());refreshPlanCache();note("Profil supprimé.");});
+    $("profil-supprimer")?.addEventListener("click",async()=>{const profiles=localProfiles(),ids=Object.keys(profiles);if(ids.length<=1)return note("Impossible de supprimer le dernier profil.",true);const p=profiles[activeProfile];if(!(await ouvrirConfirm({titre:"Supprimer le profil",message:`Supprimer « ${p?.name||"ce profil"} » et ses plans ? Cette action est irréversible.`,danger:true})))return;delete profiles[activeProfile];const next=Object.keys(profiles)[0];writeProfiles(profiles);localStorage.setItem(ACTIVE_KEY,next);activeProfile=next;activePlanId=profiles[next]?.activePlanId||null;refreshProfiles();loadProfileData(profiles[next].data||EMPTY());refreshPlanCache();note("Profil supprimé.");});
     $("enregistrer-plan").addEventListener("click",savePlan); $("liste-plans").addEventListener("click",planAction);
     $("exporter-plan").addEventListener("click",exportProfile);
     $("exporter-plan-chiffre").addEventListener("click",exportEncrypted);
@@ -287,14 +269,14 @@
       storeLocal();
       if(activePlanId && currentData().cfg) {
         const profiles=localProfiles(), lp=profiles[activeProfile], snap=currentData();
-        if(lp?.plans) { lp.plans=lp.plans.map(p=>p.id===activePlanId?{...p,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},etirements:snap.etirements||{},date_course:snap.cfg.course||null,updated_at:new Date().toISOString()}:p); writeProfiles(profiles); refreshPlanCache(); }
+        if(lp?.plans) { lp.plans=lp.plans.map(p=>p.id===activePlanId?{...p,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},calendarPrefs:snap.calendarPrefs||{time:"09:00",alarm:"at"},etirements:snap.etirements||{},date_course:snap.cfg.course||null,updated_at:new Date().toISOString()}:p); writeProfiles(profiles); refreshPlanCache(); }
       }
     });
   }
   function switchProfile(id) {
     try { storeLocal(); const p=localProfiles()[id]; if(!p)return;
-      activeProfile=id; activePlanId=typeof p.activePlanId==="string"?p.activePlanId:null; enregistrerLocal(ACTIVE_KEY,id); loadProfileData(p.data||EMPTY()); refreshPlanCache(); note("Profil local activé.");
-    } catch(e) { note(e?.message === MESSAGE_STOCKAGE_PLEIN ? MESSAGE_STOCKAGE_PLEIN : "Impossible de changer de profil : "+(e.message||"stockage local indisponible."),true); }
+      activeProfile=id; activePlanId=typeof p.activePlanId==="string"?p.activePlanId:null; localStorage.setItem(ACTIVE_KEY,id); loadProfileData(p.data||EMPTY()); refreshPlanCache(); note("Profil local activé.");
+    } catch(e) { note("Impossible de changer de profil : "+(e.message||"stockage local indisponible."),true); }
   }
   document.addEventListener("DOMContentLoaded",bind);
 })();

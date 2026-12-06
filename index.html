@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Multisport – Plan d'entraînement</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#1f6feb">
@@ -130,6 +130,16 @@
       <button id="suiv" aria-label="Semaine suivante">▶</button>
       <button id="imprimer" aria-label="Imprimer">🖨</button>
     </nav>
+    <section id="export-calendrier" class="carte export-calendrier" aria-labelledby="titre-export-calendrier" hidden>
+      <h2 id="titre-export-calendrier">🗓 Ajouter mes séances au calendrier</h2>
+      <p class="aide-sport">Exporte localement toutes les séances à venir jusqu’à la fin du plan. Les réglages badminton, statuts et reports sont pris en compte ; les jours de repos et séances déjà faites sont omis.</p>
+      <div class="calendrier-options">
+        <label>Heure de début<input id="calendrier-heure" type="time" value="09:00"></label>
+        <label>Rappel<select id="calendrier-rappel"><option value="at" selected>À l’heure de la séance</option><option value="30m">30 min avant</option><option value="1h">1 h avant</option><option value="veille20">La veille à 20 h</option></select></label>
+      </div>
+      <button type="button" id="exporter-calendrier">Ajouter mes séances au calendrier</button>
+      <p class="aide-sport">Aucun renseignement n’est envoyé en ligne. Le fichier .ics téléchargé peut être importé dans ton agenda.</p>
+    </section>
     <section id="plan"></section>
     <details id="dashboard" class="carte dashboard-carte" aria-labelledby="titre-dashboard">
       <summary id="titre-dashboard">📊 <span>Tableau de bord</span> <span class="gris" id="dashboard-sous-titre"></span></summary>
@@ -196,6 +206,7 @@
   <script src="exercices.js"></script>
   <script src="etirements.js"></script>
   <script src="plan.js"></script>
+  <script src="calendar-export.js"></script>
   <script src="charge.js"></script>
   <script src="app.js"></script>
   <script src="dashboard.js"></script>

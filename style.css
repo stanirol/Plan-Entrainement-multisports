@@ -843,3 +843,9 @@ main { scroll-padding-bottom:100px; }
 .flex-poids-99{flex:9.9}
 .flex-poids-100{flex:10}
  .copy-fallback { position:fixed; opacity:0; }
+
+.export-calendrier { margin: 12px 0 16px; border: 1px solid #dce8dc; padding: 16px; }
+.export-calendrier h2 { margin: 0 0 8px; color: #163a30; font: 700 1.15em Georgia,serif; }
+.calendrier-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 12px; }
+.calendrier-options label { margin-top: 4px; }
+@media (prefers-color-scheme: dark) { .export-calendrier h2 { color: #e6efe9; } }

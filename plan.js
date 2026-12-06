@@ -395,6 +395,7 @@ function reorganiserSeances(plan, journal = {}, aujourdhui = new Date()) {
     }
     if (file.length) {
       replacer(j, file.shift());
+      j.reportee = true;
       file.push(original);
       files.set(classe, file);
     } else {

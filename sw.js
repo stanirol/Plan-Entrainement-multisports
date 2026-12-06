@@ -3,7 +3,7 @@ const CACHE_NAME = "plan-entrainement-v35";
 const PREFIX_CACHE = "plan-entrainement-";
 const FICHIERS_A_CACHER = [
   "./", "./index.html", "./style.css", "./manifest.json", "./sw.js",
-  "./app.js", "./crypto-partage.js", "./dashboard.js", "./comptes.js", "./exercices.js", "./etirements.js", "./plan.js", "./charge.js",
+  "./app.js", "./calendar-export.js", "./crypto-partage.js", "./dashboard.js", "./comptes.js", "./exercices.js", "./etirements.js", "./plan.js", "./charge.js",
   "./icone-180.png", "./icone-192.png", "./icone-512.png"
 ];
 
