@@ -10,6 +10,7 @@
   const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
   const toDate = d => d instanceof Date ? d : (typeof d === "string" ? lireDate(d.slice(0, 10)) : new Date(d));
   const dateStr = d => ecrireDate(toDate(d));
+  const dateFR = iso => { const [a,m,j] = iso.split("-"); return `${j}/${m}/${a}`; };
 
   function statutJour(j, journal) {
     const date = dateStr(j.date);
@@ -116,7 +117,7 @@
     const regularite = pct(t.faites, t.seances);
     const volume = fmtMin(t.realise / 60);
     const prevu = fmtMin(t.prevu / 60);
-    const semaineMoy = g.semaines.length ? fmtMin((t.realise / 60) / g.semaines.length) : "0 min";
+    const derniereSemaine = window.DashboardWeek.calculate(plan, window.planApp.snapshot().journal || {}, new Date());
     const repartition = Object.entries(g.semaines.reduce((acc, s) => {
       Object.entries(s.faitesParSport).forEach(([k, v]) => { acc[k] = (acc[k] || 0) + v; });
       return acc;
@@ -125,7 +126,7 @@
     return `<div class="kpi-grille">
       ${carteKpi("Régularité", `${regularite}%`, `${t.faites} / ${t.seances} séances`, barre(t.faites, t.seances, "Régularité"))}
       ${carteKpi("Volume réalisé", volume, `durée réelle saisie, sinon estimée · ${prevu} prévues`, barre(t.realise, t.prevu || 1, "Volume"))}
-      ${carteKpi("Moyenne / semaine", semaineMoy, `${g.semaines.length} semaines`)}
+      ${carteKpi("Semaine passée", fmtMin(derniereSemaine.minutes), `${dateFR(derniereSemaine.start)} – ${dateFR(derniereSemaine.end)} · ${derniereSemaine.sessions} séance(s) faite(s)`)}
       ${carteKpi("Meilleure série", `${g.serieMax} sem.`, "semaines consécutives actives")}
       ${carteKpi("Séances manquées", t.manquees, t.manquees ? "pense aux reports" : "aucune, bravo")}
       ${carteKpi("Dénivelé cumulé", `${t.dplus} m`, "D+ réel saisi sur les sorties course à pied")}

@@ -883,8 +883,9 @@ main { scroll-padding-bottom:100px; }
 .hiit-bloc { margin:10px 0; border:1px solid #d8e3dc; border-radius:9px; background:#fbfdfb; }
 .hiit-bloc > summary { cursor:pointer; list-style:none; min-height:44px; padding:11px 14px; display:flex; align-items:center; font-weight:700; color:#163a30; touch-action:manipulation; }
 .hiit-bloc > summary::-webkit-details-marker { display:none; }
-.hiit-bloc > summary::after { content:"▸"; margin-left:auto; font-size:1.1em; }
-.hiit-bloc[open] > summary::after { content:"▾"; }
+.hiit-bloc > summary::after { content:"▶"; margin-left:auto; font-size:1.1em; transform:rotate(0deg); transition:transform .16s ease; }
+.hiit-bloc[open] > summary::after { transform:rotate(90deg); }
+@media(prefers-reduced-motion:reduce){.hiit-bloc > summary::after{transition:none}}
 .hiit-bloc-contenu { padding:0 12px 12px; }
-.hiit-replis { display:flex; justify-content:flex-end; }
+.hiit-replis { display:flex; justify-content:flex-end; position:relative; margin:10px 0 14px; padding-top:4px; }
 @media(prefers-color-scheme:dark){.hiit-bloc{background:#1c2b25;border-color:#40564b}.hiit-bloc>summary{color:#dcebe2}}
