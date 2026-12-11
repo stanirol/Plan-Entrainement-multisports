@@ -4,6 +4,7 @@ const CLE_JOURNAL = "planEntrainementJournal";
 const CLE_BAD = "planEntrainementBad";
 const CLE_NAT = "planEntrainementNatation";
 const CLE_NAT_JOURS = "planEntrainementNatationJours";
+const CLE_HIIT = "planEntrainementHIIT"; const CLE_HIIT_JOURS = "planEntrainementHIITJours";
 const CLE_ETIREMENTS = "planEntrainementEtirementsV1";
 const CLE_FORME = "planEntrainementFormeJour";
 const CLE_DOULEURS = "planEntrainementDouleurs";
@@ -14,25 +15,30 @@ let journal = {};    // séances faites/manquées, ressenti, saisies, remplaceme
 let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
 let natSem = {};     // nombre de séances natation/semaine (anciens profils)
 let natJoursSem = {}; // jours explicites par semaine, [] = aucun, absent = placement automatique
+let hiitSem = {}, hiitJoursSem = {};
 let journalEtirements = {}; // suivi isolé des étirements (jamais inclus au journal sportif)
 let formeJour = {};
 let douleurs = {};
 let calendarPrefs = { time: "09:00", alarm: "at", period: "full" };
 let plan = [];
+let hiitData = { reglages:{}, historique:[], custom:[] };
 let semaineVue = 0;
 const ouverts = new Set();
 const TYPES_COURSE_A_PIED = new Set(["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"]);
 window.planApp = {
   toast, ouvrirPrompt, ouvrirConfirm, flush,
-  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
+  snapshot() { return { hiitData: JSON.parse(JSON.stringify(hiitData)), cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), hiitSem: JSON.parse(JSON.stringify(hiitSem)), hiitJoursSem: JSON.parse(JSON.stringify(hiitJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
   applyFormeJour, alerteDouleur,
+  setHiitData(v) { hiitData = v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {reglages:{},historique:[],custom:[]}; window.dispatchEvent(new Event("hiit-profile-updated")); window.dispatchEvent(new Event("plan-data-changed")); },
   load(data) {
     const d = copieSaine(data || {});
+    hiitData = d.hiitData && typeof d.hiitData === "object" ? {reglages:{},historique:[],custom:[],...d.hiitData} : {reglages:{},historique:[],custom:[]};
+    window.dispatchEvent(new CustomEvent("hiit-profile-loaded", {detail:hiitData}));
     cfg = d.cfg ? configSaine(d.cfg) : null;
     journal = lireJournalDepuis(d.journal);
     badSem = objetSain(d.badSem);
     natSem = objetSain(d.natSem);
-    natJoursSem = objetSain(d.natJoursSem);
+    natJoursSem = objetSain(d.natJoursSem); hiitSem=objetSain(d.hiitSem); hiitJoursSem=objetSain(d.hiitJoursSem);
     journalEtirements = objetSain(d.etirements);
     formeJour = nettoyerFormeJour(objetSain(d.formeJour));
     douleurs = nettoyerDouleurs(objetSain(d.douleurs));
@@ -133,6 +139,7 @@ function configSaine(source) {
   return {
     natation: Number.isInteger(Number(source.natation)) && Number(source.natation) >= 0 && Number(source.natation) <= 6 ? Number(source.natation) : 0,
     natationActive: typeof source.natationActive === "boolean" ? source.natationActive : null,
+    hiit: Number.isInteger(Number(source.hiit))&&Number(source.hiit)>=0&&Number(source.hiit)<=2?Number(source.hiit):0, hiitActive:typeof source.hiitActive==="boolean"?source.hiitActive:null,
     semaines: Math.min(52, Math.max(1, parseInt(source.semaines, 10) || 8)),
     niveau: niveaux.indexOf(source.niveau) >= 0 ? source.niveau : "intermediaire",
     course: typeof source.course === "string" ? source.course : "",
@@ -276,6 +283,7 @@ function htmlJour(j, semaine) {
   const date = ecrireDate(j.date), aujourdhui = date === ecrireDate(new Date());
   const allure = conseilAllure(j.type);
   let d = `<p><em>${info.desc}</em>${info.effort ? `<br><span class="gris">Effort : ${info.effort}</span>` : ""}</p>`;
+  if (j.type === "hiit") d += window.HIIT?.plannedCardHtml?.(hiitData,j) || `<article class="hiit-card"><strong>⚡ Séance HIIT validée</strong><p>Durée et cibles visibles dans le catalogue HIIT.</p></article>`;
   if (allure) d += `<p class="perf">${allure}</p>`;
   if (TYPES_COURSE_A_PIED.has(j.type) && Number.isInteger(Number(j.dplus)) && Number(j.dplus) > 0)
     d += `<p class="perf">D+ prévu : ${Number(j.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>`;
@@ -307,7 +315,8 @@ function htmlJour(j, semaine) {
   }
   const nages = Object.entries(journal).filter(([cle, v]) => v?.sportLibre === "natation" && cle.split("|")[1] === date);
   const detailsNages = nages.map(([cle, v]) => `<p class="nage-faite"><strong>🏊 Nage faite</strong> · ${esc(v.dureeMinutes)} min${Number(v.distanceMetres) > 0 ? ` · ${esc(v.distanceMetres)} m` : ""} <button type="button" class="petit" data-supprimer-nage="${esc(cle)}">Supprimer</button></p>`).join("");
-  d += `${detailsNages}<div class="actions-sport-jour"><button type="button" class="petit j-ai-nage" data-date-nage="${date}">🏊 J'ai nagé</button><button type="button" class="petit ouvrir-etirements" data-date-etirements="${date}" aria-controls="espace-etirements">🧘 Étirements</button></div>`;
+  const hiits=hiitActif()?Object.entries(journal).filter(([k,v])=>v?.sportLibre==="hiit"&&k.split("|")[1]===date):[];const hiitHtml=hiits.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)}${v.protocole?` · ${esc(v.protocole)}`:""} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button type="button" class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("");
+  d += `${detailsNages}${hiitHtml}<div class="actions-sport-jour"><button type="button" class="petit j-ai-nage" data-date-nage="${date}">🏊 J'ai nagé</button><button type="button" class="petit j-ai-hiit" data-date-hiit="${date}">⚡ J'ai fait du HIIT</button><button type="button" class="petit ouvrir-etirements" data-date-etirements="${date}" aria-controls="espace-etirements">🧘 Étirements</button></div>`;
   const douleursJour=douleurs[j.cle]||[];
   d += `<div class="douleurs-seance"><button type="button" class="petit signaler-douleur" data-cle="${esc(j.cle)}" data-date="${date}">Signaler une douleur</button>${douleursJour.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit supprimer-douleur" data-cle="${esc(j.cle)}" data-index="${i}">Supprimer</button></p>`).join("")}</div>`;
   const etirementsFaits = journalEtirements[date]?.fait === true;
@@ -338,12 +347,14 @@ function bilan(s) {
   const lundi = ecrireDate(s.date), dimanche = ecrireDate(ajouterJours(s.date, 6));
   const nagesLibres = Object.entries(journal).filter(([cle, v]) => v?.sportLibre === "natation" && cle.split("|")[1] >= lundi && cle.split("|")[1] <= dimanche).map(([, v]) => v);
   const dureeNages = nagesLibres.reduce((t, v) => t + (Number(v.dureeMinutes) || 0), 0);
+  const hiitsLibres=hiitActif()?Object.entries(journal).filter(([k,v])=>v?.sportLibre==="hiit"&&k.split("|")[1]>=lundi&&k.split("|")[1]<=dimanche).map(([,v])=>v):[]; const dureeHiit=hiitsLibres.reduce((t,v)=>t+(Number(v.dureeMinutes)||0),0);
   return `<div class="bilan"><strong>Bilan de la semaine</strong>
     <progress max="${seances.length || 1}" value="${faites.length}" aria-label="Séances faites cette semaine"></progress>
     ${faites.length} / ${seances.length} séances · ${formatDuree(minutes(faites) * 60)} réalisées (réelle si saisie, sinon estimée) sur ${formatDuree(minutes(seances) * 60)} estimées
     ${dplusSemaine ? `<br>⛰️ D+ réel saisi cette semaine : ${dplusSemaine} m` : ""}
     ${nNatation ? `<br>🏊 Natation prévue : ${nNatation} séance(s)` : ""}
     ${nagesLibres.length ? `<br>🏊 Nage(s) enregistrée(s) : ${nagesLibres.length} · ${formatDuree(dureeNages * 60)}` : ""}
+    ${hiitActif()&&hiitsLibres.length ? `<br>⚡ HIIT enregistré(s) : ${hiitsLibres.length} · ${formatDuree(dureeHiit*60)}` : ""}
     ${notes.length ? `<br>Ressenti : ${notes.join(", ")}` : ""}</div>`;
 }
 
@@ -383,12 +394,38 @@ function natationActive() {
   return Number(cfg?.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0);
 }
 
+function htmlHiit(s) {
+  if (!hiitActif()) return "";
+  const cle=ecrireDate(s.date), actual=s.jours.map((j,i)=>j.type==="hiit"?i:-1).filter(i=>i>=0);
+  const requested=Math.max(0,Math.min(2,Number(hiitSem[cle]??cfg?.hiit??0)));
+  const hist=[...hiitData.historique,...Object.values(journal).filter(v=>v?.sportLibre==="hiit")];
+  const logged=hist.filter(x=>{const d=String(x.date||"").slice(0,10);return d>=cle&&d<=ecrireDate(ajouterJours(lireDate(cle),6));}).length;
+  const remaining=Math.max(0,Math.min(2-actual.length,requested-actual.length,2-logged));
+  let refused={};try{refused=JSON.parse(localStorage.getItem("hiitPropositionsRefuseesV1")||"{}");}catch{}
+  const candidates=window.HIIT?.proposeSlots((s.hiitDisponibles||[]).filter(i=>!(refused[cle]||[]).includes(i)),remaining,actual,logged)||[];
+  const proposals=candidates.map(i=>`<div class="hiit-proposition"><strong>Proposition HIIT : ${s.jours[i].jour} ${formatDate(s.jours[i].date)}</strong><button type="button" class="hiit-proposal-accept" data-lundi="${cle}" data-jour="${i}">Valider</button><button type="button" class="hiit-proposal-refuse" data-lundi="${cle}" data-jour="${i}">Autre jour</button></div>`).join("");
+  const status=actual.length?`<p class="hiit-proposition hiit-confirmee">${actual.length} séance(s) HIIT validée(s) cette semaine.</p>`:logged?`<p class="hiit-proposition">Récupération : ${logged} séance HIIT déjà réalisée(s), maximum deux.</p>`:!candidates.length?`<p class="hiit-proposition">Aucun créneau compatible détecté avec les contraintes de récupération.</p>`:"";
+  return `${status}${proposals}<label class="hiit-semaine-wrap">⚡ Séances HIIT souhaitées<select class="hiit-count-semaine" data-lundi="${cle}"><option value="0" ${requested===0?"selected":""}>0 séance</option><option value="1" ${requested===1?"selected":""}>1 séance</option><option value="2" ${requested===2?"selected":""}>2 séances</option></select></label>`;
+}
+function hiitActif(){return cfg?.hiitActive===true||(cfg?.hiitActive==null&&(Number(cfg?.hiit)>0||Object.values(hiitSem).some(n=>Number(n)>0)||Object.keys(hiitJoursSem).length>0));}
 
+function htmlSemaine(s, i) {
+  let titre = `Semaine ${s.numero} / ${plan.length}`;
+  if (s.allege) titre += " (allégée)";
+  if (s.affutage && !s.estCourse) titre += " (affûtage)";
+  if (s.estCourse) titre += " 🎯";
+  const toutOuvert = s.jours.length > 0 && s.jours.every(j => ouverts.has(ecrireDate(j.date)));
+  return `<article class="semaine${s.estCourse ? " semaine-course" : ""}" data-s="${i}">
+    <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
+    <button type="button" class="petit tout-deplier" aria-controls="jours-semaine-${i}" aria-expanded="${toutOuvert}">${toutOuvert ? "Tout replier" : "Tout déplier"}</button>
+    <div class="legende-sports">${cfg?.badmintonAbsent ? "" : '<span class="leg-badminton">🏸 Badminton · intense</span>'}${natationActive() ? '<span class="leg-natation">🏊 Natation · cardio</span>' : ""}${hiitActif()?'<span class="leg-hiit">⚡ HIIT · intense</span>':""}</div>
+    ${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${hiitActif()?htmlHiit(s):""}${hiitActif()&&s.hiitDemandee>s.hiitJours.length?`<p class="alerte">HIIT : ${s.hiitJours.length} placé(s) sur ${s.hiitDemandee} demandé(s), récupération requise.</p>`:""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}<div class="jours-semaine" id="jours-semaine-${i}">${s.jours.map(j => htmlJour(j, s)).join("")}</div></article>`;
+}
 
 function afficher() {
   if (!cfg) { $("export-calendrier").hidden = true; return; }
   const maintenant = new Date();
-  plan = genererPlan(cfg, journal, maintenant, badSem, natSem, natJoursSem);
+  plan = genererPlan(cfg, journal, maintenant, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique, true);
   if (!plan.length) { $("export-calendrier").hidden = true; return; }
   $("export-calendrier").hidden = false;
   // Allonge le même cycle progressif pour absorber les retards, sans repousser
@@ -396,7 +433,7 @@ function afficher() {
   const manques = Object.values(journal).filter(v => v?.manquee === true).length;
   if (manques && !cfg.course && plan.length < 52) {
     const longueur = Math.min(52, plan.length + manques + 2);
-    plan = genererPlan({ ...cfg, semaines: longueur }, journal, maintenant, badSem, natSem, natJoursSem);
+    plan = genererPlan({ ...cfg, semaines: longueur }, journal, maintenant, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique, true);
   }
   reorganiserSeances(plan, journal, maintenant);
   semaineVue = Math.min(Math.max(0, semaineVue), plan.length - 1);
@@ -416,9 +453,10 @@ function afficherAujourdhui() {
   const info = TYPES[jour.type], data = statutJour(jour);
   titre.innerHTML = `${info.nom} <span class="gris">· ${jour.jour} ${formatDate(jour.date)}</span>`;
   const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
+  const hiitsAuj=hiitActif()?Object.entries(journal).filter(([k,v])=>v?.sportLibre==="hiit"&&k.split("|")[1]===date):[];
   const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
   const douleursAuj=douleurs[jour.cle]||[];
-  contenu.innerHTML = `${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : (TYPES_COURSE_A_PIED.has(jour.type) ? htmlDureeReelle(jour,data,"auj-") : "")}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.manquee ? '<p class="badge-reportee">↪ Cette séance sera reportée au prochain créneau compatible.</p>' : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}`;
+  contenu.innerHTML = `${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : (TYPES_COURSE_A_PIED.has(jour.type) ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button>${hiitActif()?`<button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button>`:""}<button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.manquee ? '<p class="badge-reportee">↪ Cette séance sera reportée au prochain créneau compatible.</p>' : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
   $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
   contenu.querySelectorAll(".choix-forme").forEach(b=>b.addEventListener("click",()=>{applyFormeJour(date,b.dataset.forme,jour);afficherAujourdhui();}));
   $("forme-reset")?.addEventListener("click",()=>{delete formeJour[date];sauverFormeDouleurs();afficherAujourdhui();});
@@ -427,7 +465,7 @@ function afficherAujourdhui() {
   $("auj-manquee")?.addEventListener("click",()=>{const e=entreeJour(jour), annuler=e.manquee===true; e.manquee=!annuler; if(!annuler)e.fait=false; sauverJournal(); toast(annuler?"Statut « non réalisée » annulé.":"Séance marquée non réalisée ; elle sera reportée au prochain créneau compatible.","info"); afficher();});
   contenu.addEventListener("change",e=>{if(e.target.matches(".raison-auj")){const entree=entreeJour(jour);entree.raison=e.target.value;sauverJournal();}});
   $("auj-etirements")?.addEventListener("click",()=>{$("espace-etirements").hidden=false; $("espace-etirements").open=true; $("espace-etirements").scrollIntoView({behavior:"smooth"});});
-  $("auj-nage")?.addEventListener("click",()=>{$("nage-date").value=date; $("dialog-nage").showModal();});
+  $("auj-nage")?.addEventListener("click",()=>{$("nage-date").value=date; $("dialog-nage").showModal();}); $("auj-hiit")?.addEventListener("click",()=>ouvrirHiitForm(date));
   $("auj-douleur")?.addEventListener("click",()=>ouvrirDialogDouleur(jour.cle,date));
   contenu.querySelectorAll("[data-auj-douleur-supprimer]").forEach(b=>b.addEventListener("click",()=>supprimerDouleur(jour.cle,Number(b.dataset.aujDouleurSupprimer))));
 }
@@ -436,7 +474,7 @@ function supprimerDouleur(cle,index){if(!Array.isArray(douleurs[cle]))return; do
 function configTabs() {
   document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.addEventListener("click",()=>{
     document.querySelectorAll("#tabs [data-tab]").forEach(x=>{x.classList.toggle("actif",x===b);x.setAttribute("aria-current",x===b?"page":"false");});
-    const cible={auj:"vue-aujourdhui",semaine:"plan",dashboard:"dashboard",comptes:"comptes"}[b.dataset.tab];
+    const cible={auj:"vue-aujourdhui",semaine:"plan",dashboard:"dashboard",comptes:"comptes",hiit:"vue-hiit"}[b.dataset.tab];
     if(b.dataset.tab==="comptes") $("comptes").open=true; if(b.dataset.tab==="dashboard") $("dashboard").open=true;
     document.getElementById(cible)?.scrollIntoView({behavior:"smooth",block:"start"});
   }));
@@ -474,7 +512,9 @@ function appliquerReglages(r) {
   $("badmintonAbsent").checked = r.badmintonAbsent === true;
   majBadminton();
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
+  $("hiitActive").checked=r.hiitActive===true||(r.hiitActive==null&&(Number(r.hiit)>0||Object.values(hiitSem).some(n=>Number(n)>0)));$("hiit-nb").value=String(r.hiit||0);majHiit();
   if (Array.isArray(r.materiel)) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
+  const module=$("vue-hiit"); if(module) module.hidden=!hiitActif();
 }
 function majBadminton() {
   const absent = $("badmintonAbsent").checked;
@@ -488,6 +528,7 @@ function majBadminton() {
   });
   majRepos();
 }
+function majHiit(){const on=$("hiitActive").checked;$("hiit-nb").disabled=!on;$("hiit-wrap").hidden=!on;document.querySelectorAll(".hiit-semaine-wrap").forEach(w=>{w.hidden=!on;});const module=$("vue-hiit");if(module)module.hidden=!on;}
 function majRepos() {
   const pris = $("badmintonAbsent").checked ? [] : ({ mardi: [1], jeudi: [3], deux: [1, 3], aucun: [] }[$("badminton").value] || []);
   [...$("repos").options].forEach(o => o.disabled = pris.includes(Number(o.value)));
@@ -502,7 +543,7 @@ function generer() {
   }
   if (r.distance === "general") r.distance = "";
   r.badmintonAbsent = $("badmintonAbsent").checked;
-  r.natationActive = $("natationActive").checked;
+  r.natationActive = $("natationActive").checked; r.hiitActive=$("hiitActive").checked; r.hiit=r.hiitActive?Math.min(2,Number($("hiit-nb").value)||0):0;
   const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
   if (cal.erreur) { $("message").textContent = cal.erreur; return; }
   const avis = [];
@@ -516,12 +557,13 @@ function generer() {
   $("message").textContent = avis.join(" ");
   $("semaines").value = cal.semaines;
   const debut = ecrireDate(cal.debut);
-  const memeRepartition = cfg && ["niveau", "badminton", "badmintonAbsent", "natationActive", "repos", "distance"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
+  const memeRepartition = cfg && ["niveau", "badminton", "badmintonAbsent", "natationActive", "hiitActive", "hiit", "repos", "distance"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
   cfg = { ...r, semaines: cal.semaines, repos: Number(r.repos), debut,
     materiel: [...document.querySelectorAll("[name=materiel]:checked")].map(c => c.value),
     echanges: memeRepartition ? cfg.echanges || [] : [] };
   $("recommencer").checked = false;
   ecrire(CLE_REGLAGES, cfg);
+  const hiitModule=$("vue-hiit"); if(hiitModule) hiitModule.hidden=!hiitActif();
   allerAujourdhui();
   afficher();
   window.dispatchEvent(new Event("plan-data-changed"));
@@ -680,7 +722,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   badSem = objetSain(lire(CLE_BAD, {}));
   natSem = objetSain(lire(CLE_NAT, {}));
-  natJoursSem = objetSain(lire(CLE_NAT_JOURS, {}));
+  natJoursSem = objetSain(lire(CLE_NAT_JOURS, {})); hiitSem=objetSain(lire(CLE_HIIT,{}));hiitJoursSem=objetSain(lire(CLE_HIIT_JOURS,{}));
   journalEtirements = objetSain(lire(CLE_ETIREMENTS, {}));
 
   const sauvegarde = lire(CLE_REGLAGES, null);
@@ -749,7 +791,7 @@ document.addEventListener("DOMContentLoaded", () => {
     synchroniser();
     section.addEventListener("toggle", synchroniser);
   });
-  $("badmintonAbsent").addEventListener("change", majBadminton);
+  $("badmintonAbsent").addEventListener("change", majBadminton); $("hiitActive").addEventListener("change",majHiit);
   $("generer").addEventListener("click", generer);
   $("prec").addEventListener("click", () => { semaineVue--; afficher(); });
   $("suiv").addEventListener("click", () => { semaineVue++; afficher(); });
@@ -791,6 +833,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (b.matches(".signaler-douleur")) { ouvrirDialogDouleur(b.dataset.cle,b.dataset.date); return; }
     if (b.matches(".supprimer-douleur")) { supprimerDouleur(b.dataset.cle,Number(b.dataset.index)); return; }
     if (b.matches("[data-supprimer-nage]")) { delete journal[b.dataset.supprimerNage]; sauverJournal(); afficher(); afficherNagesLibres(); return; }
+    if(b.matches(".hiit-proposal-accept")){const k=b.dataset.lundi,i=Number(b.dataset.jour),current=hiitJoursSem[k]||[];if(current.length<2&&!current.includes(i)&&!current.some(x=>Math.abs(x-i)<=1))hiitJoursSem[k]=[...current,i].sort((a,c)=>a-c);else if(!Object.prototype.hasOwnProperty.call(hiitJoursSem,k))hiitJoursSem[k]=[i];ecrire(CLE_HIIT_JOURS,hiitJoursSem);afficher();return;} if(b.matches(".hiit-proposal-refuse")){const k=b.dataset.lundi,i=Number(b.dataset.jour);let rejected={};try{rejected=JSON.parse(localStorage.getItem("hiitPropositionsRefuseesV1")||"{}");}catch{}rejected[k]=[...(rejected[k]||[]),i];localStorage.setItem("hiitPropositionsRefuseesV1",JSON.stringify(rejected));afficher();return;} if(b.matches("[data-supprimer-hiit]")){delete journal[b.dataset.supprimerHiit];sauverJournal();afficher();return;} if(b.matches(".j-ai-hiit")){ouvrirHiitForm(b.dataset.dateHiit);return;}
     if (b.matches(".ouvrir-etirements")) {
       dateFocusEtirements = b.dataset.dateEtirements;
       const zone = $("espace-etirements"); zone.hidden = false; zone.open = true; afficherEtirements();
@@ -910,6 +953,7 @@ document.addEventListener("DOMContentLoaded", () => {
       afficher();
     }
     if (e.target.matches(".nat-semaine")) { const cle=e.target.dataset.lundi,valeur=e.target.value;if(valeur==="auto")delete natJoursSem[cle];else natJoursSem[cle]=valeur==="aucun"?[]:valeur.split(",").map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=6);ecrire(CLE_NAT_JOURS,natJoursSem);afficher(); }
+    if(e.target.matches(".hiit-count-semaine")){hiitSem[e.target.dataset.lundi]=Number(e.target.value)||0;ecrire(CLE_HIIT,hiitSem);afficher();}
 
     window.dispatchEvent(new Event("plan-data-changed"));
   });
@@ -931,6 +975,8 @@ document.addEventListener("DOMContentLoaded", () => {
     afficher();
   });
 
+  function ouvrirHiitForm(date){$("hiit-log-date").value=date;$("hiit-log-sport").value="course";$("hiit-log-protocole").value="";$("hiit-log-duree").value="";$("hiit-log-rpe").value="";$("dialog-hiit-log").showModal();}
+  $("fermer-dialog-hiit")?.addEventListener("click",()=>$("dialog-hiit-log").close());$("form-hiit-log")?.addEventListener("submit",e=>{e.preventDefault();const date=$("hiit-log-date").value,dur=Number($("hiit-log-duree").value),rs=$("hiit-log-rpe").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isInteger(dur)||dur<1||dur>1440||(rs!==""&&(!Number.isInteger(Number(rs))||Number(rs)<1||Number(rs)>10)))return;const cle=`extra|${date}|hiit|${Date.now()}`;journal[cle]={fait:true,sportLibre:"hiit",date,sport:$("hiit-log-sport").value,protocole:$("hiit-log-protocole").value.trim(),dureeMinutes:dur,rpe:rs===""?null:Number(rs)};sauverJournal();$("dialog-hiit-log").close();afficher();});
   // Natation libre : journalisée dans le même stockage que les autres séances, sans toucher au plan.
   const dateNage = $("nage-date");
   if (dateNage) dateNage.value = ecrireDate(new Date());
@@ -1005,10 +1051,10 @@ document.addEventListener("DOMContentLoaded", () => {
   $("exporter-calendrier")?.addEventListener("click", async () => {
     if (!cfg || !plan.length || !window.CalendarExport) return;
     const now = new Date();
-    let exportPlan = genererPlan(cfg, journal, now, badSem, natSem, natJoursSem);
+    let exportPlan = genererPlan(cfg, journal, now, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique);
     const manques = Object.values(journal).filter(v => v?.manquee === true).length;
     if (manques && !cfg.course && exportPlan.length < 52) {
-      exportPlan = genererPlan({ ...cfg, semaines: Math.min(52, exportPlan.length + manques + 2) }, journal, now, badSem, natSem, natJoursSem);
+      exportPlan = genererPlan({ ...cfg, semaines: Math.min(52, exportPlan.length + manques + 2) }, journal, now, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique);
     }
     reorganiserSeances(exportPlan, journal, now);
     const text = window.CalendarExport.buildICalendar(exportPlan, journal, {
@@ -1046,10 +1092,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const message = $("calendrier-abonnement-message");
     if (!cfg || !plan.length || !window.CalendarExport) return;
     const now = new Date();
-    let exportPlan = genererPlan(cfg, journal, now, badSem, natSem, natJoursSem);
+    let exportPlan = genererPlan(cfg, journal, now, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique);
     const manques = Object.values(journal).filter(v => v?.manquee === true).length;
     if (manques && !cfg.course && exportPlan.length < 52) {
-      exportPlan = genererPlan({ ...cfg, semaines: Math.min(52, exportPlan.length + manques + 2) }, journal, now, badSem, natSem, natJoursSem);
+      exportPlan = genererPlan({ ...cfg, semaines: Math.min(52, exportPlan.length + manques + 2) }, journal, now, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique);
     }
     reorganiserSeances(exportPlan, journal, now);
     const text = window.CalendarExport.buildICalendar(exportPlan, journal, {

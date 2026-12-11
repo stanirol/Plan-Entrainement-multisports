@@ -100,6 +100,9 @@
       </label>
       <label class="ligne sport-option"><input type="checkbox" id="natationActive"> Je pratique aussi la natation</label>
       <p class="aide-sport">Si activée, la natation peut être programmée semaine par semaine comme un sport supplémentaire. Le plan protège le repos, la sortie longue et les séances intenses.</p>
+      <label class="ligne sport-option"><input type="checkbox" id="hiitActive"> Je pratique aussi le HIIT</label>
+      <label id="hiit-wrap">Séances HIIT souhaitées par semaine<select id="hiit-nb"><option value="0">0</option><option value="1">1</option><option value="2">2</option></select></label>
+      <p class="aide-sport">Optionnel. Au plus deux séances par semaine, proposées sur des jours compatibles avec les règles de récupération.</p>
       <label>Jour de repos
         <select id="repos">
           <option value="0">Lundi</option><option value="1">Mardi</option><option value="2">Mercredi</option>
@@ -154,6 +157,18 @@
       </div>
     </details>
     <section id="plan"></section>
+    <section id="vue-hiit" hidden class="carte hiit-section" aria-labelledby="titre-hiit">
+      <h2 id="titre-hiit">⚡ Entraînement HIIT</h2><p class="aide-sport">Séances haute intensité autonomes. Maximum deux séances sur 7 jours, tous sports confondus. Adapte l’effort à ta santé et récupère suffisamment.</p>
+      <details id="hiit-panel" class="hiit-panel"><summary>⚡ Module HIIT — ouvrir / fermer</summary><div class="hiit-panel-content">
+      <div class="hiit-replis"><button id="hiit-tout-replier" class="petit tout-deplier" type="button" aria-controls="hiit-sections" aria-expanded="false">Tout déplier</button></div><div class="hiit-quick-filters" role="group" aria-label="Filtrer par sport"><button type="button" data-hiit-filter="" aria-pressed="true">Tous</button><button type="button" data-hiit-filter="course" aria-pressed="false">Course</button><button type="button" data-hiit-filter="velo" aria-pressed="false">Vélo</button><button type="button" data-hiit-filter="rameur" aria-pressed="false">Rameur</button></div>
+      <div id="hiit-sections">
+      <details class="hiit-bloc" data-hiit-collapse="filtres"><summary>Catalogue — <span id="hiit-summary-filtres">Filtre actif : Tous</span></summary><div class="hiit-bloc-contenu"><div class="hiit-filtres"><label>Sport<select id="hiit-sport" aria-label="Sport (filtre rapide)"><option value="">Tous</option><option value="course">Course</option><option value="velo">Vélo d’appartement</option><option value="rameur">Rameur</option></select></label><label>Objectif<select id="hiit-objectif"><option value="">Tous</option><option value="vo2max">VO₂max</option><option value="vitesse">Vitesse</option><option value="seuil">Seuil</option><option value="anaerobie">Anaérobie</option></select></label><label>Durée max (min)<input id="hiit-duree" type="number" min="5" value="90"></label><label>Niveau<select id="hiit-niveau"><option value="">Tous</option><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select></label></div></div></details>
+      <details class="hiit-config hiit-bloc" data-hiit-collapse="reperes"><summary>Repères personnels — <span id="hiit-summary-reperes">à renseigner</span></summary><div class="hiit-bloc-contenu"><form id="hiit-reglages-form"><label>FC max (bpm)<input name="fcMax" type="number" min="80" max="250"></label><label>VMA (km/h)<input name="vma" type="number" min="1" max="40" step="0.1"></label><label>FTP (W)<input name="ftp" type="number" min="1" max="2000"></label><label>Watts rameur<input name="wattsRameur" type="number" min="1" max="2000"></label><label>SPM rameur<input name="spm" type="number" min="1" max="100"></label></form></div></details>
+      <details class="hiit-bloc" data-hiit-collapse="protocoles"><summary>Sessions — <span id="hiit-summary-protocoles">catalogue</span></summary><div class="hiit-bloc-contenu"><div id="hiit-liste" class="hiit-liste"></div><div id="hiit-custom"></div><div class="hiit-outils"><button id="hiit-editor-add" type="button">Créer un protocole</button><button id="hiit-export" type="button">Exporter mes protocoles</button><label class="button-file">Importer JSON<input id="hiit-import" type="file" accept=".json,application/json"></label></div></div></details>
+      <details class="hiit-bloc" data-hiit-collapse="progression"><summary>Progression — <span id="hiit-summary-progression">historique</span></summary><div class="hiit-bloc-contenu"><div id="hiit-progression" class="hiit-progression"></div></div></details>
+      </div>
+      </div></details>
+    </section>
     <details id="dashboard" class="carte dashboard-carte" aria-labelledby="titre-dashboard">
       <summary id="titre-dashboard">📊 <span>Tableau de bord</span> <span class="gris" id="dashboard-sous-titre"></span></summary>
       <div id="dashboard-contenu" aria-live="polite"></div>
@@ -216,6 +231,8 @@
   </div>
   <div id="minuteur-etirements" class="minuteur-etirements" hidden role="dialog" aria-modal="true" aria-label="Guidage des étirements" tabindex="-1"><p id="etire-etape"></p><h2 id="etire-titre"></h2><p id="etire-zone"></p><p id="etire-temps">0:00</p><p id="etire-consigne"></p><div><button id="etire-pause" type="button">Pause</button><button id="etire-suivant" type="button" class="petit">Suivant</button><button id="etire-fermer" type="button" class="lien-bouton">Fermer</button></div></div>
   <script src="crypto-partage.js"></script>
+  <script src="hiit-collapse.js"></script>
+  <script src="hiit.js"></script>
   <script src="exercices.js"></script>
   <script src="etirements.js"></script>
   <script src="plan.js"></script>
@@ -225,5 +242,10 @@
   <script src="app.js"></script>
   <script src="dashboard.js"></script>
   <script src="comptes.js"></script>
+  <dialog id="hiit-detail" class="hiit-dialog"><h2 id="hiit-detail-titre"></h2><p id="hiit-detail-info"></p><svg id="hiit-graph" role="img" aria-label="Profil d’intensité de la séance"></svg><ol id="hiit-detail-blocs"></ol><p id="hiit-references"></p><button id="hiit-lancer" type="button">Lancer la séance</button><form method="dialog"><button type="submit">Fermer</button></form></dialog>
+  <dialog id="hiit-mode-dialog" class="hiit-mode"><div id="hiit-mode"><p id="hiit-mode-label"></p><h2 id="hiit-mode-time">0:00</h2><p id="hiit-mode-target"></p><p id="hiit-mode-next"></p><ol id="hiit-upcoming" class="hiit-upcoming"></ol><button id="hiit-sound-toggle" type="button" aria-pressed="true">🔊 Son activé</button><button id="hiit-pause" type="button">Pause</button><button id="hiit-sauter" type="button">Passer</button><button id="hiit-fermer-mode" type="button">Terminer</button></div></dialog>
+  <dialog id="hiit-resultat" class="hiit-dialog"><form id="hiit-result-form"><h2>Fait</h2><label>RPE (1–10)<input id="hiit-rpe" type="number" min="1" max="10" required></label><label>Fréquence cardiaque max (bpm)<input id="hiit-fc" type="number" min="30" max="250"></label><label>Performance (allure km/h, watts ou autre valeur)<input id="hiit-performance" type="number" min="0" step="0.1"></label><button type="submit">Fait · enregistrer</button></form></dialog>
+  <dialog id="hiit-editor" class="hiit-dialog"><form id="hiit-editor-form"><h2>Protocole personnalisé</h2><label>Nom<input name="nom" maxlength="120" required></label><label>Sport<select name="sport"><option value="course">Course</option><option value="velo">Vélo</option><option value="rameur">Rameur</option></select></label><label>Objectif<select name="objectif"><option value="vo2max">VO₂max</option><option value="vitesse">Vitesse</option><option value="seuil">Seuil</option><option value="anaerobie">Anaérobie</option></select></label><label>Niveau<select name="niveau"><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select></label><label>Durée effort (s)<input name="duree" type="number" min="15" max="1800" value="60"></label><label>Répétitions<input name="reps" type="number" min="1" max="30" value="4"></label><button type="submit">Enregistrer</button><button type="button" id="hiit-editor-close">Fermer</button></form></dialog>
+
 </body>
 </html>

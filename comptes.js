@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const PROFILE_KEY = "multisportProfilsV1", ACTIVE_KEY = "multisportProfilActifV1";
   const SHARE_FORMAT = "multisport-plan-partage", SHARE_VERSION = 1, MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-  const EMPTY = () => ({cfg:null,journal:{},badSem:{},natSem:{},natJoursSem:{},etirements:{},formeJour:{},douleurs:{},calendarPrefs:{time:"09:00",alarm:"at",period:"full"},plan:[]});
+  const EMPTY = () => ({cfg:null,journal:{},badSem:{},natSem:{},natJoursSem:{},etirements:{},formeJour:{},douleurs:{},calendarPrefs:{time:"09:00",alarm:"at",period:"full"},hiitData:{reglages:{},historique:[],custom:[]},hiitSem:{},hiitJoursSem:{},plan:[]});
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const ready = () => window.planApp;
   let activeProfile = null, activePlanId = null, plansCache = [], restoring = false;
@@ -68,7 +68,7 @@
   }
   function openPlan(p) {
     if (!p.parametres) return note("Ce plan n'a pas de réglages exploitables.",true);
-    activePlanId=p.id; loadProfileData({cfg:p.parametres,journal:p.journal?.journal||{},badSem:p.journal?.badminton||{},natSem:p.journal?.natation||{},natJoursSem:p.journal?.natation_jours||{},etirements:p.etirements||{},formeJour:p.formeJour||{},douleurs:p.douleurs||{},calendarPrefs:p.calendarPrefs||currentData().calendarPrefs,plan:p.plan||[]});
+    activePlanId=p.id; loadProfileData({cfg:p.parametres,journal:p.journal?.journal||{},badSem:p.journal?.badminton||{},natSem:p.journal?.natation||{},natJoursSem:p.journal?.natation_jours||{},hiitData:p.hiitData||{},hiitSem:p.hiitSem||{},hiitJoursSem:p.hiitJoursSem||{},etirements:p.etirements||{},formeJour:p.formeJour||{},douleurs:p.douleurs||{},calendarPrefs:p.calendarPrefs||currentData().calendarPrefs,plan:p.plan||[]});
     // Enregistrer immédiatement les données affichées dans le profil local.
     storeLocal(); const profiles=localProfiles(); if(profiles[activeProfile]){profiles[activeProfile].activePlanId=p.id;writeProfiles(profiles);} note("Plan chargé, journal et réglages restaurés.");
     if ($("reglages")) $("reglages").open=false;
@@ -270,7 +270,7 @@
       storeLocal();
       if(activePlanId && currentData().cfg) {
         const profiles=localProfiles(), lp=profiles[activeProfile], snap=currentData();
-        if(lp?.plans) { lp.plans=lp.plans.map(p=>p.id===activePlanId?{...p,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},calendarPrefs:snap.calendarPrefs||{time:"09:00",alarm:"at",period:"full"},etirements:snap.etirements||{},date_course:snap.cfg.course||null,updated_at:new Date().toISOString()}:p); writeProfiles(profiles); refreshPlanCache(); }
+        if(lp?.plans) { lp.plans=lp.plans.map(p=>p.id===activePlanId?{...p,parametres:snap.cfg,plan:snap.plan,journal:{journal:snap.journal,badminton:snap.badSem,natation:snap.natSem,natation_jours:snap.natJoursSem},hiitData:snap.hiitData||{},hiitSem:snap.hiitSem||{},hiitJoursSem:snap.hiitJoursSem||{},calendarPrefs:snap.calendarPrefs||{time:"09:00",alarm:"at",period:"full"},etirements:snap.etirements||{},date_course:snap.cfg.course||null,updated_at:new Date().toISOString()}:p); writeProfiles(profiles); refreshPlanCache(); }
       }
     });
   }
