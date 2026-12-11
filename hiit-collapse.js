@@ -8,7 +8,7 @@
   function allOpen(openStates) { return openStates.length > 0 && openStates.every(Boolean); }
   function nextOpen(openStates) { return openStates.some(open => !open); }
   function label(openStates) { return allOpen(openStates) ? "Tout replier" : "Tout déplier"; }
-  function read(storage, key, names, defaultOpen = true) {
+  function read(storage, key, names, defaultOpen = false) {
     let saved = {};
     try { saved = JSON.parse(storage.getItem(key) || "{}"); } catch {}
     if (!saved || typeof saved !== "object" || Array.isArray(saved)) saved = {};

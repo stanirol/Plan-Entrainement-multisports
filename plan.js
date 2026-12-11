@@ -271,7 +271,7 @@ function hiitJoursEligibles(semaine, historique = []) {
   return plan.map(s=>(s?.jours||[]).map((j,i)=>{if(!j||["repos","sortie_longue","course","badminton","natation","fractionne","seuil","cotes"].includes(j.type))return false;const d=ecrireDate(j.date);if(dates.some(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Math.abs(ecartJours(lireDate(x),lireDate(d)))<=1))return false;if([i-1,i+1].some(k=>k>=0&&k<7&&["sortie_longue","course","hiit"].includes(s.jours[k]?.type)))return false;return true;}));
 }
 
-function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = []) {
+function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
   const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
   cfg = { semaines: 8, badminton: "aucun", natation: 0, hiit: 0, hiitActive: null, repos: 4, distance: "", course: "", denivele: 0, echanges: [], ...cfg, materiel };
@@ -310,7 +310,9 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     const eligible=hiitJoursEligibles([{jours:types.map((type,i)=>({type,date:ajouterJours(lundi,i)}))}],hist)[0];
     const capacity=Math.max(0,2-loggedThisWeek);
     let hiitDays=[]; if(explicit!==null){for(const i of explicit){if(hiitDays.length>=capacity)break;if(eligible[i]&&!hiitDays.some(j=>Math.abs(j-i)<=1))hiitDays.push(i);}}
-    if(explicit===null){for(const i of [1,3,5,0,2,4]){if(hiitDays.length>=Math.min(requested,capacity))break;if(eligible[i]&&!hiitDays.some(j=>Math.abs(i-j)<=1))hiitDays.push(i);}}
+    // L’interface v45 utilise le mode propositions : aucune journée n’est réservée
+    // tant que l’utilisateur n’a pas validé. Les appels historiques gardent leur comportement.
+    if(!hiitProposalOnly&&explicit===null){for(const i of [1,3,5,0,2,4]){if(hiitDays.length>=Math.min(requested,capacity))break;if(eligible[i]&&!hiitDays.some(j=>Math.abs(i-j)<=1))hiitDays.push(i);}}
     hiitDays.sort((a,b)=>a-b).forEach(i=>{if(eligible[i])types[i]="hiit";});
     // Séances déplacées par l'utilisateur
     (cfg.echanges || []).forEach(([a, b]) => {
