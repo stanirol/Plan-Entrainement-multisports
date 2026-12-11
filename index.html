@@ -22,6 +22,13 @@
       <div class="aujourdhui-entete"><div><p class="sur-titre">AUJOURD'HUI</p><h2 id="titre-auj">Chargement…</h2></div>
         <div class="aujourdhui-actions"><button type="button" class="petit" id="auj-aller-semaine">Voir la semaine</button><button type="button" class="petit" id="auj-ouvrir-reglages">Créer / modifier mon plan</button></div>
       </div><div id="auj-contenu" aria-live="polite"></div>
+      <details id="hiit-catalogue-aujourdhui" class="carte hiit-entry-card" data-hiit-entry="aujourdhui">
+        <summary>⚡ HIIT — catalogue et séances</summary>
+        <p class="aide-sport">Catalogue disponible même si la programmation HIIT est désactivée. Filtre par sport et niveau pour choisir une séance.</p>
+        <div class="hiit-entry-filters"><label>Sport<select data-hiit-entry-sport="aujourdhui"><option value="">Tous les sports</option><option value="course">Course</option><option value="velo">Vélo</option><option value="rameur">Rameur</option></select></label><label>Niveau<select data-hiit-entry-level="aujourdhui"><option value="">Tous les niveaux</option><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select></label></div>
+        <div id="hiit-entry-list-aujourdhui" class="hiit-entry-list" aria-live="polite"></div>
+        <div class="hiit-entry-actions"><button type="button" class="petit" data-hiit-log>⚡ J'ai fait du HIIT</button><button type="button" class="petit" data-hiit-enable hidden>Activer le HIIT</button></div>
+      </details>
     </section>
     <details id="comptes" class="carte compte-carte" aria-labelledby="titre-compte">
       <summary id="titre-compte">👤 <span>Mon compte</span> <span id="mode-badge" class="mode-badge mode-local">Mode local · cet appareil</span></summary>
@@ -52,6 +59,13 @@
       </section>
       <div class="plans-entete"><h3>Mes plans</h3><button id="enregistrer-plan" type="button">Enregistrer ce plan</button></div>
       <div id="liste-plans" aria-live="polite"><p class="gris">Génère un plan pour commencer.</p></div>
+      <details id="hiit-catalogue-compte" class="carte hiit-entry-card" data-hiit-entry="compte">
+        <summary>⚡ HIIT — catalogue et séances</summary>
+        <p class="aide-sport">Les séances restent accessibles que l’option HIIT soit activée ou non dans le plan.</p>
+        <div class="hiit-entry-filters"><label>Sport<select data-hiit-entry-sport="compte"><option value="">Tous les sports</option><option value="course">Course</option><option value="velo">Vélo</option><option value="rameur">Rameur</option></select></label><label>Niveau<select data-hiit-entry-level="compte"><option value="">Tous les niveaux</option><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select></label></div>
+        <div id="hiit-entry-list-compte" class="hiit-entry-list" aria-live="polite"></div>
+        <div class="hiit-entry-actions"><button type="button" class="petit" data-hiit-log>⚡ J'ai fait du HIIT</button><button type="button" class="petit" data-hiit-enable hidden>Activer le HIIT</button></div>
+      </details>
     </details>
     <section id="onboarding" class="carte onboarding" aria-labelledby="onboarding-titre" hidden>
       <p class="sur-titre">PREMIÈRE CONFIGURATION</p><h2 id="onboarding-titre">Préparons ton plan</h2>
@@ -242,6 +256,7 @@
   <script src="app.js"></script>
   <script src="dashboard.js"></script>
   <script src="comptes.js"></script>
+  <dialog id="dialog-hiit-log" class="dialog-nage" aria-labelledby="titre-hiit-log"><form id="form-hiit-log"><h2 id="titre-hiit-log">⚡ J'ai fait du HIIT</h2><input id="hiit-log-date" type="hidden"><p class="aide-sport">Choisis une séance du catalogue ou enregistre une séance libre.</p><label>Séance<select id="hiit-log-protocole"><option value="">Séance libre / autre</option></select></label><label>Sport<select id="hiit-log-sport"><option value="course">Course</option><option value="velo">Vélo</option><option value="rameur">Rameur</option></select></label><label>Durée (minutes)<input id="hiit-log-duree" type="number" min="1" max="1440" required></label><label>RPE (facultatif, 1–10)<input id="hiit-log-rpe" type="number" min="1" max="10"></label><div class="actions-dialog"><button type="submit">Enregistrer</button><button type="button" class="petit" id="fermer-dialog-hiit">Annuler</button></div></form></dialog>
   <dialog id="hiit-detail" class="hiit-dialog" aria-labelledby="hiit-detail-titre"><div class="hiit-detail-heading"><h2 id="hiit-detail-titre"></h2><button id="hiit-detail-close" type="button" class="hiit-detail-x" aria-label="Fermer les détails">×</button></div><div id="hiit-detail-content"></div><div class="hiit-detail-actions"><button id="hiit-lancer" type="button">Lancer la séance guidée</button><form method="dialog"><button type="submit">Fermer</button></form></div></dialog>
   <dialog id="hiit-mode-dialog" class="hiit-mode"><div id="hiit-mode"><p id="hiit-mode-label"></p><h2 id="hiit-mode-time">0:00</h2><p id="hiit-mode-target"></p><p id="hiit-mode-next"></p><ol id="hiit-upcoming" class="hiit-upcoming"></ol><button id="hiit-sound-toggle" type="button" aria-pressed="true">🔊 Son activé</button><button id="hiit-pause" type="button">Pause</button><button id="hiit-sauter" type="button">Passer</button><button id="hiit-fermer-mode" type="button">Terminer</button></div></dialog>
   <dialog id="hiit-resultat" class="hiit-dialog"><form id="hiit-result-form"><h2>Fait</h2><label>RPE (1–10)<input id="hiit-rpe" type="number" min="1" max="10" required></label><label>Fréquence cardiaque max (bpm)<input id="hiit-fc" type="number" min="30" max="250"></label><label>Performance (allure km/h, watts ou autre valeur)<input id="hiit-performance" type="number" min="0" step="0.1"></label><button type="submit">Fait · enregistrer</button></form></dialog>

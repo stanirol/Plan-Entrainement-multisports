@@ -900,3 +900,25 @@ main { scroll-padding-bottom:100px; }
 
 /* Détails HIIT : fiche éditoriale, blocs chronométrés et confort mobile. */
 .hiit-detail-heading{display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid #d8e3dc;padding-bottom:8px}.hiit-detail-heading h2{flex:1;margin:.15em 0;color:#163a30}.hiit-detail-x{flex:0 0 44px;width:44px;height:44px;padding:0;font-size:1.7rem;line-height:1}.hiit-detail-meta{padding:12px;background:#eef6ef;border-left:4px solid #17664f;border-radius:6px;line-height:1.6}.hiit-detail-list{padding-left:1.6rem}.hiit-detail-row{list-style:decimal;padding:10px 12px;margin:7px 0;border:1px solid #d8e3dc;border-radius:8px;background:#fbfdfb;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;overflow-wrap:anywhere}.hiit-detail-row strong{color:#163a30}.hiit-detail-cumulative{font-size:.88em;color:#4b6157}.hiit-detail-group{list-style:none;margin:14px 0 5px -1.4rem;padding:8px 10px;border-radius:6px;background:#e8efe8;color:#163a30;font-weight:700;font-size:.92em}.hiit-detail-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.hiit-detail-actions form{margin:0}.hiit-detail-actions button{min-height:46px}.hiit-dialog h3{margin:18px 0 8px;color:#163a30}.hiit-detail-effort{border-left:4px solid #b42318}.hiit-detail-recup{border-left:4px solid #1769aa}.hiit-detail-echauffement,.hiit-detail-retour_calme{border-left:4px solid #52796f}@media(max-width:540px){.hiit-dialog{width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:14px;box-sizing:border-box}.hiit-detail-row{grid-template-columns:1fr;gap:3px}.hiit-detail-actions{display:grid;grid-template-columns:1fr}.hiit-detail-actions form button{width:100%}}@media(prefers-color-scheme:dark){.hiit-detail-heading{border-color:#40564b}.hiit-detail-heading h2,.hiit-dialog h3,.hiit-detail-row strong{color:#dcebe2}.hiit-detail-meta,.hiit-detail-group{background:#1c2b25;color:#dcebe2}.hiit-detail-row{background:#17231d;border-color:#40564b}.hiit-detail-cumulative{color:#becdc3}}
+
+/* Cartes catalogue HIIT accessibles sans activer la programmation des séances. */
+.hiit-entry-card{margin:12px 0;padding:0;border:1px solid #b8cbc0;border-radius:12px;background:#f8fbf8;overflow:hidden}
+.hiit-entry-card>summary{cursor:pointer;list-style:none;padding:14px 16px;min-height:48px;display:flex;align-items:center;font-weight:800;color:#163a30;touch-action:manipulation}
+.hiit-entry-card>summary::-webkit-details-marker{display:none}
+.hiit-entry-card>summary::after{content:"▸";margin-left:auto;font-size:1.2em}
+.hiit-entry-card[open]>summary::after{content:"▾"}
+.hiit-entry-card>p,.hiit-entry-filters,.hiit-entry-list,.hiit-entry-actions{margin:10px 14px}
+.hiit-entry-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
+.hiit-entry-list{display:grid;gap:10px;max-height:65vh;overflow:auto}
+.hiit-entry-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px;border:1px solid #b8cbc0;border-radius:10px;background:#fff}
+.hiit-entry-row h3{font-size:1rem;margin:0 0 5px;color:#12392e}
+.hiit-entry-row p{margin:4px 0}
+.hiit-entry-row-actions{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end}
+.hiit-entry-actions{display:flex;flex-wrap:wrap;gap:8px}
+.hiit-mode[open]{background:#174b3b;color:#fff}
+.hiit-mode[open] #hiit-mode{width:100%;min-height:100dvh;box-sizing:border-box;padding:clamp(16px,4vw,36px);background:#174b3b;color:#fff}
+@media(max-width:540px){.hiit-entry-row{display:block}.hiit-entry-row-actions{justify-content:stretch}.hiit-entry-row-actions button{flex:1 1 100%;min-height:44px}.hiit-entry-card>summary{font-size:1rem}}
+@media(prefers-color-scheme:dark){.hiit-entry-card{background:#1c2b25;border-color:#40564b}.hiit-entry-card>summary{color:#dcebe2}.hiit-entry-row{background:#23372f;color:#e6efe9;border-color:#40564b}.hiit-entry-row h3{color:#e6efe9}}
+.hiit-mode.hiit-effort[open] #hiit-mode{background:#8e1b13}
+.hiit-mode.hiit-recup[open] #hiit-mode{background:#124f82}
+.hiit-mode.hiit-echauffement[open] #hiit-mode,.hiit-mode.hiit-retour_calme[open] #hiit-mode{background:#174b3b}

@@ -17,7 +17,7 @@ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'IDs HTML uniques');
 for(const src of [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m=>m[1]))assert(fs.existsSync(src),`script ${src}`);
 for(const f of [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m=>m[1]))assert(sw.includes(`"./${f}"`),`précache ${f}`);
-assert(sw.includes('plan-entrainement-v48'));
+assert(sw.includes('plan-entrainement-v48')||sw.includes('plan-entrainement-v49'));
 assert(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)&&!/<style\b/i.test(html),'pas de scripts/styles inline');
 assert(!/\sstyle\s*=/.test(source+html),'pas d’attribut style inline');
 assert(html.includes('id="hiit-detail-close"')&&html.includes('Lancer la séance guidée')&&source.includes("e.target===$('hiit-detail')"),'fermetures, backdrop et lancement');
