@@ -135,7 +135,6 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 .legende-sports span { padding:4px 8px; border-radius:999px; }
 .leg-badminton { background:#fff0d2; color:#704b0c; }
 .leg-natation { background:#dff1f6; color:#12677a; }
-.leg-hiit{padding:4px 8px;border-radius:999px;font-size:.78em;font-weight:700}
 
 /* Natation supplémentaire et nage libre */
 .sport-option { padding:10px 12px; border:1px solid #cfe3e8; border-radius:9px; background:#f0f8f9; color:#155d6b; font-weight:700; }
@@ -317,8 +316,7 @@ body { padding-bottom: 76px; }
 .charge-histogramme { display:flex; align-items:end; gap:8px; width:100%; max-width:100%; min-width:0; box-sizing:border-box; min-height:120px; padding:12px 4px 0; border-bottom:1px solid #cdd8ce; overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; }
 .charge-colonne { flex:0 0 34px; width:34px; min-width:34px; height:105px; display:flex; flex-direction:column; align-items:center; justify-content:end; gap:4px; font-size:.66em; white-space:nowrap; }
 .charge-colonne small { white-space:nowrap; font-size:.9em; }
-.hiit-semaine-wrap{display:block;margin:8px 0;padding:9px 11px;border-radius:8px;font-weight:700;background:#fff0e6;border-left:4px solid #c65a1b}.hiit-semaine-wrap select{margin-top:5px}.leg-hiit,.hiit-fait{background:#ffeadc;color:#8d3c12}.jour.type-hiit summary{background:#fff0e6}
-.charge-colonne i { display:block; width:min(70%,32px); min-height:3px; border-radius:5px 5px 0 0; background:linear-gradient(0deg,#17664f,#58a27d); }
+charge-colonne i { display:block; width:min(70%,32px); min-height:3px; border-radius:5px 5px 0 0; background:linear-gradient(0deg,#17664f,#58a27d); }
 .charge-colonne small { color:#62776b; }
 .carte-douleurs { display:flex; align-items:center; gap:10px; }
 .carte-douleurs h3 { margin:0 auto 0 0; }
@@ -393,7 +391,6 @@ body { padding-bottom: 76px; }
   .leg-badminton, .badge-reportee, .badge-forme,
   .alerte-douleur.vigilance { background: #493d22; color: #f1d28b; }
   .leg-natation { background: #203a41; color: #a8dce6; }
-  .leg-hiit,.hiit-fait,.jour.type-hiit summary{background:#432c20;color:#ffd0ae}
   .tabs button.actif { background: #2f9d76; color: #fff; }
   input:not([type=checkbox]), select, textarea,
   select option, option {
@@ -865,36 +862,3 @@ main { scroll-padding-bottom:100px; }
 .bouton-lien-ics:focus-visible { outline:2px solid #1f6feb; outline-offset:2px; }
 @media (prefers-color-scheme: dark) { .export-calendrier > summary { color:#e6efe9; } .calendrier-fallback { background:#453817; color:#fff1c9; } }
 
-/* HIIT — couleurs avec contraste renforcé, sans style inline */
-.hiit-section { margin:16px 0; } .hiit-section h2 { color:#163a30; }
-.hiit-filtres,.hiit-config form { display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px; }
-.hiit-liste { display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:14px 0; }
-.hiit-card { border:1px solid #b8cbc0;border-radius:10px;padding:12px;background:#f8fbf8; }
-.hiit-card h3 { margin:0;color:#12392e;font-size:1.05em; }.hiit-card button { margin-top:5px; }
-.hiit-outils { display:flex;flex-wrap:wrap;gap:8px;align-items:center; }.button-file { display:inline-block;padding:10px 14px;background:#17664f;color:white;border-radius:8px;cursor:pointer; }.button-file input { display:block;max-width:220px; }
-.hiit-dialog { width:min(94vw,620px);max-height:90vh;overflow:auto;border:1px solid #b8cbc0;border-radius:14px;padding:20px;color:#18352d; }.hiit-dialog::backdrop { background:rgba(10,30,25,.58); }
-#hiit-graph { display:block;width:100%;max-width:100%;height:auto;min-height:90px;background:#f5f6f0;border-radius:8px; }.hiit-graph-effort { fill:#b42318; }.hiit-graph-recup { fill:#1769aa; }.hiit-graph-echauffement,.hiit-graph-retour_calme { fill:#52796f; }
-.hiit-mode { width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;color:#fff;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center; }.hiit-mode[open] { position:fixed;inset:0; }.hiit-effort { background:#8e1b13; }.hiit-recup { background:#124f82; }.hiit-echauffement,.hiit-retour_calme { background:#174b3b; }
-#hiit-mode-time { font-size:clamp(3em,15vw,7em);font-variant-numeric:tabular-nums;margin:10px; }.hiit-alerte { padding:12px;background:#fff1cc;color:#553b00;border-left:4px solid #855d00; }
-.hiit-custom p { padding:8px;border-bottom:1px solid #ddd; }.hiit-config { margin:12px 0; }
-@media(max-width:540px){.hiit-outils button,.hiit-outils .button-file{flex:1 1 100%;text-align:center}.hiit-card button{min-height:44px}}
-
-/* HIIT : blocs repliables cohérents avec les autres volets de l’application. */
-.hiit-bloc { margin:10px 0; border:1px solid #d8e3dc; border-radius:9px; background:#fbfdfb; }
-.hiit-bloc > summary { cursor:pointer; list-style:none; min-height:44px; padding:11px 14px; display:flex; align-items:center; font-weight:700; color:#163a30; touch-action:manipulation; }
-.hiit-bloc > summary::-webkit-details-marker { display:none; }
-.hiit-bloc > summary::after { content:"▶"; margin-left:auto; font-size:1.1em; transform:rotate(0deg); transition:transform .16s ease; }
-.hiit-bloc[open] > summary::after { transform:rotate(90deg); }
-@media(prefers-reduced-motion:reduce){.hiit-bloc > summary::after{transition:none}}
-.hiit-bloc-contenu { padding:0 12px 12px; }
-.hiit-replis { display:flex; justify-content:flex-end; position:relative; margin:10px 0 14px; padding-top:4px; }
-@media(prefers-color-scheme:dark){.hiit-bloc{background:#1c2b25;border-color:#40564b}.hiit-bloc>summary{color:#dcebe2}}
-
-/* HIIT v45 : catalogue rapide, résumés et progression responsive. */
-.hiit-filtres{display:none}.hiit-quick-filters{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.hiit-quick-filters button[aria-pressed="true"]{background:#174b3b;color:#fff}.hiit-marker-line{font-size:.9em;color:#345b4a}.hiit-history-list{max-height:180px;overflow:auto}.hiit-history-list article{padding:5px 0;border-bottom:1px solid #d8e3dc}.hiit-history-line{fill:none;stroke:#17664f;stroke-width:3}.hiit-history-dot{fill:#b42318}#hiit-history-chart{display:block;width:100%;max-width:360px;height:auto;overflow:hidden}.hiit-upcoming{max-height:28vh;overflow:auto;text-align:left}.hiit-proposition{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px;margin:8px 0;background:#eef6ef;border-radius:8px}
-
-/* HIIT v45 : catalogue rapide, résumés et progression responsive. */
-.hiit-filtres{display:none}.hiit-quick-filters{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.hiit-quick-filters button[aria-pressed="true"]{background:#174b3b;color:#fff}.hiit-marker-line{font-size:.9em;color:#345b4a}.hiit-history-list{max-height:180px;overflow:auto}.hiit-history-list article{padding:5px 0;border-bottom:1px solid #d8e3dc}.hiit-history-line{fill:none;stroke:#17664f;stroke-width:3}.hiit-history-dot{fill:#b42318}#hiit-history-chart{display:block;width:100%;max-width:360px;height:auto;overflow:hidden}.hiit-upcoming{max-height:28vh;overflow:auto;text-align:left}.hiit-proposition{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px;margin:8px 0;background:#eef6ef;border-radius:8px}
-
-/* HIIT v45 : intensité lisible et cartes de plan compactes */
-.hiit-card{min-width:0;max-width:100%;overflow-wrap:anywhere}.hiit-card h4{margin:.2em 0;color:#12392e}.hiit-intensity{display:inline-block;padding:3px 8px;border-radius:999px;font-size:.82em;font-weight:700}.hiit-intensity-debutant{background:#dff3e6;color:#14532d}.hiit-intensity-intermediaire{background:#fff0c2;color:#704b00}.hiit-intensity-avance{background:#fde0dc;color:#8e1b13}.hiit-proposition button{min-height:40px}.hiit-confirmee{display:block}.hiit-mode{overflow:auto;padding:clamp(16px,4vw,36px)}.hiit-mode button{margin:5px;min-height:44px}.hiit-upcoming{width:min(92vw,560px);max-width:100%;box-sizing:border-box}.hiit-bloc>summary{line-height:1.4}.hiit-bloc[open]>.hiit-bloc-contenu{padding-top:8px}

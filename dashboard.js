@@ -169,7 +169,6 @@
     const journal=snap.journal||{};
     const alertDouleur=typeof alerteDouleur==="function"?alerteDouleur(snap.douleurs||{}):null;
     const totRpe=[]; plan.forEach(s=>(s.jours||[]).forEach(j=>{const date=dateStr(j.date),c=Object.entries(journal).filter(([k])=>k.startsWith(date+"|")),e=journal[j.cle]||(c.find(([,v])=>v?.fait)||[null,{}])[1];if(e?.fait&&Number.isInteger(Number(e.rpe))&&Number(e.rpe)>=1&&Number(e.rpe)<=10)totRpe.push({rpe:Number(e.rpe),charge:window.chargeEntrainement.chargeSeance(j,e),date});}));
-    Object.entries(journal).forEach(([k,e])=>{if(e?.sportLibre==="hiit"&&e.fait&&Number.isInteger(Number(e.rpe))&&Number(e.rpe)>=1&&Number(e.rpe)<=10){const date=String(e.date||k.split("|")[1]).slice(0,10);totRpe.push({rpe:Number(e.rpe),charge:window.chargeEntrainement.chargeSeance({exos:[{duree:(Number(e.dureeMinutes)||0)*60}]},e),date});}});
     const weeks=window.chargeEntrainement.chargeSemaine(plan,journal);
     const acute=window.chargeEntrainement.chargeAigue(plan,journal), chronic=window.chargeEntrainement.chargeChronique(plan,journal), ratio=window.chargeEntrainement.acwr(acute,chronic);
     const douleursTotal=Object.values(snap.douleurs||{}).reduce((n,x)=>n+(Array.isArray(x)?x.length:0),0);

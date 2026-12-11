@@ -24,7 +24,6 @@
       const d=new Date(key+"T12:00:00"); d.setDate(d.getDate()-((d.getDay()+6)%7)); const semaine=d.toISOString().slice(0,10);
       map.set(semaine, (map.get(semaine) || 0) + chargeSeance(j, entree));
     }));
-    Object.entries(entries).forEach(([k,v])=>{if(v?.sportLibre!=="hiit"||!v.fait)return;const d=String(v.date||k.split("|")[1]).slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;const dt=new Date(d+"T12:00:00");dt.setDate(dt.getDate()-((dt.getDay()+6)%7));const w=dt.toISOString().slice(0,10);map.set(w,(map.get(w)||0)+chargeSeance({exos:[{duree:(Number(v.dureeMinutes)||0)*60}]},v));});
     if (!dateRef) return Array.from(map, ([date, charge]) => ({ date, charge }));
     const ref = dateISO(dateRef);
     const lundi = new Date(ref + "T12:00:00"); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
@@ -39,7 +38,7 @@
       const candidates = Object.entries(journal || {}).filter(([k]) => k.startsWith(d + "|"));
       total += chargeSeance(j, (journal || {})[j.cle] || (candidates.find(([,v]) => v && v.fait) || [null, {}])[1]);
     }));
-    Object.entries(journal||{}).forEach(([k,v])=>{if(v?.sportLibre==="hiit"&&v.fait){const d=String(v.date||k.split("|")[1]).slice(0,10);if(d>=debut&&d<=fin)total+=chargeSeance({exos:[{duree:(Number(v.dureeMinutes)||0)*60}]},v);}});
+    Object.entries(journal||{}).forEach(([k,v])=>{if(v?.sportLibre===""&&v.fait){const d=String(v.date||k.split("|")[1]).slice(0,10);if(d>=debut&&d<=fin)total+=chargeSeance({exos:[{duree:(Number(v.dureeMinutes)||0)*60}]},v);}});
     return total;
   }
   function chargeAigue(plan, journal, dateRef) {
