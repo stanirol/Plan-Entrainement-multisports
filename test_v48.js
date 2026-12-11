@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const H=require('./hiit.js');
-assert.equal(H.catalogue.length,78);
+assert.equal(H.catalogue.length,45);
 for(const s of H.catalogue){
  const html=H.detailMarkup(s);
  const rows=[...html.matchAll(/<li class="hiit-detail-row[^\"]*" data-block-index="(\d+)"><strong>(.*?)<\/strong><span>Durée : (\d+:\d{2})<\/span><span>Cible : (.*?)<\/span><span class="hiit-detail-cumulative">Cumul : (\d+:\d{2})<\/span><\/li>/g)];
@@ -17,10 +17,10 @@ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'IDs HTML uniques');
 for(const src of [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m=>m[1]))assert(fs.existsSync(src),`script ${src}`);
 for(const f of [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m=>m[1]))assert(sw.includes(`"./${f}"`),`précache ${f}`);
-assert(sw.includes('plan-entrainement-v48')||sw.includes('plan-entrainement-v49'));
+assert(sw.includes('plan-entrainement-v48')||sw.includes('plan-entrainement-v50'));
 assert(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)&&!/<style\b/i.test(html),'pas de scripts/styles inline');
 assert(!/\sstyle\s*=/.test(source+html),'pas d’attribut style inline');
 assert(html.includes('id="hiit-detail-close"')&&html.includes('Lancer la séance guidée')&&source.includes("e.target===$('hiit-detail')"),'fermetures, backdrop et lancement');
 assert(source.includes('data-hiit-detail="${esc(s.id)}">Détails'),'catalogue ouvert par Détails');
 const css=fs.readFileSync('style.css','utf8');assert(css.includes('@media(max-width:540px)')&&css.includes('.hiit-detail-row'));
-console.log('OK v48: détail de tous les blocs/durées et cumul sur 78 séances, intensité/unité, sections, groupes, HTML/CSP/précache et interaction.');
+console.log('OK v48 adapté v50: détail de tous les blocs/durées et cumul sur 45 séances, intensité/unité, sections, groupes, HTML/CSP/précache et interaction.');

@@ -919,6 +919,9 @@ main { scroll-padding-bottom:100px; }
 .hiit-mode[open] #hiit-mode{width:100%;min-height:100dvh;box-sizing:border-box;padding:clamp(16px,4vw,36px);background:#174b3b;color:#fff}
 @media(max-width:540px){.hiit-entry-row{display:block}.hiit-entry-row-actions{justify-content:stretch}.hiit-entry-row-actions button{flex:1 1 100%;min-height:44px}.hiit-entry-card>summary{font-size:1rem}}
 @media(prefers-color-scheme:dark){.hiit-entry-card{background:#1c2b25;border-color:#40564b}.hiit-entry-card>summary{color:#dcebe2}.hiit-entry-row{background:#23372f;color:#e6efe9;border-color:#40564b}.hiit-entry-row h3{color:#e6efe9}}
-.hiit-mode.hiit-effort[open] #hiit-mode{background:#8e1b13}
-.hiit-mode.hiit-recup[open] #hiit-mode{background:#124f82}
-.hiit-mode.hiit-echauffement[open] #hiit-mode,.hiit-mode.hiit-retour_calme[open] #hiit-mode{background:#174b3b}
+.hiit-mode #hiit-mode.hiit-effort{background:#8e1b13}
+.hiit-mode #hiit-mode.hiit-recup{background:#124f82}
+.hiit-mode #hiit-mode.hiit-echauffement,.hiit-mode #hiit-mode.hiit-retour_calme{background:#174b3b}
+
+/* Catalogue v50 : lignes groupées, puces de niveau et largeur mobile. */
+.hiit-sport-group{margin:14px 0}.hiit-sport-group>h2{font-size:1.1rem;color:#163a30;border-bottom:2px solid #d8e3dc;padding-bottom:5px}.hiit-level-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.hiit-level-chip{min-height:36px!important;padding:5px 9px;border:1px solid #9aafa2;border-radius:999px;background:#fff;color:#244438;font-size:.84rem}.hiit-level-chip.is-selected,.hiit-level-chip[aria-pressed="true"]{background:#174b3b;color:#fff;border-color:#174b3b}.hiit-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.hiit-entry-copy{min-width:0;flex:1}.hiit-catalogue-row .hiit-entry-row-actions{align-self:center}.hiit-entry-row-actions button{min-height:42px}@media(max-width:540px){.hiit-catalogue-row{display:block}.hiit-catalogue-row .hiit-entry-row-actions{display:grid;grid-template-columns:1fr 1fr;margin-top:10px}.hiit-level-chip{flex:1 1 auto;min-height:40px!important}.hiit-sport-group>h2{font-size:1.03rem}}@media(prefers-color-scheme:dark){.hiit-sport-group>h2{color:#dcebe2;border-color:#40564b}.hiit-level-chip{background:#23372f;color:#e6efe9;border-color:#607568}.hiit-level-chip.is-selected{background:#17664f;color:#fff}}

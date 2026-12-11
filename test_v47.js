@@ -1,13 +1,13 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const H=require('./hiit.js'), C=require('./hiit-collapse.js'), {genererPlan}=require('./plan.js');
 assert.equal(H.SPORTS.join(','),'course,velo,rameur');
-assert.equal(H.catalogue.length,78,'26 protocoles par trois niveaux');
-const protocols=new Map(); for(const s of H.catalogue){H.validSession(s);const key=[s.sport,s.id.replace(/-\d+-(debutant|intermediaire|avance)$/,'')].join(':');protocols.set(key,(protocols.get(key)||0)+1);}
-assert.equal(protocols.size,26); for(const n of protocols.values())assert.equal(n,3);
-assert.equal(new Set(H.catalogue.map(s=>s.id)).size,78,'IDs uniques');
+assert.equal(H.catalogue.length,45,'15 protocoles par trois niveaux');
+const protocols=new Map(); for(const s of H.catalogue){H.validSession(s);const key=s.protocol_id;protocols.set(key,(protocols.get(key)||0)+1);}
+assert.equal(protocols.size,15); for(const n of protocols.values())assert.equal(n,3);
+assert.equal(new Set(H.catalogue.map(s=>s.id)).size,45,'IDs uniques');
 assert.equal(H.catalogue.filter(s=>s.sport==='velo'&&s.nom.includes('Tabata')).length,3);
 for(const s of H.catalogue.filter(s=>/SIT|REHIT/i.test(s.nom)))assert(s.blocs.filter(b=>b.type==='recup').every(b=>b.duree_s>=240),`${s.nom} récup >= 240s`);
-assert(H.catalogue.some(s=>s.blocs.some(b=>b.unite==='allure')));assert(H.catalogue.some(s=>s.blocs.some(b=>b.unite==='progressif rapide')));
+assert(H.catalogue.some(s=>s.blocs.some(b=>b.unite==='allure')));
 assert(H.catalogue.every(s=>s.blocs[0].type==='echauffement'&&s.blocs[0].duree_s===600&&s.blocs.at(-1).type==='retour_calme'&&s.blocs.at(-1).duree_s===300));
 const plan=genererPlan({semaines:1,niveau:'intermediaire',badminton:'aucun',badmintonAbsent:true,natationActive:false,hiitActive:false,hiit:2,repos:4,distance:'',course:'',debut:'2026-12-14',materiel:[]},{},new Date('2026-12-11T12:00:00'),{},{},{},{'2026-12-14':2},{},[],true);assert.equal(plan[0].jours.filter(j=>j.type==='hiit').length,0,'toggle off ne planifie pas HIIT');
 const html=fs.readFileSync('index.html','utf8'),app=fs.readFileSync('app.js','utf8'),sw=fs.readFileSync('sw.js','utf8');
@@ -20,4 +20,4 @@ const hiitSource=fs.readFileSync('hiit.js','utf8');
 assert(hiitSource.includes("PANEL_PREFIX+(localStorage.getItem('multisportProfilActifV1')||'default')"),'état du panneau indexé par profil actif');
 assert(hiitSource.includes('localStorage.setItem(PANEL_PREFIX')&&hiitSource.includes('String(panel.open)'),'état du panneau persisté à l’ouverture/fermeture');
 assert(/script-src 'self'/.test(html)&&!/<script>/.test(html)&&!/<style>/.test(html),'CSP scripts/styles externes seulement');
-console.log('OK v47: 26 protocoles × 3 niveaux, récup SIT/REHIT, toggle désactivé, HTML/CSP/scripts/précache.');
+console.log('OK v47 adapté v50: catalogue rationalisé, récup SIT/REHIT, toggle, HTML/CSP/scripts/précache.');
