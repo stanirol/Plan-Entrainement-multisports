@@ -19,15 +19,19 @@ let formeJour = {};
 let douleurs = {};
 let calendarPrefs = { time: "09:00", alarm: "at", period: "full" };
 let plan = [];
+let hiitData = { reglages:{}, historique:[], custom:[] };
 let semaineVue = 0;
 const ouverts = new Set();
 const TYPES_COURSE_A_PIED = new Set(["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"]);
 window.planApp = {
   toast, ouvrirPrompt, ouvrirConfirm, flush,
-  snapshot() { return { cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
+  snapshot() { return { hiitData: JSON.parse(JSON.stringify(hiitData)), cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
   applyFormeJour, alerteDouleur,
+  setHiitData(v) { hiitData = v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {reglages:{},historique:[],custom:[]}; window.dispatchEvent(new Event("hiit-profile-updated")); window.dispatchEvent(new Event("plan-data-changed")); },
   load(data) {
     const d = copieSaine(data || {});
+    hiitData = d.hiitData && typeof d.hiitData === "object" ? d.hiitData : {reglages:{},historique:[],custom:[]};
+    window.dispatchEvent(new CustomEvent("hiit-profile-loaded", {detail:hiitData}));
     cfg = d.cfg ? configSaine(d.cfg) : null;
     journal = lireJournalDepuis(d.journal);
     badSem = objetSain(d.badSem);
@@ -447,7 +451,7 @@ function supprimerDouleur(cle,index){if(!Array.isArray(douleurs[cle]))return; do
 function configTabs() {
   document.querySelectorAll("#tabs [data-tab]").forEach(b=>b.addEventListener("click",()=>{
     document.querySelectorAll("#tabs [data-tab]").forEach(x=>{x.classList.toggle("actif",x===b);x.setAttribute("aria-current",x===b?"page":"false");});
-    const cible={auj:"vue-aujourdhui",semaine:"plan",dashboard:"dashboard",comptes:"comptes"}[b.dataset.tab];
+    const cible={auj:"vue-aujourdhui",semaine:"plan",dashboard:"dashboard",comptes:"comptes",hiit:"vue-hiit"}[b.dataset.tab];
     if(b.dataset.tab==="comptes") $("comptes").open=true; if(b.dataset.tab==="dashboard") $("dashboard").open=true;
     document.getElementById(cible)?.scrollIntoView({behavior:"smooth",block:"start"});
   }));
