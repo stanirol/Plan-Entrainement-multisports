@@ -135,6 +135,7 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 .legende-sports span { padding:4px 8px; border-radius:999px; }
 .leg-badminton { background:#fff0d2; color:#704b0c; }
 .leg-natation { background:#dff1f6; color:#12677a; }
+.leg-hiit{padding:4px 8px;border-radius:999px;font-size:.78em;font-weight:700}
 
 /* Natation supplémentaire et nage libre */
 .sport-option { padding:10px 12px; border:1px solid #cfe3e8; border-radius:9px; background:#f0f8f9; color:#155d6b; font-weight:700; }
@@ -222,7 +223,8 @@ body { padding-bottom: 76px; }
 .raison-manquee select { margin-top: 4px; }
 
 /* ===== Dashboard KPI ===== */
-.dashboard-carte { margin-top: 16px; }
+.dashboard-carte { margin-top:16px; min-width:0; max-width:100%; box-sizing:border-box; overflow:hidden; }
+#dashboard,#dashboard-contenu,.dash-panneau,.kpi-grille,.charge-resume,.charge-cartes { min-width:0; max-width:100%; box-sizing:border-box; }
 .dashboard-onglets { display: flex; gap: 6px; margin: 8px 0 14px; }
 .dashboard-onglets button { flex: 1; background: #eef4ee; color: #17664f; margin: 0; padding: 10px; font-size: .9em; }
 .dashboard-onglets button.actif { background: #17664f; color: white; }
@@ -312,8 +314,10 @@ body { padding-bottom: 76px; }
 .charge-resume { width:100%; max-width:100%; min-width:0; box-sizing:border-box; }
 .charge-resume h3,.carte-douleurs h3 { margin:0 0 8px; color:#163a30; font:700 1.05em Georgia,serif; }
 .charge-cartes { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; }
-.charge-histogramme { display:flex; align-items:end; gap:8px; width:100%; max-width:100%; min-width:0; box-sizing:border-box; min-height:120px; padding:12px 4px 0; border-bottom:1px solid #cdd8ce; overflow-x:auto; -webkit-overflow-scrolling:touch; }
-.charge-colonne { flex:0 0 32px; min-width:32px; height:105px; display:flex; flex-direction:column; align-items:center; justify-content:end; gap:4px; font-size:.7em; }
+.charge-histogramme { display:flex; align-items:end; gap:8px; width:100%; max-width:100%; min-width:0; box-sizing:border-box; min-height:120px; padding:12px 4px 0; border-bottom:1px solid #cdd8ce; overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; }
+.charge-colonne { flex:0 0 34px; width:34px; min-width:34px; height:105px; display:flex; flex-direction:column; align-items:center; justify-content:end; gap:4px; font-size:.66em; white-space:nowrap; }
+.charge-colonne small { white-space:nowrap; font-size:.9em; }
+.hiit-semaine-wrap{display:block;margin:8px 0;padding:9px 11px;border-radius:8px;font-weight:700;background:#fff0e6;border-left:4px solid #c65a1b}.hiit-semaine-wrap select{margin-top:5px}.leg-hiit,.hiit-fait{background:#ffeadc;color:#8d3c12}.jour.type-hiit summary{background:#fff0e6}
 .charge-colonne i { display:block; width:min(70%,32px); min-height:3px; border-radius:5px 5px 0 0; background:linear-gradient(0deg,#17664f,#58a27d); }
 .charge-colonne small { color:#62776b; }
 .carte-douleurs { display:flex; align-items:center; gap:10px; }
@@ -389,6 +393,7 @@ body { padding-bottom: 76px; }
   .leg-badminton, .badge-reportee, .badge-forme,
   .alerte-douleur.vigilance { background: #493d22; color: #f1d28b; }
   .leg-natation { background: #203a41; color: #a8dce6; }
+  .leg-hiit,.hiit-fait,.jour.type-hiit summary{background:#432c20;color:#ffd0ae}
   .tabs button.actif { background: #2f9d76; color: #fff; }
   input:not([type=checkbox]), select, textarea,
   select option, option {
@@ -873,3 +878,13 @@ main { scroll-padding-bottom:100px; }
 #hiit-mode-time { font-size:clamp(3em,15vw,7em);font-variant-numeric:tabular-nums;margin:10px; }.hiit-alerte { padding:12px;background:#fff1cc;color:#553b00;border-left:4px solid #855d00; }
 .hiit-custom p { padding:8px;border-bottom:1px solid #ddd; }.hiit-config { margin:12px 0; }
 @media(max-width:540px){.hiit-outils button,.hiit-outils .button-file{flex:1 1 100%;text-align:center}.hiit-card button{min-height:44px}}
+
+/* HIIT : blocs repliables cohérents avec les autres volets de l’application. */
+.hiit-bloc { margin:10px 0; border:1px solid #d8e3dc; border-radius:9px; background:#fbfdfb; }
+.hiit-bloc > summary { cursor:pointer; list-style:none; min-height:44px; padding:11px 14px; display:flex; align-items:center; font-weight:700; color:#163a30; touch-action:manipulation; }
+.hiit-bloc > summary::-webkit-details-marker { display:none; }
+.hiit-bloc > summary::after { content:"▸"; margin-left:auto; font-size:1.1em; }
+.hiit-bloc[open] > summary::after { content:"▾"; }
+.hiit-bloc-contenu { padding:0 12px 12px; }
+.hiit-replis { display:flex; justify-content:flex-end; }
+@media(prefers-color-scheme:dark){.hiit-bloc{background:#1c2b25;border-color:#40564b}.hiit-bloc>summary{color:#dcebe2}}

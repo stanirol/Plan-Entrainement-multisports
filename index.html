@@ -100,6 +100,9 @@
       </label>
       <label class="ligne sport-option"><input type="checkbox" id="natationActive"> Je pratique aussi la natation</label>
       <p class="aide-sport">Si activée, la natation peut être programmée semaine par semaine comme un sport supplémentaire. Le plan protège le repos, la sortie longue et les séances intenses.</p>
+      <label class="ligne sport-option"><input type="checkbox" id="hiitActive"> Je pratique aussi le HIIT</label>
+      <label id="hiit-wrap">Séances HIIT par semaine<select id="hiit-nb"><option value="0">0</option><option value="1">1</option><option value="2">2</option></select></label>
+      <p class="aide-sport">Maximum deux séances HIIT par semaine ; le placement respecte les jours de repos et éloigne les séances de la sortie longue.</p>
       <label>Jour de repos
         <select id="repos">
           <option value="0">Lundi</option><option value="1">Mardi</option><option value="2">Mercredi</option>
@@ -156,15 +159,22 @@
     <section id="plan"></section>
     <section id="vue-hiit" class="carte hiit-section" aria-labelledby="titre-hiit">
       <h2 id="titre-hiit">⚡ Entraînement HIIT</h2><p class="aide-sport">Séances haute intensité autonomes. Maximum deux séances sur 7 jours, tous sports confondus. Adapte l’effort à ta santé et récupère suffisamment.</p>
-      <div class="hiit-filtres"><label>Sport<select id="hiit-sport"><option value="">Tous</option><option value="course">Course</option><option value="velo">Vélo d’appartement</option><option value="rameur">Rameur</option></select></label><label>Objectif<select id="hiit-objectif"><option value="">Tous</option><option value="vo2max">VO₂max</option><option value="vitesse">Vitesse</option><option value="seuil">Seuil</option><option value="anaerobie">Anaérobie</option></select></label><label>Durée max (min)<input id="hiit-duree" type="number" min="5" value="90"></label><label>Niveau<select id="hiit-niveau"><option value="">Tous</option><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select></label></div>
-      <details class="hiit-config"><summary>Repères personnels</summary><form id="hiit-reglages-form"><label>VMA (km/h)<input name="vma" type="number" min="1" max="40" step="0.1"></label><label>FTP (W)<input name="ftp" type="number" min="1" max="2000"></label><label>Watts rameur<input name="wattsRameur" type="number" min="1" max="2000"></label><label>SPM rameur<input name="spm" type="number" min="1" max="100"></label></form></details>
-      <div id="hiit-liste" class="hiit-liste"></div><div id="hiit-custom"></div><div class="hiit-outils"><button id="hiit-editor-add" type="button">Créer un protocole</button><button id="hiit-export" type="button">Exporter mes protocoles</button><label class="button-file">Importer JSON<input id="hiit-import" type="file" accept=".json,application/json"></label></div>
-      <div id="hiit-progression" class="hiit-progression"></div>
+      <div class="hiit-replis"><button id="hiit-tout-replier" class="petit tout-deplier" type="button" aria-controls="hiit-blocs" aria-expanded="true">Tout replier</button></div>
+      <div id="hiit-blocs">
+      <details class="hiit-bloc" data-hiit-collapse="filtres" open><summary>Filtres des séances</summary><div class="hiit-bloc-contenu"><div class="hiit-filtres"><label>Sport<select id="hiit-sport"><option value="">Tous</option><option value="course">Course</option><option value="velo">Vélo d’appartement</option><option value="rameur">Rameur</option></select></label><label>Objectif<select id="hiit-objectif"><option value="">Tous</option><option value="vo2max">VO₂max</option><option value="vitesse">Vitesse</option><option value="seuil">Seuil</option><option value="anaerobie">Anaérobie</option></select></label><label>Durée max (min)<input id="hiit-duree" type="number" min="5" value="90"></label><label>Niveau<select id="hiit-niveau"><option value="">Tous</option><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select></label></div></div></details>
+      <details class="hiit-config hiit-bloc" data-hiit-collapse="reperes" open><summary>Repères personnels</summary><div class="hiit-bloc-contenu"><form id="hiit-reglages-form"><label>VMA (km/h)<input name="vma" type="number" min="1" max="40" step="0.1"></label><label>FTP (W)<input name="ftp" type="number" min="1" max="2000"></label><label>Watts rameur<input name="wattsRameur" type="number" min="1" max="2000"></label><label>SPM rameur<input name="spm" type="number" min="1" max="100"></label></form></div></details>
+      <details class="hiit-bloc" data-hiit-collapse="protocoles" open><summary>Protocoles et outils</summary><div class="hiit-bloc-contenu"><div id="hiit-liste" class="hiit-liste"></div><div id="hiit-custom"></div><div class="hiit-outils"><button id="hiit-editor-add" type="button">Créer un protocole</button><button id="hiit-export" type="button">Exporter mes protocoles</button><label class="button-file">Importer JSON<input id="hiit-import" type="file" accept=".json,application/json"></label></div></div></details>
+      <details class="hiit-bloc" data-hiit-collapse="progression" open><summary>Progression</summary><div class="hiit-bloc-contenu"><div id="hiit-progression" class="hiit-progression"></div></div></details>
+      </div>
     </section>
     <details id="dashboard" class="carte dashboard-carte" aria-labelledby="titre-dashboard">
       <summary id="titre-dashboard">📊 <span>Tableau de bord</span> <span class="gris" id="dashboard-sous-titre"></span></summary>
       <div id="dashboard-contenu" aria-live="polite"></div>
     </details>
+    <dialog id="dialog-hiit-log" class="dialog-nage" aria-labelledby="titre-dialog-hiit-log"><form id="form-hiit-log"><h2 id="titre-dialog-hiit-log">⚡ J'ai fait du HIIT</h2>
+      <label>Date<input type="date" id="hiit-log-date" required></label><label>Sport<select id="hiit-log-sport"><option value="course">Course</option><option value="velo">Vélo</option><option value="rameur">Rameur</option></select></label>
+      <label>Protocole (facultatif)<input id="hiit-log-protocole" maxlength="120"></label><label>Durée (minutes)<input id="hiit-log-duree" type="number" min="1" max="1440" required></label><label>RPE (1–10, facultatif)<input id="hiit-log-rpe" type="number" min="1" max="10"></label>
+      <div class="actions-dialog"><button type="submit">Enregistrer</button><button type="button" id="fermer-dialog-hiit" class="petit">Annuler</button></div></form></dialog>
     <dialog id="dialog-nage" class="dialog-nage" aria-labelledby="titre-dialog-nage">
       <form id="form-nage-libre">
         <h2 id="titre-dialog-nage">🏊 J'ai nagé</h2>
