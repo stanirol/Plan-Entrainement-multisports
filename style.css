@@ -978,3 +978,12 @@ main { scroll-padding-bottom:100px; }
   #plan .semaine > .hiit-semaine-wrap select { color:#e6efe9; background:#14201b; border-color:#708779; }
   #plan .semaine > .bilan, #plan .semaine > .bilan strong { color:#e6efe9; background:#202a38; border-color:#4c617d; }
 }
+
+/* Pictogrammes SVG locaux des postures et exercices de gainage */
+.silhouette-zone { display:flex; justify-content:center; align-items:center; width:min(100%, 230px); min-height:100px; margin:8px auto; color:#d7f2de; }
+.silhouette-zone[hidden] { display:none; }
+.silhouette-svg { display:block; width:clamp(112px, 30vw, 190px); height:clamp(100px, 27vw, 170px); overflow:visible; }
+.silhouette-trait { color:currentColor; }
+.silhouette-exercice { display:inline-flex; vertical-align:middle; align-items:center; justify-content:center; width:64px; height:54px; margin:0 10px 4px 0; color:#17664f; }
+.silhouette-exercice .silhouette-svg { width:64px; height:54px; }
+#minuteur .silhouette-zone { color:#17664f; }

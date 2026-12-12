@@ -24,5 +24,5 @@ assert.equal(H.catalogue.length,45);
 const app=fs.readFileSync('app.js','utf8'),source=fs.readFileSync('hiit.js','utf8'),sw=fs.readFileSync('sw.js','utf8');
 assert(app.includes('remplirProtocolesHiitLog()'),'app fallback can repopulate a missing/empty select');
 assert(source.includes("select.innerHTML=")&&source.includes("available.filter(x=>x.sport===sp)"),"HIITUI.openLog rebuilds complete list on every modal open");
-assert(sw.includes('plan-entrainement-v58'));
+assert(sw.includes('plan-entrainement-v59'));
 console.log('OK v52 : openLog DOM flow rendered 45 catalogue options + 1 libre, grouped into 3 sports.');

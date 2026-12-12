@@ -75,6 +75,6 @@ window.HIITUI.renderEntryCards();verify('aujourdhui',s=>s.niveau==='debutant');
 const custom={id:'profile-course-intermediate',sport:'course',nom:'Séance personnalisée profil',niveau:'intermediaire',duree_totale:1200,protocol_id:'profile-course-intermediate'};
 profileData={reglages:{},historique:[],custom:[custom]};window.dispatchEvent({type:'hiit-profile-loaded',detail:profileData});assert(ids('compte').includes(custom.id),'profile load refreshes custom protocols');
 profileData={reglages:{},historique:[],custom:[{...custom,id:'profile-rower-updated',sport:'rameur',protocol_id:'profile-rower-updated'}]};window.dispatchEvent({type:'hiit-profile-updated'});assert(ids('compte').includes('profile-rower-updated'),'profile update refreshes custom protocols');assert(!ids('compte').includes(custom.id),'profile update removes stale options');
-assert(sw.includes('plan-entrainement-v58'),'service worker cache version bumped');
+assert(sw.includes('plan-entrainement-v59'),'service worker cache version bumped');
 assert(!sw.includes('plan-entrainement-v57'),'old active SW cache name removed');
 console.log('OK v58-compatible legacy simulation: real HTML/script order, immediate picker population without Array.at, course/intermediate filters, filter changes, DOM-ready and profile refresh; strict CSP/local selectors/cache checked.');

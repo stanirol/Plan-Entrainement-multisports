@@ -254,7 +254,8 @@ function htmlExercices(j) {
         ${t.reps ? `<input type="number" min="0" inputmode="numeric" placeholder="rép." aria-label="Répétitions, tour ${t.tour}" data-k="${k}" data-champ="reps" value="${esc(v.reps)}">
         <input type="text" placeholder="charge" aria-label="Charge, tour ${t.tour}" data-k="${k}" data-champ="charge" value="${esc(v.charge)}">` : ""}</div>`;
     }).join("");
-    return `<li class="exo"><strong>${esc(e.nom)}</strong> <span class="gris">${b.tours.length} × ${e.objectif}</span>
+    const silhouette = window.Silhouettes?.pourExercice(e.id) || "";
+    return `<li class="exo">${silhouette ? `<span class="silhouette-exercice">${silhouette}</span>` : ""}<strong>${esc(e.nom)}</strong> <span class="gris">${b.tours.length} × ${e.objectif}</span>
       <p class="consigne">${esc(lib.consigne)}</p>
       ${perf ? `<p class="perf">La fois précédente (${formatDate(lireDate(perf.date))}) : ${[perf.reps && esc(perf.reps) + " rép.", perf.charge && esc(perf.charge)].filter(Boolean).join(", ")}</p>` : ""}
       ${lignes}<button class="petit changer" data-base="${e.base}">🔄 Changer</button></li>`;
@@ -595,6 +596,9 @@ function dessiner() {
   if (!e) return;
   const r = Math.max(0, Math.ceil(m.reste / 1000));
   $("m-temps").textContent = e.manuel ? e.objectif : `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+  const silhouetteMinuteur = window.Silhouettes?.pourExercice(e.id) || "";
+  $("m-silhouette").innerHTML = silhouetteMinuteur;
+  $("m-silhouette").hidden = !silhouetteMinuteur;
   $("m-exo").textContent = e.nom + (e.tour ? ` (tour ${e.tour})` : "");
   $("m-info").textContent = !e.manuel && e.objectif?.includes("côté") ? "Change de côté à mi-temps" : "";
   $("m-suivant").textContent = s ? `Ensuite : ${s.nom}` : "Dernière étape";
@@ -693,6 +697,9 @@ const minuteurEtirements={steps:[],i:0,left:0,timer:null,declencheur:null};
 function afficherEtapeEtirement() {
   const st=minuteurEtirements.steps[minuteurEtirements.i]; if(!st){fermerMinuteurEtirement();return;}
   $("etire-titre").textContent=`${st.nom}${st.cote?" — "+st.cote:""}`;
+  const silhouetteEtirement = window.Silhouettes?.pourEtirement(st.id || st.nom) || "";
+  $("etire-silhouette").innerHTML = silhouetteEtirement;
+  $("etire-silhouette").hidden = !silhouetteEtirement;
   $("etire-zone").textContent=st.zone;
   $("etire-consigne").textContent=st.consigne+(st.dynamique?" Mouvement doux et continu, sans maintien forcé.":"");
   $("etire-temps").textContent=`${Math.floor(minuteurEtirements.left/60)}:${String(minuteurEtirements.left%60).padStart(2,"0")}`;

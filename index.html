@@ -240,17 +240,19 @@
     <div class="actions-dialog"><button type="submit">Enregistrer</button><button type="button" class="petit" id="douleur-annuler">Annuler</button></div>
   </form></dialog>
   <div id="minuteur" class="cache" role="dialog" aria-modal="true" aria-label="Minuteur de séance" tabindex="-1">
+    <div id="m-silhouette" class="silhouette-zone" hidden></div>
     <p id="m-exo" aria-live="polite"></p>
     <p id="m-temps"></p>
     <p id="m-info"></p>
     <p id="m-suivant"></p>
     <div><button id="m-pause">Pause</button> <button id="m-passer">Passer</button> <button id="m-fermer">Fermer</button></div>
   </div>
-  <div id="minuteur-etirements" class="minuteur-etirements" hidden role="dialog" aria-modal="true" aria-label="Guidage des étirements" tabindex="-1"><p id="etire-etape"></p><h2 id="etire-titre"></h2><p id="etire-zone"></p><p id="etire-temps">0:00</p><p id="etire-consigne"></p><div><button id="etire-pause" type="button">Pause</button><button id="etire-suivant" type="button" class="petit">Suivant</button><button id="etire-fermer" type="button" class="lien-bouton">Fermer</button></div></div>
+  <div id="minuteur-etirements" class="minuteur-etirements" hidden role="dialog" aria-modal="true" aria-label="Guidage des étirements" tabindex="-1"><p id="etire-etape"></p><div id="etire-silhouette" class="silhouette-zone" hidden></div><h2 id="etire-titre"></h2><p id="etire-zone"></p><p id="etire-temps">0:00</p><p id="etire-consigne"></p><div><button id="etire-pause" type="button">Pause</button><button id="etire-suivant" type="button" class="petit">Suivant</button><button id="etire-fermer" type="button" class="lien-bouton">Fermer</button></div></div>
   <script src="crypto-partage.js"></script>
   <script src="hiit-collapse.js"></script>
   <script src="hiit.js"></script>
   <script src="exercices.js"></script>
+  <script src="silhouettes.js"></script>
   <script src="etirements.js"></script>
   <script src="plan.js"></script>
   <script src="calendar-export.js"></script>

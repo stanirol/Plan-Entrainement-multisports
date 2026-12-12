@@ -28,7 +28,7 @@
     const base=transitions?Math.floor(pauseTotale/transitions):pauseTotale, reste=transitions?pauseTotale%transitions:pauseTotale;
     for (let index=0; index<s.ids.length; index++) {
       const p=byId[s.ids[index]];
-      for (let side=0; side<p.cotes; side++) steps.push({nom:p.nom,zone:p.zone,consigne:p.consigne,duree:p.duree,cote:p.cotes===2?(side===0?"Côté gauche":"Côté droit"):"", dynamique:s.dynamique});
+      for (let side=0; side<p.cotes; side++) steps.push({id:p.id,nom:p.nom,zone:p.zone,consigne:p.consigne,duree:p.duree,cote:p.cotes===2?(side===0?"Côté gauche":"Côté droit"):"", dynamique:s.dynamique});
       if(index<transitions) steps.push({nom:"Transition et respiration",zone:"Changement de posture",consigne:"Installe-toi calmement dans la posture suivante et respire sans forcer.",duree:base+(index<reste?1:0),cote:"",dynamique:s.dynamique});
     }
     if(transitions===0 && pauseTotale) steps.push({nom:"Respiration calme",zone:"Récupération",consigne:"Respire tranquillement, sans forcer.",duree:pauseTotale,cote:"",dynamique:s.dynamique});
