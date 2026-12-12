@@ -21,5 +21,5 @@ assert.deepEqual(twoPast,{count:2,minutes:300},'3h + 7h = 5h/semaine');
 assert(fs.readFileSync('dashboard.js','utf8').includes('Moyenne par semaine')&&!fs.readFileSync('dashboard.js','utf8').includes('Semaine passée'));
 assert(/\#vue-hiit\s*\{[^}]*color:\s*#18352d;[^}]*background:\s*#f8fbf8/.test(css)&&/\#hiit-panel>summary\s*\{[^}]*color:\s*#12392e;[^}]*background:\s*#e1ebe3/.test(css),'contraste HIIT clair explicite');
 assert(css.includes('@media(prefers-color-scheme:dark)')&&/\#hiit-panel>summary\s*\{[^}]*color:\s*#f0f6f2;[^}]*background:\s*#23372f/.test(css)&&css.includes('color:#f0f6f2;background:#17231d'),'contraste thème sombre HIIT');
-assert(sw.includes('plan-entrainement-v54'));
+assert(sw.includes('plan-entrainement-v56'));
 console.log('OK v54: sélecteur HIIT catalogue/actions, moyenne par semaines passées, contraste clair/sombre et cache.');

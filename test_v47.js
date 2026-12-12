@@ -14,7 +14,7 @@ const html=fs.readFileSync('index.html','utf8'),app=fs.readFileSync('app.js','ut
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);assert.equal(new Set(ids).size,ids.length,'IDs HTML uniques');
 for(const src of [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(x=>x[1]))assert(fs.existsSync(src),`script existant ${src}`);
 for(const f of ['hiit.js','hiit-collapse.js'])assert(sw.includes(`"./${f}"`),`precache ${f}`);
-assert(html.includes('id="hiitActive"')&&html.includes('id="vue-hiit" hidden')&&app.includes('hiitActive=$("hiitActive").checked'),'toggle contrôlé depuis Compte de réglages');
+assert(html.includes('id="hiitActive"')&&html.includes('id="vue-hiit"')&&!/id="vue-hiit"[^>]*\shidden(?:\s|>)/.test(html)&&app.includes('hiitActive=$("hiitActive").checked')&&app.includes('if(module)module.hidden=false'),'catalogue visible indépendamment du toggle de programmation');
 assert(html.includes('<details id="hiit-panel" class="hiit-panel">'),'panneau repliable par défaut');
 const hiitSource=fs.readFileSync('hiit.js','utf8');
 assert(hiitSource.includes("PANEL_PREFIX+(localStorage.getItem('multisportProfilActifV1')||'default')"),'état du panneau indexé par profil actif');

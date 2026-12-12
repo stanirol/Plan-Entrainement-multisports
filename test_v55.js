@@ -18,5 +18,5 @@ window.HIITUI.openLog('2026-12-12');assertPopulated([customA]);assert.equal(show
 const selected=catalog[0].id;window.HIITUI.openLog('2026-12-12',selected);assertPopulated([customA]);assert.equal(select.value,selected,'preselected protocol kept');assert.equal(select.dispatches,1,'preselected protocol change dispatched');
 storage.hiitV1=JSON.stringify({custom:[customA,customB]});window.HIITUI.openLog('2026-12-12');assertPopulated([customA,customB]);assert.equal(showCount,3,'each open shows modal');
 const app=fs.readFileSync('app.js','utf8');assert(app.includes('window.HIITUI.openLog(date,protocole)'),'click-based entry passes its preselected protocol');
-const sw=fs.readFileSync('sw.js','utf8');assert(sw.includes('plan-entrainement-v55'),'service worker cache version');
-console.log('OK v55: openLog reloads catalog/custom sessions, groups by sport, keeps free option and selection; cache v55.');
+const sw=fs.readFileSync('sw.js','utf8');assert(sw.includes('plan-entrainement-v56'),'service worker cache version');
+console.log('OK v55: openLog reloads catalog/custom sessions, groups by sport, keeps free option and selection; cache assertion current.');

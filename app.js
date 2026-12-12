@@ -480,6 +480,7 @@ function configTabs() {
     const cible={auj:"vue-aujourdhui",semaine:"plan",dashboard:"dashboard",comptes:"comptes",hiit:"vue-hiit"}[b.dataset.tab];
     if(b.dataset.tab==="comptes") $("comptes").open=true; if(b.dataset.tab==="dashboard") $("dashboard").open=true;
     document.getElementById(cible)?.scrollIntoView({behavior:"smooth",block:"start"});
+    if(b.dataset.tab==="hiit") window.HIITUI?.renderEntryCards?.();
   }));
   $("auj-aller-semaine")?.addEventListener("click",()=>{allerAujourdhui();ouverts.add(ecrireDate(new Date()));afficher();document.querySelector('#tabs [data-tab="semaine"]')?.click();});
   $("auj-ouvrir-reglages")?.addEventListener("click",()=>{$("reglages").open=true;$("reglages").scrollIntoView({behavior:"smooth"});});
@@ -517,7 +518,7 @@ function appliquerReglages(r) {
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
   $("hiitActive").checked=r.hiitActive===true||(r.hiitActive==null&&(Number(r.hiit)>0||Object.values(hiitSem).some(n=>Number(n)>0)));$("hiit-nb").value=String(r.hiit||0);majHiit();
   if (Array.isArray(r.materiel)) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
-  const module=$("vue-hiit"); if(module) module.hidden=!hiitActif();
+  const module=$("vue-hiit"); if(module) module.hidden=false;
 }
 function majBadminton() {
   const absent = $("badmintonAbsent").checked;
@@ -531,7 +532,7 @@ function majBadminton() {
   });
   majRepos();
 }
-function majHiit(){const on=$("hiitActive").checked;$("hiit-nb").disabled=!on;$("hiit-wrap").hidden=!on;document.querySelectorAll(".hiit-semaine-wrap").forEach(w=>{w.hidden=!on;});const module=$("vue-hiit");if(module)module.hidden=!on;document.querySelectorAll("[data-hiit-enable]").forEach(b=>b.hidden=on);window.HIITUI?.renderEntryCards?.();}
+function majHiit(){const on=$("hiitActive").checked;$("hiit-nb").disabled=!on;$("hiit-wrap").hidden=!on;document.querySelectorAll(".hiit-semaine-wrap").forEach(w=>{w.hidden=!on;});const module=$("vue-hiit");if(module)module.hidden=false;document.querySelectorAll("[data-hiit-enable]").forEach(b=>b.hidden=on);window.HIITUI?.renderEntryCards?.();}
 function majRepos() {
   const pris = $("badmintonAbsent").checked ? [] : ({ mardi: [1], jeudi: [3], deux: [1, 3], aucun: [] }[$("badminton").value] || []);
   [...$("repos").options].forEach(o => o.disabled = pris.includes(Number(o.value)));
@@ -566,7 +567,7 @@ function generer() {
     echanges: memeRepartition ? cfg.echanges || [] : [] };
   $("recommencer").checked = false;
   ecrire(CLE_REGLAGES, cfg);
-  const hiitModule=$("vue-hiit"); if(hiitModule) hiitModule.hidden=!hiitActif();
+  const hiitModule=$("vue-hiit"); if(hiitModule) hiitModule.hidden=false;
   allerAujourdhui();
   afficher();
   window.dispatchEvent(new Event("plan-data-changed"));
