@@ -24,5 +24,5 @@ assert.equal(H.catalogue.length,45);
 const app=fs.readFileSync('app.js','utf8'),source=fs.readFileSync('hiit.js','utf8'),sw=fs.readFileSync('sw.js','utf8');
 assert(app.includes('remplirProtocolesHiitLog()'),'app fallback can repopulate a missing/empty select');
 assert(app.includes('options?.length||0)<=1'),'fallback checks for a libre-only select at modal open');
-assert(sw.includes('plan-entrainement-v53'));
+assert(sw.includes('plan-entrainement-v54'));
 console.log('OK v52 : openLog DOM flow rendered 45 catalogue options + 1 libre, grouped into 3 sports.');

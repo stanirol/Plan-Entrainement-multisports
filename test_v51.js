@@ -11,7 +11,7 @@ const app=fs.readFileSync('app.js','utf8'),source=fs.readFileSync('hiit.js','utf
 assert(app.includes('id="auj-hiit-protocole"'),'selecteur course dans la vue Aujourd’hui');
 assert(app.includes('window.HIITUI?.courseProtocols?.()'),'la vue utilise le helper filtré course');
 assert(app.includes('ouvrirHiitForm(date,$("auj-hiit-protocole")?.value||"")'),'le protocole sélectionné est transmis à l’action');
-assert(source.includes("window.HIITUI={renderEntryCards,courseProtocols(){return HIIT.courseProtocols(data.custom);},openLog(date){"),'exposition du helper course au module UI');
+assert(source.includes("window.HIITUI={renderEntryCards,courseProtocols(){return HIIT.courseProtocols(data.custom);},openLog(date,protocol=''){"),'exposition du helper course au module UI');
 assert(source.includes('HIIT.SPORTS.map(sp=>')&&source.includes('HIIT.catalogue.concat(data.custom).filter(x=>x.sport===sp)'),'openLog garde le catalogue complet trié selon les trois sports');
 assert.equal(H.SPORTS.length,3);assert.deepEqual([...new Set(H.catalogue.map(s=>s.sport))].sort(),['course','rameur','velo']);
 assert.equal(H.catalogue.length,45,'le catalogue global reste à 45 séances');

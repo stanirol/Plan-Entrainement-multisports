@@ -30,5 +30,5 @@ assert.equal((source.match(/\$\('hiit-editor-close'\)\.addEventListener/g)||[]).
 assert(source.includes("setTimeout(()=>URL.revokeObjectURL(url),1000)"),'download URL revocation deferred');
 assert(source.includes('audioContext=audioContext||new Ctx()'),'AudioContext reused');
 assert(source.includes('thisRun!==runToken')&&source.includes('if(timer!==null){clearInterval(timer);timer=null;}'),'timer replacement and stale async wake lock guard');
-assert(sw.includes('plan-entrainement-v53'),'service worker cache version bumped');
+assert(sw.includes('plan-entrainement-v54'),'service worker cache version bumped');
 console.log('OK v53: protocol validation, calendar boundary, load, badminton spacing, initial profile save, lifecycle, and cache assertions.');
