@@ -12,7 +12,7 @@ assert(source.includes('hiit-sport-group')&&source.includes('data-hiit-level')&&
 assert(source.includes('function renderEntryCards()')&&source.includes('function render()'),'Aujourd’hui/Compte et catalogue principal');
 assert(source.includes('<optgroup label=')&&html.includes('id="hiit-log-protocole"'),'sélecteur journal groupé par sport');
 assert(css.includes('.hiit-level-chips')&&css.includes('@media(max-width:540px)'),'styles mobiles externes');
-assert(app.includes('resolveId?.(e.target.value)'),'compatibilité journal');assert(sw.includes('plan-entrainement-v51'));
+assert(app.includes('resolveId?.(e.target.value)'),'compatibilité journal');assert(sw.includes('plan-entrainement-v52'));
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'IDs HTML uniques');
 const scripts=[...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m=>m[1]);for(const f of scripts){assert(fs.existsSync(f),`script présent ${f}`);assert(sw.includes(`"./${f}"`),`script précaché ${f}`);}assert(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)&&!/<style\b/i.test(html)&&!/[\s]style\s*=/.test(html+source+app),'CSP sans inline');
 for(const f of ['style.css','manifest.json','netlify/functions/calendrier.js'])assert(fs.existsSync(f),f);
