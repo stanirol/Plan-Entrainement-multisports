@@ -7,7 +7,7 @@ for(const s of H.catalogue){
  assert.equal(rows.length,s.blocs.length,`${s.id}: chaque bloc rendu une fois`);
  assert.deepEqual(rows.map(x=>Number(x[1])),s.blocs.map((_,i)=>i),`${s.id}: ordre/indices continus`);
  assert.deepEqual(rows.map(x=>x[3]),s.blocs.map(b=>H.formatDuration(b.duree_s)),`${s.id}: durée de chaque bloc`);
- assert.equal(rows.at(-1)[5],H.formatDuration(s.duree_totale),`${s.id}: cumul total exact`);
+ assert.equal(rows[rows.length-1][5],H.formatDuration(s.duree_totale),`${s.id}: cumul total exact`);
  assert(html.includes(`Durée totale : <strong>${H.formatDuration(s.duree_totale)}</strong>`),`${s.id}: durée totale formatée`);
  for(const b of s.blocs)assert(html.includes(b.unite),`${s.id}: unité cible de ${b.type}`);
  assert(html.includes('Références scientifiques')&&html.includes('Variantes')&&html.includes('Profil d’intensité'));
@@ -17,7 +17,7 @@ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'IDs HTML uniques');
 for(const src of [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m=>m[1]))assert(fs.existsSync(src),`script ${src}`);
 for(const f of [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m=>m[1]))assert(sw.includes(`"./${f}"`),`précache ${f}`);
-assert(sw.includes('plan-entrainement-v56')||sw.includes('plan-entrainement-v56')||sw.includes('plan-entrainement-v56'));
+assert(sw.includes('plan-entrainement-v48')||sw.includes('plan-entrainement-v52')||sw.includes('plan-entrainement-v57'));
 assert(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)&&!/<style\b/i.test(html),'pas de scripts/styles inline');
 assert(!/\sstyle\s*=/.test(source+html),'pas d’attribut style inline');
 assert(html.includes('id="hiit-detail-close"')&&html.includes('Lancer la séance guidée')&&source.includes("e.target===$('hiit-detail')"),'fermetures, backdrop et lancement');

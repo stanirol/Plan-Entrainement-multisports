@@ -33,6 +33,7 @@ window.planApp = {
   load(data) {
     const d = copieSaine(data || {});
     hiitData = d.hiitData && typeof d.hiitData === "object" ? {reglages:{},historique:[],custom:[],...d.hiitData} : {reglages:{},historique:[],custom:[]};
+    window.dispatchEvent(new CustomEvent("hiit-profile-loaded", {detail:hiitData}));
     cfg = d.cfg ? configSaine(d.cfg) : null;
     journal = lireJournalDepuis(d.journal);
     badSem = objetSain(d.badSem);
@@ -50,7 +51,6 @@ window.planApp = {
     if (cfg) { appliquerReglages(cfg); $("reglages").open = false; $("onboarding").hidden = true; localStorage.setItem("multisportOnboardingDone", "true"); allerAujourdhui(); afficher(); }
     else { plan=[]; $("plan").innerHTML=""; $("export-calendrier").hidden=true; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=false; }
     window.dispatchEvent(new Event("plan-data-changed"));
-    window.dispatchEvent(new CustomEvent("hiit-profile-loaded", {detail:hiitData}));
   }
 };
 function copieSaine(value) {
@@ -480,7 +480,6 @@ function configTabs() {
     const cible={auj:"vue-aujourdhui",semaine:"plan",dashboard:"dashboard",comptes:"comptes",hiit:"vue-hiit"}[b.dataset.tab];
     if(b.dataset.tab==="comptes") $("comptes").open=true; if(b.dataset.tab==="dashboard") $("dashboard").open=true;
     document.getElementById(cible)?.scrollIntoView({behavior:"smooth",block:"start"});
-    if(b.dataset.tab==="hiit") window.HIITUI?.renderEntryCards?.();
   }));
   $("auj-aller-semaine")?.addEventListener("click",()=>{allerAujourdhui();ouverts.add(ecrireDate(new Date()));afficher();document.querySelector('#tabs [data-tab="semaine"]')?.click();});
   $("auj-ouvrir-reglages")?.addEventListener("click",()=>{$("reglages").open=true;$("reglages").scrollIntoView({behavior:"smooth"});});
@@ -518,7 +517,7 @@ function appliquerReglages(r) {
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
   $("hiitActive").checked=r.hiitActive===true||(r.hiitActive==null&&(Number(r.hiit)>0||Object.values(hiitSem).some(n=>Number(n)>0)));$("hiit-nb").value=String(r.hiit||0);majHiit();
   if (Array.isArray(r.materiel)) document.querySelectorAll("[name=materiel]").forEach(c => c.checked = r.materiel.includes(c.value));
-  const module=$("vue-hiit"); if(module) module.hidden=false;
+  const module=$("vue-hiit"); if(module) module.hidden=!hiitActif();
 }
 function majBadminton() {
   const absent = $("badmintonAbsent").checked;
@@ -532,7 +531,7 @@ function majBadminton() {
   });
   majRepos();
 }
-function majHiit(){const on=$("hiitActive").checked;$("hiit-nb").disabled=!on;$("hiit-wrap").hidden=!on;document.querySelectorAll(".hiit-semaine-wrap").forEach(w=>{w.hidden=!on;});const module=$("vue-hiit");if(module)module.hidden=false;document.querySelectorAll("[data-hiit-enable]").forEach(b=>b.hidden=on);window.HIITUI?.renderEntryCards?.();}
+function majHiit(){const on=$("hiitActive").checked;$("hiit-nb").disabled=!on;$("hiit-wrap").hidden=!on;document.querySelectorAll(".hiit-semaine-wrap").forEach(w=>{w.hidden=!on;});const module=$("vue-hiit");if(module)module.hidden=!on;document.querySelectorAll("[data-hiit-enable]").forEach(b=>b.hidden=on);window.HIITUI?.renderEntryCards?.();}
 function majRepos() {
   const pris = $("badmintonAbsent").checked ? [] : ({ mardi: [1], jeudi: [3], deux: [1, 3], aucun: [] }[$("badminton").value] || []);
   [...$("repos").options].forEach(o => o.disabled = pris.includes(Number(o.value)));
@@ -567,7 +566,7 @@ function generer() {
     echanges: memeRepartition ? cfg.echanges || [] : [] };
   $("recommencer").checked = false;
   ecrire(CLE_REGLAGES, cfg);
-  const hiitModule=$("vue-hiit"); if(hiitModule) hiitModule.hidden=false;
+  const hiitModule=$("vue-hiit"); if(hiitModule) hiitModule.hidden=!hiitActif();
   allerAujourdhui();
   afficher();
   window.dispatchEvent(new Event("plan-data-changed"));
@@ -839,7 +838,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (b.matches(".signaler-douleur")) { ouvrirDialogDouleur(b.dataset.cle,b.dataset.date); return; }
     if (b.matches(".supprimer-douleur")) { supprimerDouleur(b.dataset.cle,Number(b.dataset.index)); return; }
     if (b.matches("[data-supprimer-nage]")) { delete journal[b.dataset.supprimerNage]; sauverJournal(); afficher(); afficherNagesLibres(); return; }
-    if(b.matches(".hiit-proposal-accept")){const k=b.dataset.lundi,i=Number(b.dataset.jour),current=hiitJoursSem[k]||[];if(current.length<2&&!current.includes(i)&&!current.some(x=>Math.abs(x-i)<=1))hiitJoursSem[k]=[...current,i].sort((a,c)=>a-c);else if(!Object.prototype.hasOwnProperty.call(hiitJoursSem,k))hiitJoursSem[k]=[i];ecrire(CLE_HIIT_JOURS,hiitJoursSem);window.dispatchEvent(new Event("plan-data-changed"));afficher();return;} if(b.matches(".hiit-proposal-refuse")){const k=b.dataset.lundi,i=Number(b.dataset.jour);let rejected={};try{rejected=JSON.parse(localStorage.getItem("hiitPropositionsRefuseesV1")||"{}");}catch{}rejected[k]=[...(rejected[k]||[]),i];localStorage.setItem("hiitPropositionsRefuseesV1",JSON.stringify(rejected));afficher();return;} if(b.matches("[data-supprimer-hiit]")){delete journal[b.dataset.supprimerHiit];sauverJournal();afficher();return;} if(b.matches(".j-ai-hiit")){ouvrirHiitForm(b.dataset.dateHiit);return;}
+    if(b.matches(".hiit-proposal-accept")){const k=b.dataset.lundi,i=Number(b.dataset.jour),current=hiitJoursSem[k]||[];if(current.length<2&&!current.includes(i)&&!current.some(x=>Math.abs(x-i)<=1))hiitJoursSem[k]=[...current,i].sort((a,c)=>a-c);else if(!Object.prototype.hasOwnProperty.call(hiitJoursSem,k))hiitJoursSem[k]=[i];ecrire(CLE_HIIT_JOURS,hiitJoursSem);afficher();return;} if(b.matches(".hiit-proposal-refuse")){const k=b.dataset.lundi,i=Number(b.dataset.jour);let rejected={};try{rejected=JSON.parse(localStorage.getItem("hiitPropositionsRefuseesV1")||"{}");}catch{}rejected[k]=[...(rejected[k]||[]),i];localStorage.setItem("hiitPropositionsRefuseesV1",JSON.stringify(rejected));afficher();return;} if(b.matches("[data-supprimer-hiit]")){delete journal[b.dataset.supprimerHiit];sauverJournal();afficher();return;} if(b.matches(".j-ai-hiit")){ouvrirHiitForm(b.dataset.dateHiit);return;}
     if (b.matches(".ouvrir-etirements")) {
       dateFocusEtirements = b.dataset.dateEtirements;
       const zone = $("espace-etirements"); zone.hidden = false; zone.open = true; afficherEtirements();
@@ -982,7 +981,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   function remplirProtocolesHiitLog(){const select=$("hiit-log-protocole"),HIIT=window.HIIT;if(!select||!HIIT?.catalogue)return;let custom=window.planApp?.snapshot?.().hiitData?.custom||[];if(!custom.length){try{custom=JSON.parse(localStorage.getItem("hiitV1")||"{}").custom||[];}catch{custom=[];}}const labels={course:"Course à pied",velo:"Vélo d’appartement",rameur:"Rameur"},niveaux={debutant:"Débutant",intermediaire:"Intermédiaire",avance:"Avancé"};select.innerHTML='<option value="">Séance libre / autre</option>'+HIIT.SPORTS.map(sp=>`<optgroup label="${esc(labels[sp]||sp)}">${HIIT.catalogue.concat(custom).filter(x=>x.sport===sp).map(x=>`<option value="${esc(x.id)}">${esc(x.nom)} · ${esc(niveaux[x.niveau]||x.niveau)} · ${Math.round(x.duree_totale/60)} min</option>`).join("")}</optgroup>`).join("");}
-  function ouvrirHiitForm(date,protocole=""){if(window.HIITUI?.openLog)window.HIITUI.openLog(date,protocole);else{$("hiit-log-date").value=date;$("dialog-hiit-log").showModal();}$("hiit-log-sport").value="course";$("hiit-log-protocole").value=protocole;$("hiit-log-duree").value="";$("hiit-log-rpe").value="";if(protocole)$("hiit-log-protocole").dispatchEvent(new Event("change",{bubbles:true}));}
+  function ouvrirHiitForm(date,protocole=""){if(window.HIITUI?.openLog)window.HIITUI.openLog(date);else{$("hiit-log-date").value=date;$("dialog-hiit-log").showModal();}if(($("hiit-log-protocole")?.options?.length||0)<=1)remplirProtocolesHiitLog();$("hiit-log-sport").value="course";$("hiit-log-protocole").value=protocole;$("hiit-log-duree").value="";$("hiit-log-rpe").value="";if(protocole)$("hiit-log-protocole").dispatchEvent(new Event("change",{bubbles:true}));}
   $("hiit-log-protocole")?.addEventListener("change",e=>{const session=[...(window.HIIT?.catalogue||[]),...(window.planApp?.snapshot?.().hiitData?.custom||[])].find(x=>x.id===window.HIIT?.resolveId?.(e.target.value)||x.id===e.target.value);if(session){$("hiit-log-sport").value=session.sport;$("hiit-log-duree").value=Math.max(1,Math.round(session.duree_totale/60));}});
   $("fermer-dialog-hiit")?.addEventListener("click",()=>$("dialog-hiit-log").close());$("form-hiit-log")?.addEventListener("submit",e=>{e.preventDefault();const date=$("hiit-log-date").value,dur=Number($("hiit-log-duree").value),rs=$("hiit-log-rpe").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isInteger(dur)||dur<1||dur>1440||(rs!==""&&(!Number.isInteger(Number(rs))||Number(rs)<1||Number(rs)>10)))return;const cle=`extra|${date}|hiit|${Date.now()}`;journal[cle]={fait:true,sportLibre:"hiit",date,sport:$("hiit-log-sport").value,protocole:(()=>{const id=$("hiit-log-protocole").value;return [...(window.HIIT?.catalogue||[]),...(window.planApp?.snapshot?.().hiitData?.custom||[])].find(x=>x.id===window.HIIT?.resolveId?.(id)||x.id===id)?.nom||""})(),dureeMinutes:dur,rpe:rs===""?null:Number(rs)};sauverJournal();$("dialog-hiit-log").close();afficher();});
   // Natation libre : journalisée dans le même stockage que les autres séances, sans toucher au plan.
