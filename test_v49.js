@@ -14,12 +14,12 @@ for(const id of ['hiit-catalogue-aujourdhui','hiit-catalogue-compte','hiit-entry
 assert.equal([...html.matchAll(/\bid="([^"]+)"/g)].length,new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1])).size,'IDs HTML uniques');
 assert(source.includes('data-hiit-detail="${esc(sel.id)}"')&&source.includes('data-hiit-start="${esc(sel.id)}"'),'actions Détails et séance guidée par session');
 assert(source.includes("function detail(s){active=s;")&&source.includes("$('hiit-lancer').addEventListener('click'"),'dialogue détail et action guidée');
-assert(source.includes('function renderEntryCards()')&&source.includes('data-hiit-entry-sport')&&source.includes('data-hiit-entry-level'),'catalogue visible et filtrable par sport/niveau');
+assert(source.includes('function renderEntryCards()')&&!source.includes('data-hiit-entry-sport')&&source.includes('data-hiit-entry-level'),'catalogue visible, filtrable par niveau et indépendant du sport');
 assert(app.includes('id="auj-hiit"')&&app.includes('data-hiit-log')&&app.includes('data-hiit-enable'),'journal HIIT permanent et activation rapide');
 assert(app.includes('dialog-hiit-log')&&app.includes('dureeMinutes:dur'),'journal libre avec durée');
 assert(source.includes('Cible d’intensité :')&&source.includes('hiit-mode-next'),'minuteur phase/cible/prochain bloc');
 assert(source.includes('hiitEntryCardOpenV1:')&&source.includes('localStorage.setItem(key()+\':\'+card.dataset.hiitEntry'),'repli mémorisé par profil');
-assert(sw.includes('plan-entrainement-v57'),'version cache v50');
+assert(sw.includes('plan-entrainement-v58'),'version cache v50');
 assert(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)&&!/<style\b/i.test(html)&&!/[\s]style\s*=/.test(all),'aucun script/style inline');
 for(const src of [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(x=>x[1])){assert(fs.existsSync(src),`script ${src}`);assert(sw.includes(`"./${src}"`),`précache ${src}`);}
 for(const f of ['style.css','manifest.json','netlify/functions/calendrier.js'])assert(fs.existsSync(f),`ressource requise ${f}`);

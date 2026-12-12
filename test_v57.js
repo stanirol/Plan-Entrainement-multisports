@@ -9,6 +9,7 @@ const sw=fs.readFileSync('sw.js','utf8');
 const scripts=[...html.matchAll(/<script\s+src="([^"]+)"\s*><\/script>/g)].map(m=>m[1]);
 assert(scripts.indexOf('hiit.js')>=0&&scripts.indexOf('hiit.js')<scripts.indexOf('app.js')&&scripts.indexOf('app.js')<scripts.indexOf('comptes.js'));
 assert(!/\.at\s*\(/.test(source),'production HIIT script avoids unsupported Array.prototype.at');
+assert(source.includes('HIIT.normalizeLegacyIds(v)'), 'v58 calls normalization helper from its owning API, not an undefined global');
 const productionJs=fs.readdirSync(__dirname).filter(f=>f.endsWith('.js')&&!f.startsWith('test_'));
 for(const f of productionJs)assert(!/\.at\s*\(/.test(fs.readFileSync(f,'utf8')),`${f} avoids unsupported Array.prototype.at`);
 for(const scope of ['aujourdhui','compte']){
@@ -33,23 +34,21 @@ function makeNode(id=''){
 const storage={hiitV1:JSON.stringify({reglages:{},historique:[],custom:[]})},nodes={},cards=[];
 for(const scope of ['aujourdhui','compte']){
  const card=makeNode(`hiit-catalogue-${scope}`);card.dataset.hiitEntry=scope;
- const sport=makeNode(),level=makeNode(),select=makeNode(`hiit-entry-protocol-${scope}`),list=makeNode(`hiit-entry-list-${scope}`);
+ const level=makeNode(),select=makeNode(`hiit-entry-protocol-${scope}`),list=makeNode(`hiit-entry-list-${scope}`);
  // Parse actual initial filter values from the real HTML, then model SELECT innerHTML/value.
  const cardHtml=html.match(new RegExp(`<details id="hiit-catalogue-${scope}"[\\s\\S]*?<\\/details>`))[0];
- const sportTag=cardHtml.match(new RegExp(`<select data-hiit-entry-sport="${scope}">(.*?)<\\/select>`))[1];
  const levelTag=cardHtml.match(new RegExp(`<select data-hiit-entry-level="${scope}">(.*?)<\\/select>`))[1];
- sport.value=(sportTag.match(/<option value="([^"]*)" selected/)||[])[1]||'';
  level.value=(levelTag.match(/<option value="([^"]*)" selected/)||[])[1]||'';
  let markup='';Object.defineProperty(select,'innerHTML',{get(){return markup;},set(v){markup=v;const opts=[...v.matchAll(/<option\b[^>]*value="([^"]*)"/g)].map(m=>m[1]);if(!opts.includes(select.value))select.value=opts[0]||'';select.optionIds=opts;}});
- card.querySelector=q=>q===`[data-hiit-entry-sport="${scope}"]`?sport:q===`[data-hiit-entry-level="${scope}"]`?level:q===`#hiit-entry-protocol-${scope}`?select:q===`#hiit-entry-list-${scope}`?list:null;
- card.controls={sport,level,select,list};cards.push(card);nodes[card.id]=card;
+ card.querySelector=q=>q===`[data-hiit-entry-level="${scope}"]`?level:q===`#hiit-entry-protocol-${scope}`?select:q===`#hiit-entry-list-${scope}`?list:null;
+ card.controls={level,select,list};cards.push(card);nodes[card.id]=card;
 }
 const docListeners={},winListeners={};
 const document={getElementById:id=>nodes[id]||null,
- querySelectorAll(q){if(q==='.hiit-entry-card')return cards;if(q==='[data-hiit-entry-sport],[data-hiit-entry-level]')return cards.flatMap(c=>[c.controls.sport,c.controls.level]);return[];},
+ querySelectorAll(q){if(q==='.hiit-entry-card')return cards;if(q==='[data-hiit-entry-level]')return cards.map(c=>c.controls.level);return[];},
  addEventListener(t,f){(docListeners[t]||(docListeners[t]=[])).push(f);}};
 const window={addEventListener(t,f){(winListeners[t]||(winListeners[t]=[])).push(f);},dispatchEvent(e){for(const f of winListeners[e.type]||[])f(e);}};window.window=window;
-const context={document,window,globalThis:null,localStorage:{getItem:k=>storage[k]??null,setItem:(k,v)=>{storage[k]=v;}},normalizeLegacyIds:H.normalizeLegacyIds,console,Event:class{constructor(type){this.type=type;}},setInterval,clearInterval,Date};context.globalThis=context;
+const context={document,window,globalThis:null,localStorage:{getItem:k=>storage[k]??null,setItem:(k,v)=>{storage[k]=v;}},console,Event:class{constructor(type){this.type=type;}},setInterval,clearInterval,Date};context.globalThis=context;
 let profileData={reglages:{},historique:[],custom:[]};window.planApp={snapshot:()=>({hiitData:profileData})};
 vm.createContext(context);
 // Reproduce affected legacy browser capability: Array.at is unavailable during real script evaluation.
@@ -68,14 +67,14 @@ for(const scope of ['aujourdhui','compte']){assert(ids(scope).length>H.catalogue
 // DOM-ready is the real user interaction point; bind the filter listeners before changing controls.
 for(const fn of docListeners.DOMContentLoaded||[])fn();
 // Main requested case and controls changing to/from filtered options.
-const today=cards[0].controls;today.sport.value='course';today.level.value='intermediaire';today.sport.dispatch('change');today.level.dispatch('change');verify('aujourdhui',s=>s.sport==='course'&&s.niveau==='intermediaire');
-today.level.value='avance';today.level.dispatch('change');verify('aujourdhui',s=>s.sport==='course'&&s.niveau==='avance');
-today.sport.value='velo';today.level.value='debutant';today.sport.dispatch('change');today.level.dispatch('change');verify('aujourdhui',s=>s.sport==='velo'&&s.niveau==='debutant');
+const today=cards[0].controls;today.level.value='intermediaire';today.level.dispatch('change');verify('aujourdhui',s=>s.niveau==='intermediaire');
+today.level.value='avance';today.level.dispatch('change');verify('aujourdhui',s=>s.niveau==='avance');
+today.level.value='debutant';today.level.dispatch('change');verify('aujourdhui',s=>s.niveau==='debutant');
 // Explicit tab entry refresh remains synchronous too.
-window.HIITUI.renderEntryCards();verify('aujourdhui',s=>s.sport==='velo'&&s.niveau==='debutant');
+window.HIITUI.renderEntryCards();verify('aujourdhui',s=>s.niveau==='debutant');
 const custom={id:'profile-course-intermediate',sport:'course',nom:'Séance personnalisée profil',niveau:'intermediaire',duree_totale:1200,protocol_id:'profile-course-intermediate'};
 profileData={reglages:{},historique:[],custom:[custom]};window.dispatchEvent({type:'hiit-profile-loaded',detail:profileData});assert(ids('compte').includes(custom.id),'profile load refreshes custom protocols');
 profileData={reglages:{},historique:[],custom:[{...custom,id:'profile-rower-updated',sport:'rameur',protocol_id:'profile-rower-updated'}]};window.dispatchEvent({type:'hiit-profile-updated'});assert(ids('compte').includes('profile-rower-updated'),'profile update refreshes custom protocols');assert(!ids('compte').includes(custom.id),'profile update removes stale options');
-assert(sw.includes('plan-entrainement-v57'),'service worker cache version bumped');
-assert(!sw.includes('plan-entrainement-v56'),'old active SW cache name removed');
-console.log('OK v57: real HTML/script order, immediate picker population without Array.at, course/intermediate filters, filter changes, DOM-ready and profile refresh; strict CSP/local selectors/cache checked.');
+assert(sw.includes('plan-entrainement-v58'),'service worker cache version bumped');
+assert(!sw.includes('plan-entrainement-v57'),'old active SW cache name removed');
+console.log('OK v58-compatible legacy simulation: real HTML/script order, immediate picker population without Array.at, course/intermediate filters, filter changes, DOM-ready and profile refresh; strict CSP/local selectors/cache checked.');

@@ -7,7 +7,7 @@ for(const scope of ['aujourdhui','compte']){
  assert(html.includes(`data-hiit-entry-launch="${scope}"`)&&html.includes(`data-hiit-entry-log="${scope}"`),`lancer/journaliser ${scope}`);
  assert(source.includes(`hiit-entry-protocol-${scope}`) || source.includes('hiit-entry-protocol-${scope}'),`renderer selector ${scope}`);
 }
-assert(source.includes('HIIT.catalogue,...data.custom')&&source.includes('select.innerHTML=')&&source.includes('data-hiit-entry-sport')&&source.includes('data-hiit-entry-level'),'population catalogue local filtrée sport/niveau');
+assert(source.includes('HIIT.catalogue,...data.custom')&&source.includes('select.innerHTML=')&&!source.includes('data-hiit-entry-sport')&&source.includes('data-hiit-entry-level'),'population catalogue locale filtrée par niveau sans dépendance sport');
 assert(source.includes('active=session;start()')&&source.includes('openLog(new Date().toISOString().slice(0,10),id)'),'actions session guidée et journalisée');
 assert.equal(HIITcatalogueCount(),45);
 function HIITcatalogueCount(){return require('./hiit.js').catalogue.length;}
@@ -21,5 +21,5 @@ assert.deepEqual(twoPast,{count:2,minutes:300},'3h + 7h = 5h/semaine');
 assert(fs.readFileSync('dashboard.js','utf8').includes('Moyenne par semaine')&&!fs.readFileSync('dashboard.js','utf8').includes('Semaine passée'));
 assert(/\#vue-hiit\s*\{[^}]*color:\s*#18352d;[^}]*background:\s*#f8fbf8/.test(css)&&/\#hiit-panel>summary\s*\{[^}]*color:\s*#12392e;[^}]*background:\s*#e1ebe3/.test(css),'contraste HIIT clair explicite');
 assert(css.includes('@media(prefers-color-scheme:dark)')&&/\#hiit-panel>summary\s*\{[^}]*color:\s*#f0f6f2;[^}]*background:\s*#23372f/.test(css)&&css.includes('color:#f0f6f2;background:#17231d'),'contraste thème sombre HIIT');
-assert(sw.includes('plan-entrainement-v57'));
+assert(sw.includes('plan-entrainement-v58'));
 console.log('OK v54: sélecteur HIIT catalogue/actions, moyenne par semaines passées, contraste clair/sombre et cache.');

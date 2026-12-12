@@ -948,3 +948,33 @@ main { scroll-padding-bottom:100px; }
  #hiit-panel input,#hiit-panel select{color:#f0f6f2;background:#17231d;border-color:#708779}
 }
 .hiit-entry-picker{align-items:end}.hiit-entry-picker label{display:block;font-weight:700}.hiit-entry-picker select{width:100%;min-height:44px;padding:8px;border:1px solid #80968a;border-radius:7px}.hiit-entry-picker .hiit-entry-row-actions{grid-column:1/-1;justify-content:flex-start}
+
+
+/* v58 : les commandes de semaine restent en flux vertical, lisibles et contrastées. */
+#plan .semaine > .bad-semaine-wrap,
+#plan .semaine > .nat-semaine-wrap,
+#plan .semaine > .hiit-proposition,
+#plan .semaine > .hiit-semaine-wrap,
+#plan .semaine > .bilan {
+  display:block; position:relative; width:100%; min-width:0; box-sizing:border-box;
+  clear:both; margin:10px 0; line-height:1.5; overflow-wrap:anywhere;
+}
+#plan .semaine > .bad-semaine-wrap { color:#513509; background:#fff3d9; border:1px solid #d7a54a; border-left:4px solid #b87910; border-radius:8px; padding:10px 12px; }
+#plan .semaine > .nat-semaine-wrap { color:#124653; background:#e5f4f7; border:1px solid #82bdc8; border-left:4px solid #1686a0; border-radius:8px; padding:10px 12px; }
+#plan .semaine > .hiit-proposition { color:#18352d; background:#e8f2ea; border:1px solid #9ab9a3; border-left:4px solid #39734e; border-radius:8px; padding:10px 12px; }
+#plan .semaine > .hiit-semaine-wrap { color:#18352d; background:#f1f5f0; border:1px solid #b9c9bb; border-radius:8px; padding:10px 12px; font-weight:700; }
+#plan .semaine > .bad-semaine-wrap select,
+#plan .semaine > .nat-semaine-wrap select,
+#plan .semaine > .hiit-semaine-wrap select { display:block; width:100%; margin:6px 0 0; color:#18352d; background:#fff; border:1px solid #718779; }
+#plan .semaine > .bilan { color:#18352d; background:#edf3fc; border:1px solid #b8c9df; border-radius:8px; padding:10px 12px; }
+#plan .semaine > .bilan strong { color:#18352d; }
+@media(prefers-color-scheme:dark) {
+  #plan .semaine > .bad-semaine-wrap { color:#f3d89f; background:#342b1b; border-color:#806a3a; }
+  #plan .semaine > .nat-semaine-wrap { color:#b8e3ea; background:#1d3338; border-color:#39717b; }
+  #plan .semaine > .hiit-proposition { color:#dcebe2; background:#21362b; border-color:#52715d; }
+  #plan .semaine > .hiit-semaine-wrap { color:#e6efe9; background:#202f27; border-color:#50675b; }
+  #plan .semaine > .bad-semaine-wrap select,
+  #plan .semaine > .nat-semaine-wrap select,
+  #plan .semaine > .hiit-semaine-wrap select { color:#e6efe9; background:#14201b; border-color:#708779; }
+  #plan .semaine > .bilan, #plan .semaine > .bilan strong { color:#e6efe9; background:#202a38; border-color:#4c617d; }
+}

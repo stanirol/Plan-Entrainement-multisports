@@ -19,7 +19,7 @@ assert(app.includes('if(b.dataset.tab==="hiit") window.HIITUI?.renderEntryCards?
 assert(html.includes('id="hiit-catalogue-aujourdhui"')&&html.includes('id="hiit-catalogue-compte"'),'both entry cards exist');
 assert(!/<script\b[^>]*>(?=\s*[^<\s])/.test(html),'no inline JavaScript payload');
 assert(/script-src 'self'/.test(html)&&/style.css/.test(html),'strict self-only scripts and local stylesheet');
-assert(sw.includes('plan-entrainement-v57'),'service worker cache version v56');
+assert(sw.includes('plan-entrainement-v58'),'service worker cache version v56');
 
 // Verify the modal entry point always rebuilds local catalog options and retains a chosen protocol.
 const customA={id:'custom-test-course',sport:'course',nom:'Protocole personnalisé A',niveau:'intermediaire',duree_totale:1200};
