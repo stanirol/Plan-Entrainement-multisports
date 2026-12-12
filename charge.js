@@ -38,7 +38,7 @@
       const candidates = Object.entries(journal || {}).filter(([k]) => k.startsWith(d + "|"));
       total += chargeSeance(j, (journal || {})[j.cle] || (candidates.find(([,v]) => v && v.fait) || [null, {}])[1]);
     }));
-    Object.entries(journal||{}).forEach(([k,v])=>{if(v?.sportLibre===""&&v.fait){const d=String(v.date||k.split("|")[1]).slice(0,10);if(d>=debut&&d<=fin)total+=chargeSeance({exos:[{duree:(Number(v.dureeMinutes)||0)*60}]},v);}});
+    Object.entries(journal||{}).forEach(([k,v])=>{if((v?.sportLibre==="hiit"||v?.sportLibre==="")&&v.fait){const d=String(v.date||k.split("|")[1]).slice(0,10);if(d>=debut&&d<=fin)total+=chargeSeance({exos:[{duree:(Number(v.dureeMinutes)||0)*60}]},v);}});
     return total;
   }
   function chargeAigue(plan, journal, dateRef) {
@@ -66,7 +66,7 @@
     const n=Number(rpe); if(!Number.isInteger(n)||n<1||n>10)return "RPE non renseigné";
     return `RPE ${n}/10 · ${n<=2?"très facile":n<=4?"facile":n<=6?"modéré":n<=8?"difficile":"maximal"}`;
   }
-  const api = { chargeSeance, chargeSemaine, chargeAigue, chargeChronique, acwr, niveauAcwr, libelleRPE };
+  const api = { chargeSeance, chargeSemaine, chargeSurPeriode, chargeAigue, chargeChronique, acwr, niveauAcwr, libelleRPE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.chargeEntrainement = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

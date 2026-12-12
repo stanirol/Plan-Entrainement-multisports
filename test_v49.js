@@ -19,7 +19,7 @@ assert(app.includes('id="auj-hiit"')&&app.includes('data-hiit-log')&&app.include
 assert(app.includes('dialog-hiit-log')&&app.includes('dureeMinutes:dur'),'journal libre avec durée');
 assert(source.includes('Cible d’intensité :')&&source.includes('hiit-mode-next'),'minuteur phase/cible/prochain bloc');
 assert(source.includes('hiitEntryCardOpenV1:')&&source.includes('localStorage.setItem(key()+\':\'+card.dataset.hiitEntry'),'repli mémorisé par profil');
-assert(sw.includes('plan-entrainement-v52'),'version cache v50');
+assert(sw.includes('plan-entrainement-v53'),'version cache v50');
 assert(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)&&!/<style\b/i.test(html)&&!/[\s]style\s*=/.test(all),'aucun script/style inline');
 for(const src of [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(x=>x[1])){assert(fs.existsSync(src),`script ${src}`);assert(sw.includes(`"./${src}"`),`précache ${src}`);}
 for(const f of ['style.css','manifest.json','netlify/functions/calendrier.js'])assert(fs.existsSync(f),`ressource requise ${f}`);

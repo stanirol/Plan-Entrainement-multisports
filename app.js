@@ -33,7 +33,6 @@ window.planApp = {
   load(data) {
     const d = copieSaine(data || {});
     hiitData = d.hiitData && typeof d.hiitData === "object" ? {reglages:{},historique:[],custom:[],...d.hiitData} : {reglages:{},historique:[],custom:[]};
-    window.dispatchEvent(new CustomEvent("hiit-profile-loaded", {detail:hiitData}));
     cfg = d.cfg ? configSaine(d.cfg) : null;
     journal = lireJournalDepuis(d.journal);
     badSem = objetSain(d.badSem);
@@ -51,6 +50,7 @@ window.planApp = {
     if (cfg) { appliquerReglages(cfg); $("reglages").open = false; $("onboarding").hidden = true; localStorage.setItem("multisportOnboardingDone", "true"); allerAujourdhui(); afficher(); }
     else { plan=[]; $("plan").innerHTML=""; $("export-calendrier").hidden=true; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=false; }
     window.dispatchEvent(new Event("plan-data-changed"));
+    window.dispatchEvent(new CustomEvent("hiit-profile-loaded", {detail:hiitData}));
   }
 };
 function copieSaine(value) {
@@ -838,7 +838,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (b.matches(".signaler-douleur")) { ouvrirDialogDouleur(b.dataset.cle,b.dataset.date); return; }
     if (b.matches(".supprimer-douleur")) { supprimerDouleur(b.dataset.cle,Number(b.dataset.index)); return; }
     if (b.matches("[data-supprimer-nage]")) { delete journal[b.dataset.supprimerNage]; sauverJournal(); afficher(); afficherNagesLibres(); return; }
-    if(b.matches(".hiit-proposal-accept")){const k=b.dataset.lundi,i=Number(b.dataset.jour),current=hiitJoursSem[k]||[];if(current.length<2&&!current.includes(i)&&!current.some(x=>Math.abs(x-i)<=1))hiitJoursSem[k]=[...current,i].sort((a,c)=>a-c);else if(!Object.prototype.hasOwnProperty.call(hiitJoursSem,k))hiitJoursSem[k]=[i];ecrire(CLE_HIIT_JOURS,hiitJoursSem);afficher();return;} if(b.matches(".hiit-proposal-refuse")){const k=b.dataset.lundi,i=Number(b.dataset.jour);let rejected={};try{rejected=JSON.parse(localStorage.getItem("hiitPropositionsRefuseesV1")||"{}");}catch{}rejected[k]=[...(rejected[k]||[]),i];localStorage.setItem("hiitPropositionsRefuseesV1",JSON.stringify(rejected));afficher();return;} if(b.matches("[data-supprimer-hiit]")){delete journal[b.dataset.supprimerHiit];sauverJournal();afficher();return;} if(b.matches(".j-ai-hiit")){ouvrirHiitForm(b.dataset.dateHiit);return;}
+    if(b.matches(".hiit-proposal-accept")){const k=b.dataset.lundi,i=Number(b.dataset.jour),current=hiitJoursSem[k]||[];if(current.length<2&&!current.includes(i)&&!current.some(x=>Math.abs(x-i)<=1))hiitJoursSem[k]=[...current,i].sort((a,c)=>a-c);else if(!Object.prototype.hasOwnProperty.call(hiitJoursSem,k))hiitJoursSem[k]=[i];ecrire(CLE_HIIT_JOURS,hiitJoursSem);window.dispatchEvent(new Event("plan-data-changed"));afficher();return;} if(b.matches(".hiit-proposal-refuse")){const k=b.dataset.lundi,i=Number(b.dataset.jour);let rejected={};try{rejected=JSON.parse(localStorage.getItem("hiitPropositionsRefuseesV1")||"{}");}catch{}rejected[k]=[...(rejected[k]||[]),i];localStorage.setItem("hiitPropositionsRefuseesV1",JSON.stringify(rejected));afficher();return;} if(b.matches("[data-supprimer-hiit]")){delete journal[b.dataset.supprimerHiit];sauverJournal();afficher();return;} if(b.matches(".j-ai-hiit")){ouvrirHiitForm(b.dataset.dateHiit);return;}
     if (b.matches(".ouvrir-etirements")) {
       dateFocusEtirements = b.dataset.dateEtirements;
       const zone = $("espace-etirements"); zone.hidden = false; zone.open = true; afficherEtirements();
