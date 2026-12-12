@@ -112,12 +112,24 @@
     </article>`;
   }
 
+  function moyenneParSemainePassees(weeks, plan, today = new Date()) {
+    const now = toDate(today);
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+    const finished = (Array.isArray(plan) ? plan : []).map((week, i) => {
+      const dates = (week?.jours || []).map(day => typeof day.date === "string" ? day.date.slice(0,10) : dateStr(day.date));
+      return { past: dates.length > 0 && dates.every(date => date < todayIso), minutes: (weeks[i]?.realise || 0) / 60 };
+    }).filter(week => week.past);
+    const count = finished.length;
+    return { count, minutes: count ? Math.round(finished.reduce((sum, week) => sum + week.minutes, 0) / count) : 0 };
+  }
+  window.DashboardAverage = { calculate: moyenneParSemainePassees };
+
   function htmlGlobal(g, plan) {
     const t = g.totaux;
     const regularite = pct(t.faites, t.seances);
     const volume = fmtMin(t.realise / 60);
     const prevu = fmtMin(t.prevu / 60);
-    const derniereSemaine = window.DashboardWeek.calculate(plan, window.planApp.snapshot().journal || {}, new Date());
+    const moyennePassees = moyenneParSemainePassees(g.semaines, plan, new Date());
     const repartition = Object.entries(g.semaines.reduce((acc, s) => {
       Object.entries(s.faitesParSport).forEach(([k, v]) => { acc[k] = (acc[k] || 0) + v; });
       return acc;
@@ -126,7 +138,7 @@
     return `<div class="kpi-grille">
       ${carteKpi("Régularité", `${regularite}%`, `${t.faites} / ${t.seances} séances`, barre(t.faites, t.seances, "Régularité"))}
       ${carteKpi("Volume réalisé", volume, `durée réelle saisie, sinon estimée · ${prevu} prévues`, barre(t.realise, t.prevu || 1, "Volume"))}
-      ${carteKpi("Semaine passée", fmtMin(derniereSemaine.minutes), `${dateFR(derniereSemaine.start)} – ${dateFR(derniereSemaine.end)} · ${derniereSemaine.sessions} séance(s) faite(s)`)}
+      ${carteKpi("Moyenne par semaine", fmtMin(moyennePassees.minutes), moyennePassees.count ? `${moyennePassees.count} semaine(s) passée(s) du programme` : "Aucune semaine passée du programme")}
       ${carteKpi("Meilleure série", `${g.serieMax} sem.`, "semaines consécutives actives")}
       ${carteKpi("Séances manquées", t.manquees, t.manquees ? "pense aux reports" : "aucune, bravo")}
       ${carteKpi("Dénivelé cumulé", `${t.dplus} m`, "D+ réel saisi sur les sorties course à pied")}

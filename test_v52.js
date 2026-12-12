@@ -5,7 +5,7 @@ const H=require('./hiit.js');
 const nodes={};
 function node(id){return nodes[id]||(nodes[id]={id,value:'',options:[],innerHTML:'',open:false,showModal(){this.open=true;},addEventListener(){},querySelector(){return null;},querySelectorAll(){return [];},setAttribute(){},classList:{add(){},remove(){},toggle(){}}});}
 Object.defineProperty(node('hiit-log-protocole'),'innerHTML',{get(){return this._html||'';},set(html){this._html=html;this.options=[...html.matchAll(/<option\b[^>]*>/g)].map(m=>m[0]);}});
-const document={readyState:'loading',getElementById:id=>node(id),addEventListener(){},querySelectorAll(){return [];},createElement(){return node('created');}};
+const document={getElementById:id=>node(id),addEventListener(){},querySelectorAll(){return [];},createElement(){return node('created');}};
 const localStorage={getItem(){return null;},setItem(){}};
 const window={addEventListener(){},dispatchEvent(){},planApp:null};
 const context={window,document,localStorage,globalThis:null,module:{exports:{}},HIIT:H,normalizeLegacyIds:H.normalizeLegacyIds,console,Event:function(){},setInterval,clearInterval,navigator:{},Date,JSON,Math,Number,String,Array,Object,Map,Set,Promise,URL,Blob};context.globalThis=context;
@@ -23,6 +23,6 @@ assert.equal(node('dialog-hiit-log').open,true,'log modal opened');
 assert.equal(H.catalogue.length,45);
 const app=fs.readFileSync('app.js','utf8'),source=fs.readFileSync('hiit.js','utf8'),sw=fs.readFileSync('sw.js','utf8');
 assert(app.includes('remplirProtocolesHiitLog()'),'app fallback can repopulate a missing/empty select');
-assert(app.includes('options?.length||0)<=1'),'fallback checks for a libre-only select at modal open');
-assert(sw.includes('plan-entrainement-v52')||sw.includes('plan-entrainement-v57'));
+assert(source.includes("select.innerHTML=")&&source.includes("available.filter(x=>x.sport===sp)"),"HIITUI.openLog rebuilds complete list on every modal open");
+assert(sw.includes('plan-entrainement-v57'));
 console.log('OK v52 : openLog DOM flow rendered 45 catalogue options + 1 libre, grouped into 3 sports.');

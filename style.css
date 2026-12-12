@@ -925,3 +925,26 @@ main { scroll-padding-bottom:100px; }
 
 /* Catalogue v50 : lignes groupées, puces de niveau et largeur mobile. */
 .hiit-sport-group{margin:14px 0}.hiit-sport-group>h2{font-size:1.1rem;color:#163a30;border-bottom:2px solid #d8e3dc;padding-bottom:5px}.hiit-level-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.hiit-level-chip{min-height:36px!important;padding:5px 9px;border:1px solid #9aafa2;border-radius:999px;background:#fff;color:#244438;font-size:.84rem}.hiit-level-chip.is-selected,.hiit-level-chip[aria-pressed="true"]{background:#174b3b;color:#fff;border-color:#174b3b}.hiit-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.hiit-entry-copy{min-width:0;flex:1}.hiit-catalogue-row .hiit-entry-row-actions{align-self:center}.hiit-entry-row-actions button{min-height:42px}@media(max-width:540px){.hiit-catalogue-row{display:block}.hiit-catalogue-row .hiit-entry-row-actions{display:grid;grid-template-columns:1fr 1fr;margin-top:10px}.hiit-level-chip{flex:1 1 auto;min-height:40px!important}.hiit-sport-group>h2{font-size:1.03rem}}@media(prefers-color-scheme:dark){.hiit-sport-group>h2{color:#dcebe2;border-color:#40564b}.hiit-level-chip{background:#23372f;color:#e6efe9;border-color:#607568}.hiit-level-chip.is-selected{background:#17664f;color:#fff}}
+
+/* HIIT v54 : surface, textes et commandes explicitement contrastés dans les deux thèmes. */
+#vue-hiit{color:#18352d;background:#f8fbf8}
+#vue-hiit .aide-sport,#vue-hiit p,#vue-hiit label,#vue-hiit li,#vue-hiit small,#vue-hiit strong{color:inherit}
+#hiit-panel{color:#18352d;background:#eef4ef;border-color:#b8cbc0}
+#hiit-panel>summary{color:#12392e;background:#e1ebe3;line-height:1.5}
+#hiit-panel .hiit-panel-content{color:#18352d;background:#eef4ef}
+#hiit-panel .hiit-bloc{color:#18352d;background:#fbfdfb;border-color:#b8cbc0}
+#hiit-panel .hiit-bloc>summary{color:#12392e;background:#e8efe8}
+#hiit-panel h2,#hiit-panel h3,#hiit-panel h4,#hiit-panel p,#hiit-panel label,#hiit-panel li,#hiit-panel .hiit-marker-line{color:#18352d}
+#hiit-panel input,#hiit-panel select{color:#18352d;background:#fff;border-color:#80968a}
+@media(prefers-color-scheme:dark){
+ #vue-hiit{color:#e6efe9;background:#17231d;border-color:#40564b}
+ #vue-hiit .aide-sport,#vue-hiit p,#vue-hiit label,#vue-hiit li,#vue-hiit small,#vue-hiit strong{color:#d2e0d7}
+ #hiit-panel{color:#e6efe9;background:#1c2b25;border-color:#50675b}
+ #hiit-panel>summary{color:#f0f6f2;background:#23372f}
+ #hiit-panel .hiit-panel-content{color:#e6efe9;background:#1c2b25}
+ #hiit-panel .hiit-bloc{color:#e6efe9;background:#17231d;border-color:#50675b}
+ #hiit-panel .hiit-bloc>summary{color:#f0f6f2;background:#23372f}
+ #hiit-panel h2,#hiit-panel h3,#hiit-panel h4,#hiit-panel p,#hiit-panel label,#hiit-panel li,#hiit-panel .hiit-marker-line{color:#dcebe2}
+ #hiit-panel input,#hiit-panel select{color:#f0f6f2;background:#17231d;border-color:#708779}
+}
+.hiit-entry-picker{align-items:end}.hiit-entry-picker label{display:block;font-weight:700}.hiit-entry-picker select{width:100%;min-height:44px;padding:8px;border:1px solid #80968a;border-radius:7px}.hiit-entry-picker .hiit-entry-row-actions{grid-column:1/-1;justify-content:flex-start}
