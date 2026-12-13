@@ -979,10 +979,11 @@ main { scroll-padding-bottom:100px; }
   #plan .semaine > .bilan, #plan .semaine > .bilan strong { color:#e6efe9; background:#202a38; border-color:#4c617d; }
 }
 
-/* Cadran de progression hebdomadaire — v64 */
+/* Cadran de progression hebdomadaire — v65 */
 .distance-reelle-affichee { font-weight:700; color:var(--foret,#17664f); }
 .km-gauge {
   --km-encre:#172d3e; --km-muted:#526271; --km-card:#fff; --km-border:#d8e1e7;
+  --km-aiguille:#172d3e; --km-aiguille-contour:#fff; --km-pivot:#172d3e; --km-pivot-anneau:#fff; --km-pivot-contour:#172d3e;
   min-width:0; padding:17px 16px 15px; overflow:hidden; position:relative;
   border:1px solid var(--km-border); border-radius:16px; text-align:center;
   background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
@@ -990,11 +991,9 @@ main { scroll-padding-bottom:100px; }
 }
 .km-gauge-titre { margin:0 0 2px; color:#526271; font-size:.68rem; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
 .km-gauge-svg { display:block; width:min(100%,300px); height:auto; margin:0 auto -1px; overflow:visible; }
-.km-gauge-arc { fill:none; stroke:url(#km-gauge-degrade); stroke-width:15; stroke-linecap:round; }
-.km-gauge-guide { fill:none; stroke:#243b53; stroke-width:2; stroke-linecap:round; }
-.km-gauge-aiguille { fill:#243b53; stroke:#fff; stroke-width:1.5; stroke-linejoin:round; filter:drop-shadow(0 1px 1px rgba(17,39,57,.2)); }
-.km-gauge-pivot-anneau { fill:#fff; stroke:#243b53; stroke-width:2; }
-.km-gauge-pivot { fill:#243b53; }
+.km-gauge-arc { fill:none; }
+.km-gauge-guide { fill:none; }
+.km-gauge-aiguille { filter:drop-shadow(0 1px 1px rgba(17,39,57,.2)); }
 .km-gauge-valeur { margin:0 0 11px; color:var(--km-encre); font-size:clamp(1.95rem,5vw,2.55rem); line-height:1; letter-spacing:-.05em; font-weight:850; font-variant-numeric:tabular-nums; }
 .km-gauge-legende { display:grid; grid-template-columns:1fr; gap:7px; width:max-content; max-width:100%; list-style:none; padding:0; margin:0 auto; color:var(--km-encre); text-align:left; font-size:.78rem; line-height:1.35; }
 .km-gauge-legende li { display:flex; align-items:center; gap:9px; min-width:0; }
@@ -1011,12 +1010,8 @@ main { scroll-padding-bottom:100px; }
   .km-gauge-legende { font-size:.76rem; }
 }
 @media(prefers-color-scheme:dark) {
-  .km-gauge { --km-encre:#e5edf2; --km-muted:#b2c0c9; --km-card:#1b2933; --km-border:#3b4d58; background:linear-gradient(180deg,#22333e 0%,#1b2933 100%); box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 5px 18px rgba(0,0,0,.14); }
+  .km-gauge { --km-encre:#e5edf2; --km-muted:#b2c0c9; --km-card:#1b2933; --km-border:#3b4d58; --km-aiguille:#e5edf2; --km-aiguille-contour:#1b2933; --km-pivot:#e5edf2; --km-pivot-anneau:#1b2933; --km-pivot-contour:#e5edf2; background:linear-gradient(180deg,#22333e 0%,#1b2933 100%); box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 5px 18px rgba(0,0,0,.14); }
   .km-gauge-titre { color:#b2c0c9; }
-  .km-gauge-guide { stroke:#d6e3eb; }
-  .km-gauge-aiguille { fill:#d6e3eb; stroke:#1b2933; }
-  .km-gauge-pivot-anneau { fill:#1b2933; stroke:#d6e3eb; }
-  .km-gauge-pivot { fill:#d6e3eb; }
   .km-gauge-legende strong { color:#e5edf2; }
   .km-gauge-pastille { box-shadow:inset 0 0 0 1px rgba(255,255,255,.24); }
 }

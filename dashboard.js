@@ -180,10 +180,10 @@
           <stop offset="${pos(xSeuilBas)}%" stop-color="#27834e"/><stop offset="${pos(xSeuilHaut)}%" stop-color="#27834e"/>
           <stop offset="${Math.min(100, Number(pos(xSeuilHaut))+4).toFixed(2)}%" stop-color="#a93132"/><stop offset="100%" stop-color="#a93132"/>
         </linearGradient></defs>
-        <path class="km-gauge-arc" d="${arc(180, 360)}"/>
-        <path class="km-gauge-guide" d="${arc(180, 360, 79)}"/>
-        <polygon class="km-gauge-aiguille" points="140,47 133,76 147,76" transform="rotate(${angle} 140 130)"/>
-        <circle class="km-gauge-pivot-anneau" cx="140" cy="130" r="7"/><circle class="km-gauge-pivot" cx="140" cy="130" r="2.5"/>
+        <path class="km-gauge-arc" d="${arc(180, 360)}" fill="none" stroke="url(#km-gauge-degrade)" stroke-width="15" stroke-linecap="round"/>
+        <path class="km-gauge-guide" d="${arc(180, 360, 79)}" fill="none" stroke="#81909a" stroke-width="2" stroke-linecap="round"/>
+        <polygon class="km-gauge-aiguille" points="140,47 133,76 147,76" transform="rotate(${angle} 140 130)" fill="var(--km-aiguille, #172d3e)" stroke="var(--km-aiguille-contour, #ffffff)" stroke-width="1.5" stroke-linejoin="round"/>
+        <circle class="km-gauge-pivot-anneau" cx="140" cy="130" r="7" fill="var(--km-pivot-anneau, #ffffff)" stroke="var(--km-pivot-contour, #172d3e)" stroke-width="2"/><circle class="km-gauge-pivot" cx="140" cy="130" r="2.5" fill="var(--km-pivot, #172d3e)"/>
       </svg>
       <p class="km-gauge-valeur">${label}</p>
       <ul class="km-gauge-legende" aria-label="Seuils de progression">
