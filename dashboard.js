@@ -145,11 +145,32 @@
   }
 
   function htmlProgressionGauge(change) {
-    if (change == null) return `<div class="km-gauge" aria-label="Progression semaine sur semaine non calculable"><p class="kpi-titre">Progression semaine sur semaine</p><p class="kpi-valeur">non calculable</p><p class="kpi-sous">Aucun kilométrage saisi la semaine précédente.</p></div>`;
+    if (change == null) return `<section class="km-gauge km-gauge-indisponible" aria-label="Progression semaine sur semaine non calculable"><p class="kpi-titre km-gauge-titre">Progression semaine sur semaine</p><p class="kpi-valeur km-gauge-valeur">non calculable</p><p class="kpi-sous">Aucun kilométrage saisi la semaine précédente.</p></section>`;
     const bounded = Math.max(-20, Math.min(20, change));
     const angle = (bounded + 20) * 180 / 40 - 90;
     const label = `${change > 0 ? "+" : ""}${change.toFixed(1).replace(".", ",")} %`;
-    return `<div class="km-gauge"><p class="kpi-titre">Progression semaine sur semaine</p><svg class="km-gauge-svg" viewBox="0 0 200 125" role="img" aria-label="Progression ${label}. Jaune sous 7,5 %, vert de 7,5 à 12,5 %, rouge au-dessus de 12,5 %. Aiguille bornée à moins 20 et plus 20 pour cent."><path class="km-gauge-jaune" d="M 26.9 70 A 76 76 0 0 1 160.7 41.8"/><path class="km-gauge-vert" d="M 160.7 41.8 A 76 76 0 0 1 174.6 59.0"/><path class="km-gauge-rouge" d="M 174.6 59.0 A 76 76 0 0 1 173.1 70"/><line class="km-gauge-aiguille" x1="100" y1="100" x2="100" y2="34" transform="rotate(${angle} 100 100)"/><circle class="km-gauge-pivot" cx="100" cy="100" r="5"/><text class="km-gauge-scale" x="17" y="91">−20 %</text><text class="km-gauge-scale" x="156" y="91">+20 %</text></svg><p class="km-gauge-valeur">${label}</p><p class="kpi-sous">Jaune &lt; 7,5 % · vert 7,5–12,5 % · rouge &gt; 12,5 %</p></div>`;
+    return `<section class="km-gauge" aria-label="Progression semaine sur semaine">
+      <p class="kpi-titre km-gauge-titre">Progression semaine sur semaine</p>
+      <svg class="km-gauge-svg" viewBox="0 0 280 178" role="img" aria-label="Progression ${label}. Échelle de moins 20 à plus 20 pour cent. Jaune sous 7,5 %, vert de 7,5 à 12,5 %, rouge au-dessus de 12,5 %.">
+        <defs>
+          <linearGradient id="km-gradient-jaune" x1="0" y1="0" x2="1" y2="0"><stop class="km-stop-jaune-debut" offset="0"/><stop class="km-stop-jaune-fin" offset="1"/></linearGradient>
+          <linearGradient id="km-gradient-vert" x1="0" y1="0" x2="1" y2="0"><stop class="km-stop-vert-debut" offset="0"/><stop class="km-stop-vert-fin" offset="1"/></linearGradient>
+          <linearGradient id="km-gradient-rouge" x1="0" y1="0" x2="1" y2="0"><stop class="km-stop-rouge-debut" offset="0"/><stop class="km-stop-rouge-fin" offset="1"/></linearGradient>
+        </defs>
+        <path class="km-gauge-arc km-gauge-arc-jaune" d="M 44 128 A 96 96 0 0 1 193.4 48.2"/>
+        <path class="km-gauge-arc km-gauge-arc-vert" d="M 193.4 48.2 A 96 96 0 0 1 219.8 74.8"/>
+        <path class="km-gauge-arc km-gauge-arc-rouge" d="M 219.8 74.8 A 96 96 0 0 1 236 128"/>
+        <line class="km-gauge-aiguille" x1="140" y1="128" x2="140" y2="48" transform="rotate(${angle} 140 128)"/>
+        <circle class="km-gauge-pivot-anneau" cx="140" cy="128" r="8"/><circle class="km-gauge-pivot" cx="140" cy="128" r="3"/>
+        <text class="km-gauge-scale km-gauge-scale-gauche" x="27" y="155">−20 %</text><text class="km-gauge-scale km-gauge-scale-droite" x="253" y="155">+20 %</text>
+      </svg>
+      <p class="km-gauge-valeur">${label}</p>
+      <ul class="km-gauge-legende" aria-label="Seuils de progression">
+        <li><span class="km-gauge-pastille km-gauge-pastille-jaune"></span><span>Jaune <strong>&lt; 7,5 %</strong></span></li>
+        <li><span class="km-gauge-pastille km-gauge-pastille-verte"></span><span>Vert <strong>7,5–12,5 %</strong></span></li>
+        <li><span class="km-gauge-pastille km-gauge-pastille-rouge"></span><span>Rouge <strong>&gt; 12,5 %</strong></span></li>
+      </ul>
+    </section>`;
   }
 
   function htmlGlobal(g, plan, journal) {
