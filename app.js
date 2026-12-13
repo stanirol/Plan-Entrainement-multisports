@@ -263,7 +263,7 @@ function htmlExercices(j) {
 
 function dureeReelle(data) {
   const n = Number(data?.dureeReelleMinutes);
-  return data?.dureeReelleMinutes != null && Number.isFinite(n) && n >= 0 && n <= 600 ? n : null;
+  return data?.dureeReelleMinutes != null && Number.isFinite(n) && n >= 0 && n <= 999 ? n : null;
 }
 function dplusReel(data) {
   const n = Number(data?.dplus);
@@ -271,7 +271,7 @@ function dplusReel(data) {
 }
 function distanceReelle(data) {
   const n = Number(data?.distanceReelleKm);
-  return data?.distanceReelleKm != null && Number.isFinite(n) && n >= 0 && n <= 999 ? n : null;
+  return data?.distanceReelleKm != null && Number.isFinite(n) && n >= 0 && n <= 999.9 && Number.isInteger(n * 10) ? n : null;
 }
 function htmlDureeReelle(j, data, prefix = "") {
   const total = j.exos.reduce((t, e) => t + e.duree, 0);
@@ -279,7 +279,7 @@ function htmlDureeReelle(j, data, prefix = "") {
   const reelle = dureeReelle(data), distance = distanceReelle(data), date = ecrireDate(j.date), courseAPied = TYPES_COURSE_A_PIED.has(j.type);
   const dplus = courseAPied ? dplusReel(data) : null;
   const prevu = courseAPied && Number.isInteger(Number(j.dplus)) && Number(j.dplus) > 0 ? Number(j.dplus) : null;
-  return `<div class="duree-reelle"><label for="${prefix}duree-reelle-${date}">Durée réelle (min)</label><input id="${prefix}duree-reelle-${date}" class="duree-reelle-input" type="number" min="0" max="600" step="1" inputmode="numeric" data-date="${date}" value="${reelle == null ? "" : reelle}" placeholder="${estimee}" aria-label="Durée réelle en minutes"><button type="button" class="petit enregistrer-duree" data-date="${date}">Enregistrer</button>${reelle == null ? "" : `<span class="duree-reelle-affichee">Durée réelle : ${reelle} min</span>`}<button type="button" class="petit effacer-duree" data-date="${date}" ${reelle == null ? "disabled" : ""}>Effacer</button><label for="${prefix}distance-reelle-${date}">Distance réelle (km)</label><input id="${prefix}distance-reelle-${date}" class="distance-reelle-input" type="number" min="0" max="999" step="any" inputmode="decimal" data-date="${date}" value="${distance == null ? "" : distance}" aria-label="Distance réelle en kilomètres"><button type="button" class="petit enregistrer-distance" data-date="${date}">Enregistrer</button>${distance == null ? "" : `<span class="distance-reelle-affichee">Distance réelle : ${distance} km</span>`}<button type="button" class="petit effacer-distance" data-date="${date}" ${distance == null ? "disabled" : ""}>Effacer</button>${courseAPied ? `<label for="${prefix}dplus-reel-${date}">Dénivelé positif réel (m)</label><input id="${prefix}dplus-reel-${date}" class="dplus dplus-reel-input" type="number" min="0" max="9999" step="1" inputmode="numeric" data-date="${date}" value="${dplus == null ? "" : dplus}" aria-label="Dénivelé positif réel en mètres" aria-describedby="${prefix}aide-dplus-${date}"><button type="button" class="petit enregistrer-dplus" data-date="${date}">Enregistrer</button>${prevu == null ? "" : `<span class="dplus-prevu">D+ prévu : ${prevu} m</span>`}${dplus == null ? "" : `<span class="dplus-affiche">D+ réel : ${dplus} m</span>`}<small class="aide-dplus" id="${prefix}aide-dplus-${date}">D+ : dénivelé positif cumulé, soit la somme des montées. Valeur réelle optionnelle, entière, de 0 à 9 999 m.</small><button type="button" class="petit effacer-dplus" data-date="${date}" ${dplus == null ? "disabled" : ""}>Effacer</button>` : ""}</div>`;
+  return `<div class="duree-reelle"><label for="${prefix}duree-reelle-${date}">Durée réelle (min)</label><input id="${prefix}duree-reelle-${date}" class="duree-reelle-input" type="number" min="0" max="999" step="1" inputmode="numeric" data-date="${date}" value="${reelle == null ? "" : reelle}" placeholder="${estimee}" aria-label="Durée réelle en minutes">${reelle == null ? "" : `<span class="duree-reelle-affichee">Durée réelle : ${reelle} min</span>`}<button type="button" class="petit effacer-duree" data-date="${date}" ${reelle == null ? "disabled" : ""}>Effacer</button><label for="${prefix}distance-reelle-${date}">Kilométrage réalisé (km)</label><input id="${prefix}distance-reelle-${date}" class="distance-reelle-input" type="number" min="0" max="999.9" step="0.1" inputmode="decimal" data-date="${date}" value="${distance == null ? "" : distance}" aria-label="Kilométrage réalisé en kilomètres">${distance == null ? "" : `<span class="distance-reelle-affichee">${distance.toFixed(1).replace(".", ",")} km</span>`}<button type="button" class="petit effacer-distance" data-date="${date}" ${distance == null ? "disabled" : ""}>Effacer</button>${courseAPied ? `<label for="${prefix}dplus-reel-${date}">Dénivelé positif réel (m)</label><input id="${prefix}dplus-reel-${date}" class="dplus dplus-reel-input" type="number" min="0" max="9999" step="1" inputmode="numeric" data-date="${date}" value="${dplus == null ? "" : dplus}" aria-label="Dénivelé positif réel en mètres" aria-describedby="${prefix}aide-dplus-${date}">${prevu == null ? "" : `<span class="dplus-prevu">D+ prévu : ${prevu} m</span>`}${dplus == null ? "" : `<span class="dplus-affiche">D+ réel : ${dplus} m</span>`}<small class="aide-dplus" id="${prefix}aide-dplus-${date}">D+ : dénivelé positif cumulé, soit la somme des montées. Valeur réelle optionnelle, entière, de 0 à 9 999 m.</small><button type="button" class="petit effacer-dplus" data-date="${date}" ${dplus == null ? "disabled" : ""}>Effacer</button>` : ""}</div>`;
 }
 function htmlJour(j, semaine) {
   const info = TYPES[j.type], data = statutJour(j);
@@ -460,8 +460,7 @@ function afficherAujourdhui() {
   const hiitsAuj=Object.entries(journal).filter(([k,v])=>v?.sportLibre==="hiit"&&k.split("|")[1]===date);
   const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
   const douleursAuj=douleurs[jour.cle]||[];
-  const selecteurHiitCourse=TYPES_COURSE_A_PIED.has(jour.type)?`<article class="hiit-card hiit-course-chooser"><h4>⚡ Choisir un protocole HIIT</h4><label for="auj-vue-course-protocole">Protocole course à pied<select id="auj-vue-course-protocole"><option value="">Sélectionner un protocole</option>${(window.HIITUI?.courseProtocols?.()||[]).map(s=>`<option value="${esc(s.id)}">${esc(s.nom)} · ${esc(({debutant:"Débutant",intermediaire:"Intermédiaire",avance:"Avancé"})[s.niveau]||s.niveau)}</option>`).join("")}</select></label></article>`:"";
-  contenu.innerHTML = `${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}${selecteurHiitCourse}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.manquee ? '<p class="badge-reportee">↪ Cette séance sera reportée au prochain créneau compatible.</p>' : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
+  contenu.innerHTML = `${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-")}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.manquee ? '<p class="badge-reportee">↪ Cette séance sera reportée au prochain créneau compatible.</p>' : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
   $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
   contenu.querySelectorAll(".choix-forme").forEach(b=>b.addEventListener("click",()=>{applyFormeJour(date,b.dataset.forme,jour);afficherAujourdhui();}));
   $("forme-reset")?.addEventListener("click",()=>{delete formeJour[date];sauverFormeDouleurs();afficherAujourdhui();});
@@ -471,8 +470,7 @@ function afficherAujourdhui() {
   contenu.addEventListener("change",e=>{if(e.target.matches(".raison-auj")){const entree=entreeJour(jour);entree.raison=e.target.value;sauverJournal();}});
   $("auj-etirements")?.addEventListener("click",()=>{$("espace-etirements").hidden=false; $("espace-etirements").open=true; $("espace-etirements").scrollIntoView({behavior:"smooth"});});
   $("auj-nage")?.addEventListener("click",()=>{$("nage-date").value=date; $("dialog-nage").showModal();});
-  $("auj-vue-course-protocole")?.addEventListener("change",e=>{const action=$("auj-hiit"),selected=e.target.selectedOptions[0];if(action)action.textContent=e.target.value?`⚡ J'ai fait du HIIT · ${selected.textContent.split(" · ")[0]}`:"⚡ J'ai fait du HIIT";});
-  $("auj-hiit")?.addEventListener("click",()=>ouvrirHiitForm(date,$("auj-vue-course-protocole")?.value||""));
+  $("auj-hiit")?.addEventListener("click",()=>ouvrirHiitForm(date));
   $("auj-douleur")?.addEventListener("click",()=>ouvrirDialogDouleur(jour.cle,date));
   contenu.querySelectorAll("[data-auj-douleur-supprimer]").forEach(b=>b.addEventListener("click",()=>supprimerDouleur(jour.cle,Number(b.dataset.aujDouleurSupprimer))));
 }
@@ -792,7 +790,7 @@ document.addEventListener("DOMContentLoaded", () => {
   [$("plan"),$("auj-contenu")].filter(Boolean).forEach(zone=>zone.addEventListener("change",e=>{if(!e.target.matches(".saisie-rpe"))return;const j=plan.flatMap(s=>s.jours).find(x=>ecrireDate(x.date)===e.target.dataset.date);if(!j)return;const n=Number(e.target.value);if(e.target.value==="")delete entreeJour(j).rpe;else if(Number.isInteger(n)&&n>=1&&n<=10)entreeJour(j).rpe=n;sauverJournal();window.dispatchEvent(new Event("plan-data-changed"));}));
   configTabs(); configEtirementsNavigation(); afficherAujourdhui(); document.querySelectorAll('[data-hiit-enable]').forEach(b=>b.hidden=cfg?.hiitActive===true);
   window.addEventListener("plan-data-changed",()=>{clearTimeout(window.__aujT);window.__aujT=setTimeout(afficherAujourdhui,200);});
-  [$("comptes"), $("reglages"), $("espace-etirements"), $("hiit-catalogue-aujourdhui"), $("hiit-catalogue-compte"), $("dashboard")].forEach(section => {
+  [$("comptes"), $("reglages"), $("espace-etirements"), $("hiit-catalogue-compte"), $("dashboard")].forEach(section => {
     const titre = section?.querySelector(":scope > summary");
     if (!titre) return;
     const synchroniser = () => titre.setAttribute("aria-expanded", String(section.open));
@@ -880,22 +878,22 @@ document.addEventListener("DOMContentLoaded", () => {
     const date = input.dataset.date;
     const j = plan.flatMap(s => s.jours).find(x => ecrireDate(x.date) === date);
     if (!j) return;
-    const raw = input.value.trim(), data = entreeJour(j);
+    const raw = input.value.trim(), data = entreeJour(j); input.setCustomValidity("");
     if (raw === "") { delete data.dureeReelleMinutes; delete data.dureeReelleManuelle; }
     else {
       const n = Number(raw);
-      if (!Number.isInteger(n) || n < 0 || n > 600) {
-        input.setCustomValidity("Saisis une durée entière de 0 à 600 minutes."); input.reportValidity(); return;
+      if (!Number.isInteger(n) || n < 0 || n > 999) {
+        input.setCustomValidity("Saisis une durée entière de 0 à 999 minutes."); input.reportValidity(); return;
       }
       input.setCustomValidity(""); data.dureeReelleMinutes = n; data.dureeReelleManuelle = true;
     }
-    sauverJournal();
-    if (rafraichir) requestAnimationFrame(() => afficher());
+    sauverJournal(); window.dispatchEvent(new Event("dashboard-data-changed"));
+    if (rafraichir) { window.dispatchEvent(new Event("plan-data-changed")); requestAnimationFrame(() => afficher()); }
   }
   function enregistrerDplusManuel(input, rafraichir = true) {
     const date = input.dataset.date, j = plan.flatMap(s => s.jours).find(x => ecrireDate(x.date) === date);
     if (!j || !TYPES_COURSE_A_PIED.has(j.type)) return;
-    const raw = input.value.trim(), data = entreeJour(j);
+    const raw = input.value.trim(), data = entreeJour(j); input.setCustomValidity("");
     if (raw === "") delete data.dplus;
     else {
       const n = Number(raw);
@@ -904,29 +902,35 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       input.setCustomValidity(""); data.dplus = n;
     }
-    sauverJournal();
-    if (rafraichir) requestAnimationFrame(() => afficher());
+    sauverJournal(); window.dispatchEvent(new Event("dashboard-data-changed"));
+    if (rafraichir) { window.dispatchEvent(new Event("plan-data-changed")); requestAnimationFrame(() => afficher()); }
   }
   function enregistrerDistanceManuelle(input, rafraichir = true) {
     const date = input.dataset.date, j = plan.flatMap(s => s.jours).find(x => ecrireDate(x.date) === date);
     if (!j || j.type === "repos") return;
-    const raw = input.value.trim(), data = entreeJour(j);
+    const raw = input.value.trim(), data = entreeJour(j); input.setCustomValidity("");
     if (raw === "") delete data.distanceReelleKm;
-    else { const n = Number(raw); if (!Number.isFinite(n) || n < 0 || n > 999) { input.setCustomValidity("Saisis une distance de 0 à 999 km."); input.reportValidity(); return; } input.setCustomValidity(""); data.distanceReelleKm = n; }
-    sauverJournal(); window.dispatchEvent(new Event("plan-data-changed"));
-    if (rafraichir) requestAnimationFrame(() => afficher());
+    else { const n = Number(raw); if (!Number.isFinite(n) || n < 0 || n > 999.9 || !Number.isInteger(n * 10)) { input.setCustomValidity("Saisis une distance à une décimale, de 0 à 999,9 km."); input.reportValidity(); return; } input.setCustomValidity(""); data.distanceReelleKm = n; }
+    sauverJournal(); window.dispatchEvent(new Event("dashboard-data-changed"));
+    if (rafraichir) { window.dispatchEvent(new Event("plan-data-changed")); requestAnimationFrame(() => afficher()); }
   }
   [$("plan"), $("auj-contenu")].filter(Boolean).forEach(zone => {
     zone.addEventListener("click", e => {
-      const b = e.target.closest(".enregistrer-duree,.effacer-duree,.enregistrer-dplus,.effacer-dplus,.enregistrer-distance,.effacer-distance"); if (!b) return;
-      const estDplus = b.matches(".enregistrer-dplus,.effacer-dplus"), estDistance = b.matches(".enregistrer-distance,.effacer-distance");
+      const b = e.target.closest(".effacer-duree,.effacer-dplus,.effacer-distance"); if (!b) return;
+      const estDplus = b.matches(".effacer-dplus"), estDistance = b.matches(".effacer-distance");
       const sel = estDplus ? ".dplus-reel-input" : estDistance ? ".distance-reelle-input" : ".duree-reelle-input";
       const input = zone.querySelector(`${sel}[data-date="${b.dataset.date}"]`); if (!input) return;
-      if (b.matches(".effacer-duree,.effacer-dplus,.effacer-distance")) input.value = "";
+      input.value = "";
       if (estDplus) enregistrerDplusManuel(input); else if (estDistance) enregistrerDistanceManuelle(input); else enregistrerDureeManuelle(input);
     });
-    zone.addEventListener("change", e => { if (e.target.matches(".duree-reelle-input")) enregistrerDureeManuelle(e.target); if(e.target.matches(".dplus-reel-input")) enregistrerDplusManuel(e.target); if(e.target.matches(".distance-reelle-input")) enregistrerDistanceManuelle(e.target); });
-    zone.addEventListener("focusout", e => { if (e.target.matches(".duree-reelle-input")) enregistrerDureeManuelle(e.target); if (e.target.matches(".dplus-reel-input")) enregistrerDplusManuel(e.target); if (e.target.matches(".distance-reelle-input")) enregistrerDistanceManuelle(e.target); });
+    const autosaveReel = (e, repaint) => {
+      const input = e.target;
+      if (input.matches(".duree-reelle-input")) enregistrerDureeManuelle(input, repaint);
+      else if (input.matches(".dplus-reel-input")) enregistrerDplusManuel(input, repaint);
+      else if (input.matches(".distance-reelle-input")) enregistrerDistanceManuelle(input, repaint);
+    };
+    zone.addEventListener("change", e => autosaveReel(e, true));
+    zone.addEventListener("focusout", e => autosaveReel(e, true));
   });
 
   $("plan").addEventListener("input", e => {

@@ -134,7 +134,7 @@
     let total = 0, current = 0, previous = 0;
     Object.entries(journal || {}).forEach(([key, data]) => {
       const n = Number(data?.distanceReelleKm);
-      if (data?.distanceReelleKm == null || !Number.isFinite(n) || n < 0 || n > 999) return;
+      if (data?.distanceReelleKm == null || !Number.isFinite(n) || n < 0 || n > 999.9 || !Number.isInteger(n * 10)) return;
       const found = key.match(/^extra\|(\d{4}-\d{2}-\d{2})\|/)?.[1] ||
         (key.match(/(?:^|\|)(\d{4}-\d{2}-\d{2})(?:\||$)/) || [])[1];
       total += n;
@@ -243,6 +243,10 @@
   document.addEventListener("DOMContentLoaded", () => {
     rendre();
     window.addEventListener("plan-data-changed", () => {
+      clearTimeout(window.__dashT);
+      window.__dashT = setTimeout(rendre, 250);
+    });
+    window.addEventListener("dashboard-data-changed", () => {
       clearTimeout(window.__dashT);
       window.__dashT = setTimeout(rendre, 250);
     });
