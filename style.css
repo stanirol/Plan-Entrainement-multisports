@@ -978,3 +978,16 @@ main { scroll-padding-bottom:100px; }
   #plan .semaine > .hiit-semaine-wrap select { color:#e6efe9; background:#14201b; border-color:#708779; }
   #plan .semaine > .bilan, #plan .semaine > .bilan strong { color:#e6efe9; background:#202a38; border-color:#4c617d; }
 }
+
+/* Distance réelle et cadran de progression kilométrique */
+.distance-reelle-affichee { font-weight:700; color:var(--foret,#17664f); }
+.km-gauge { background:#fff; border:1px solid #dce8dc; border-radius:12px; padding:12px; min-width:0; text-align:center; }
+.km-gauge-svg { display:block; width:min(100%,220px); height:auto; margin:0 auto; overflow:visible; }
+.km-gauge-svg path { fill:none; stroke-width:13; stroke-linecap:butt; }
+.km-gauge-jaune { stroke:#e8c547; }
+.km-gauge-vert { stroke:#31966b; }
+.km-gauge-rouge { stroke:#cf5148; }
+.km-gauge-aiguille { stroke:#243b32; stroke-width:3; stroke-linecap:round; }
+.km-gauge-pivot { fill:#243b32; }
+.km-gauge-scale { fill:#49685a; font-size:9px; }
+.km-gauge-valeur { margin:0; color:#163a30; font-weight:800; font-size:1.3em; font-variant-numeric:tabular-nums; }

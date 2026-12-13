@@ -124,8 +124,37 @@
   }
   window.DashboardAverage = { calculate: moyenneParSemainePassees };
 
-  function htmlGlobal(g, plan) {
+  function distanceStats(journal, today = new Date()) {
+    const now = toDate(today);
+    const weekday = (now.getDay() + 6) % 7;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekday, 12);
+    const previousMonday = new Date(monday); previousMonday.setDate(previousMonday.getDate() - 7);
+    const nextMonday = new Date(monday); nextMonday.setDate(nextMonday.getDate() + 7);
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    let total = 0, current = 0, previous = 0;
+    Object.entries(journal || {}).forEach(([key, data]) => {
+      const n = Number(data?.distanceReelleKm);
+      if (data?.distanceReelleKm == null || !Number.isFinite(n) || n < 0 || n > 999) return;
+      const found = key.match(/^extra\|(\d{4}-\d{2}-\d{2})\|/)?.[1] ||
+        (key.match(/(?:^|\|)(\d{4}-\d{2}-\d{2})(?:\||$)/) || [])[1];
+      total += n;
+      if (found && found >= iso(monday) && found < iso(nextMonday)) current += n;
+      else if (found && found >= iso(previousMonday) && found < iso(monday)) previous += n;
+    });
+    return { total, current, previous, change: previous === 0 ? null : (current - previous) / previous * 100 };
+  }
+
+  function htmlProgressionGauge(change) {
+    if (change == null) return `<div class="km-gauge" aria-label="Progression semaine sur semaine non calculable"><p class="kpi-titre">Progression semaine sur semaine</p><p class="kpi-valeur">non calculable</p><p class="kpi-sous">Aucun kilométrage saisi la semaine précédente.</p></div>`;
+    const bounded = Math.max(-20, Math.min(20, change));
+    const angle = (bounded + 20) * 180 / 40 - 90;
+    const label = `${change > 0 ? "+" : ""}${change.toFixed(1).replace(".", ",")} %`;
+    return `<div class="km-gauge"><p class="kpi-titre">Progression semaine sur semaine</p><svg class="km-gauge-svg" viewBox="0 0 200 125" role="img" aria-label="Progression ${label}. Jaune sous 7,5 %, vert de 7,5 à 12,5 %, rouge au-dessus de 12,5 %. Aiguille bornée à moins 20 et plus 20 pour cent."><path class="km-gauge-jaune" d="M 26.9 70 A 76 76 0 0 1 160.7 41.8"/><path class="km-gauge-vert" d="M 160.7 41.8 A 76 76 0 0 1 174.6 59.0"/><path class="km-gauge-rouge" d="M 174.6 59.0 A 76 76 0 0 1 173.1 70"/><line class="km-gauge-aiguille" x1="100" y1="100" x2="100" y2="34" transform="rotate(${angle} 100 100)"/><circle class="km-gauge-pivot" cx="100" cy="100" r="5"/><text class="km-gauge-scale" x="17" y="91">−20 %</text><text class="km-gauge-scale" x="156" y="91">+20 %</text></svg><p class="km-gauge-valeur">${label}</p><p class="kpi-sous">Jaune &lt; 7,5 % · vert 7,5–12,5 % · rouge &gt; 12,5 %</p></div>`;
+  }
+
+  function htmlGlobal(g, plan, journal) {
     const t = g.totaux;
+    const km = distanceStats(journal);
     const regularite = pct(t.faites, t.seances);
     const volume = fmtMin(t.realise / 60);
     const prevu = fmtMin(t.prevu / 60);
@@ -141,6 +170,9 @@
       ${carteKpi("Moyenne par semaine", fmtMin(moyennePassees.minutes), moyennePassees.count ? `${moyennePassees.count} semaine(s) passée(s) du programme` : "Aucune semaine passée du programme")}
       ${carteKpi("Meilleure série", `${g.serieMax} sem.`, "semaines consécutives actives")}
       ${carteKpi("Séances manquées", t.manquees, t.manquees ? "pense aux reports" : "aucune, bravo")}
+      ${carteKpi("Kilométrage total", `${km.total.toFixed(1).replace(".", ",")} km`, "somme des distances réelles saisies")}
+      ${carteKpi("Kilométrage de la semaine", `${km.current.toFixed(1).replace(".", ",")} km`, "du lundi au dimanche")}
+      ${htmlProgressionGauge(km.change)}
       ${carteKpi("Dénivelé cumulé", `${t.dplus} m`, "D+ réel saisi sur les sorties course à pied")}
       ${carteKpi("Étirements", `${t.etirementsFaits} j`, "jours validés")}
       ${carteKpi("Natation libre", `${t.nagesLibres} · ${fmtMin(t.dureeNages)}`, "séances hors plan")}
@@ -193,7 +225,7 @@
         <button role="tab" data-dash="global" class="actif" aria-selected="true">Vue d'ensemble</button>
         <button role="tab" data-dash="semaines" aria-selected="false">Par semaine</button>
       </div>
-      <div id="dash-panneau-global" class="dash-panneau">${htmlGlobal(g, plan)}</div>
+      <div id="dash-panneau-global" class="dash-panneau">${htmlGlobal(g, plan, journal)}</div>
       <div id="dash-panneau-semaines" class="dash-panneau cache">${htmlSemaines(g)}</div>`;
     contenu.querySelectorAll("[data-dash]").forEach(b => {
       b.addEventListener("click", () => {
