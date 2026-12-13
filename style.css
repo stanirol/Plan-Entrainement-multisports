@@ -979,51 +979,50 @@ main { scroll-padding-bottom:100px; }
   #plan .semaine > .bilan, #plan .semaine > .bilan strong { color:#e6efe9; background:#202a38; border-color:#4c617d; }
 }
 
-/* Distance réelle et cadran de progression kilométrique — édition v62 */
+/* Cadran de progression hebdomadaire — v63 */
 .distance-reelle-affichee { font-weight:700; color:var(--foret,#17664f); }
 .km-gauge {
-  --km-encre:#17392e; --km-muted:#65766c; --km-card:#fbfdfb; --km-border:#d8e4db;
-  min-width:0; padding:18px 16px 15px; overflow:hidden; position:relative;
+  --km-encre:#172d3e; --km-muted:#526271; --km-card:#fff; --km-border:#d8e1e7;
+  min-width:0; padding:17px 16px 15px; overflow:hidden; position:relative;
   border:1px solid var(--km-border); border-radius:16px; text-align:center;
-  background:radial-gradient(ellipse at 50% 0%,#eef6ed 0,transparent 62%),var(--km-card);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 5px 18px rgba(31,65,47,.045);
+  background:linear-gradient(180deg,#fff 0%,#fbfcfd 100%);
+  box-shadow:inset 0 1px 0 #fff,0 5px 18px rgba(24,48,66,.055);
 }
-.km-gauge-titre { margin:0 0 2px; color:#68796e; font-size:.66rem; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
-.km-gauge-svg { display:block; width:min(100%,300px); height:auto; margin:-2px auto -3px; overflow:visible; }
-.km-gauge-arc { fill:none; stroke-width:12; stroke-linecap:butt; }
-.km-gauge-arc-jaune { stroke:url(#km-gradient-jaune); }
-.km-gauge-arc-vert { stroke:url(#km-gradient-vert); }
-.km-gauge-arc-rouge { stroke:url(#km-gradient-rouge); }
-.km-stop-jaune-debut { stop-color:#f6dc72; } .km-stop-jaune-fin { stop-color:#e4b536; }
-.km-stop-vert-debut { stop-color:#55b582; } .km-stop-vert-fin { stop-color:#18724d; }
-.km-stop-rouge-debut { stop-color:#ec967c; } .km-stop-rouge-fin { stop-color:#bd493c; }
-.km-gauge-aiguille { stroke:#233d32; stroke-width:2.5; stroke-linecap:round; filter:drop-shadow(0 1px 1px rgba(23,57,46,.24)); }
-.km-gauge-pivot-anneau { fill:var(--km-card); stroke:#233d32; stroke-width:2.5; }
-.km-gauge-pivot { fill:#233d32; }
-.km-gauge-scale { fill:var(--km-muted); font-size:10px; font-family:inherit; font-weight:700; }
-.km-gauge-scale-gauche { text-anchor:start; } .km-gauge-scale-droite { text-anchor:end; }
-.km-gauge-valeur { margin:-2px 0 8px; color:var(--km-encre); font-size:clamp(1.9rem,5vw,2.55rem); line-height:1; letter-spacing:-.055em; font-weight:850; font-variant-numeric:tabular-nums; }
-.km-gauge-legende { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; list-style:none; padding:0; margin:0; color:var(--km-muted); text-align:left; font-size:.68rem; line-height:1.35; }
-.km-gauge-legende li { display:flex; align-items:flex-start; gap:6px; min-width:0; }
-.km-gauge-legende strong { display:block; color:var(--km-encre); font-size:.71rem; font-variant-numeric:tabular-nums; }
-.km-gauge-pastille { flex:0 0 7px; width:7px; height:7px; margin-top:3px; border-radius:50%; }
-.km-gauge-pastille-jaune { background:#d7a621; } .km-gauge-pastille-verte { background:#23895a; } .km-gauge-pastille-rouge { background:#c84e40; }
+.km-gauge-titre { margin:0 0 2px; color:#526271; font-size:.68rem; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
+.km-gauge-svg { display:block; width:min(100%,300px); height:auto; margin:0 auto -1px; overflow:visible; }
+.km-gauge-arc { fill:none; stroke-width:15; }
+.km-gauge-arc-debut, .km-gauge-arc-fin { stroke-linecap:round; }
+.km-gauge-arc-vert-fonce { stroke:#14563f; }
+.km-gauge-arc-vert { stroke:#27834e; }
+.km-gauge-arc-jaune { stroke:#d4a71e; }
+.km-gauge-arc-orange { stroke:#e58a2e; }
+.km-gauge-arc-rouge-fonce { stroke:#a93132; }
+.km-gauge-guide { fill:none; stroke:#243b53; stroke-width:2; stroke-linecap:round; }
+.km-gauge-aiguille { fill:#243b53; stroke:#fff; stroke-width:1.5; stroke-linejoin:round; filter:drop-shadow(0 1px 1px rgba(17,39,57,.2)); }
+.km-gauge-pivot-anneau { fill:#fff; stroke:#243b53; stroke-width:2; }
+.km-gauge-pivot { fill:#243b53; }
+.km-gauge-valeur { margin:0 0 11px; color:var(--km-encre); font-size:clamp(1.95rem,5vw,2.55rem); line-height:1; letter-spacing:-.05em; font-weight:850; font-variant-numeric:tabular-nums; }
+.km-gauge-legende { display:grid; grid-template-columns:1fr; gap:7px; width:max-content; max-width:100%; list-style:none; padding:0; margin:0 auto; color:var(--km-encre); text-align:left; font-size:.78rem; line-height:1.35; }
+.km-gauge-legende li { display:flex; align-items:center; gap:9px; min-width:0; }
+.km-gauge-legende strong { color:#172d3e; font-size:.8rem; font-variant-numeric:tabular-nums; }
+.km-gauge-pastille { flex:0 0 10px; width:10px; height:10px; border-radius:50%; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); }
+.km-gauge-pastille-jaune { background:#c99b16; }
+.km-gauge-pastille-verte { background:#23804d; }
+.km-gauge-pastille-rouge { background:#b63832; }
 .km-gauge-indisponible { display:flex; flex-direction:column; justify-content:center; min-height:210px; }
 .km-gauge-indisponible .km-gauge-valeur { margin:16px 0 8px; font-size:1.35rem; letter-spacing:-.02em; }
 .km-gauge-indisponible .kpi-sous { margin:0; color:var(--km-muted); }
 @media(max-width:520px) {
   .km-gauge { padding:15px 12px 13px; }
-  .km-gauge-legende { gap:3px; font-size:.62rem; }
-  .km-gauge-legende li { gap:4px; }
-  .km-gauge-legende strong { font-size:.66rem; }
+  .km-gauge-legende { font-size:.76rem; }
 }
 @media(prefers-color-scheme:dark) {
-  .km-gauge { --km-encre:#e5efe8; --km-muted:#b0c1b6; --km-card:#1b2922; --km-border:#3d5547; background:radial-gradient(ellipse at 50% 0%,#263b2e 0,transparent 65%),var(--km-card); box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 5px 18px rgba(0,0,0,.14); }
-  .km-gauge-titre { color:#b3c6b8; }
-  .km-gauge-aiguille { stroke:#edf6ef; }
-  .km-gauge-pivot-anneau { fill:var(--km-card); stroke:#edf6ef; }
-  .km-gauge-pivot { fill:#edf6ef; }
-  .km-stop-jaune-debut { stop-color:#ffe88c; } .km-stop-jaune-fin { stop-color:#d6a92c; }
-  .km-stop-vert-debut { stop-color:#6bd39a; } .km-stop-vert-fin { stop-color:#2c9b68; }
-  .km-stop-rouge-debut { stop-color:#ffa08a; } .km-stop-rouge-fin { stop-color:#d45b4e; }
+  .km-gauge { --km-encre:#e5edf2; --km-muted:#b2c0c9; --km-card:#1b2933; --km-border:#3b4d58; background:linear-gradient(180deg,#22333e 0%,#1b2933 100%); box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 5px 18px rgba(0,0,0,.14); }
+  .km-gauge-titre { color:#b2c0c9; }
+  .km-gauge-guide { stroke:#d6e3eb; }
+  .km-gauge-aiguille { fill:#d6e3eb; stroke:#1b2933; }
+  .km-gauge-pivot-anneau { fill:#1b2933; stroke:#d6e3eb; }
+  .km-gauge-pivot { fill:#d6e3eb; }
+  .km-gauge-legende strong { color:#e5edf2; }
+  .km-gauge-pastille { box-shadow:inset 0 0 0 1px rgba(255,255,255,.24); }
 }
