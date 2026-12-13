@@ -979,7 +979,7 @@ main { scroll-padding-bottom:100px; }
   #plan .semaine > .bilan, #plan .semaine > .bilan strong { color:#e6efe9; background:#202a38; border-color:#4c617d; }
 }
 
-/* Cadran de progression hebdomadaire — v63 */
+/* Cadran de progression hebdomadaire — v64 */
 .distance-reelle-affichee { font-weight:700; color:var(--foret,#17664f); }
 .km-gauge {
   --km-encre:#172d3e; --km-muted:#526271; --km-card:#fff; --km-border:#d8e1e7;
@@ -990,13 +990,7 @@ main { scroll-padding-bottom:100px; }
 }
 .km-gauge-titre { margin:0 0 2px; color:#526271; font-size:.68rem; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
 .km-gauge-svg { display:block; width:min(100%,300px); height:auto; margin:0 auto -1px; overflow:visible; }
-.km-gauge-arc { fill:none; stroke-width:15; }
-.km-gauge-arc-debut, .km-gauge-arc-fin { stroke-linecap:round; }
-.km-gauge-arc-vert-fonce { stroke:#14563f; }
-.km-gauge-arc-vert { stroke:#27834e; }
-.km-gauge-arc-jaune { stroke:#d4a71e; }
-.km-gauge-arc-orange { stroke:#e58a2e; }
-.km-gauge-arc-rouge-fonce { stroke:#a93132; }
+.km-gauge-arc { fill:none; stroke:url(#km-gauge-degrade); stroke-width:15; stroke-linecap:round; }
 .km-gauge-guide { fill:none; stroke:#243b53; stroke-width:2; stroke-linecap:round; }
 .km-gauge-aiguille { fill:#243b53; stroke:#fff; stroke-width:1.5; stroke-linejoin:round; filter:drop-shadow(0 1px 1px rgba(17,39,57,.2)); }
 .km-gauge-pivot-anneau { fill:#fff; stroke:#243b53; stroke-width:2; }

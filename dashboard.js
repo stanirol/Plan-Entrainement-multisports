@@ -145,16 +145,20 @@
   }
 
   function htmlProgressionGauge(change) {
-    if (change == null) return `<section class="km-gauge km-gauge-indisponible" aria-label="Progression semaine sur semaine non calculable"><p class="kpi-titre km-gauge-titre">Progression semaine sur semaine</p><p class="kpi-valeur km-gauge-valeur">non calculable</p><p class="kpi-sous">Aucun kilométrage saisi la semaine précédente.</p></section>`;
-    const bounded = Math.max(-20, Math.min(20, change));
-    const angle = bounded * 90 / 20;
-    const label = `${change > 0 ? "+" : ""}${change.toFixed(1).replace(".", ",")} %`;
+    if (change == null || !Number.isFinite(Number(change))) return `<section class="km-gauge km-gauge-indisponible" aria-label="Progression semaine sur semaine non calculable"><p class="kpi-titre km-gauge-titre">Progression semaine sur semaine</p><p class="kpi-valeur km-gauge-valeur">non calculable</p><p class="kpi-sous">Aucun kilométrage saisi la semaine précédente.</p></section>`;
+    const valeur = Number(change);
+    const borne = Math.max(-20, Math.min(20, valeur));
+    // Axe ordonné en trois plages : les bornes sont conservées, et la plage verte
+    // (7,5–12,5 %) occupe le centre visuel du cadran.
+    const anglePourcentage = v => {
+      if (v <= 7.5) return -90 + (v + 20) / 27.5 * 75;
+      if (v <= 12.5) return -15 + (v - 7.5) / 5 * 30;
+      return 15 + (v - 12.5) / 7.5 * 75;
+    };
+    const angle = anglePourcentage(borne);
+    const label = `${valeur > 0 ? "+" : ""}${valeur.toFixed(1).replace(".", ",")} %`;
     const labelAccessible = label.replace("−", "moins ").replace("+", "plus ");
     const cx = 140, cy = 130, radius = 96;
-    const point = degrees => {
-      const radians = degrees * Math.PI / 180;
-      return [cx + radius * Math.cos(radians), cy + radius * Math.sin(radians)];
-    };
     const arc = (from, to, r = radius) => {
       const arcPoint = degrees => {
         const radians = degrees * Math.PI / 180;
@@ -163,14 +167,20 @@
       const [x1, y1] = arcPoint(from), [x2, y2] = arcPoint(to);
       return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
     };
-    const segments = ["vert-fonce", "vert", "jaune", "orange", "rouge-fonce"];
-    const bands = segments.map((color, i) =>
-      `<path class="km-gauge-arc km-gauge-arc-${color}${i === 0 ? " km-gauge-arc-debut" : ""}${i === segments.length - 1 ? " km-gauge-arc-fin" : ""}" d="${arc(180 + i * 36, 180 + (i + 1) * 36)}"/>`
-    ).join("");
+    const angleSeuilBas = anglePourcentage(7.5) + 270;
+    const angleSeuilHaut = anglePourcentage(12.5) + 270;
+    const xSeuilBas = cx + radius * Math.cos(angleSeuilBas * Math.PI / 180);
+    const xSeuilHaut = cx + radius * Math.cos(angleSeuilHaut * Math.PI / 180);
+    const pos = x => ((x - (cx - radius)) / (radius * 2) * 100).toFixed(2);
     return `<section class="km-gauge" aria-label="Progression semaine sur semaine">
       <p class="km-gauge-titre">Progression semaine sur semaine</p>
       <svg class="km-gauge-svg" viewBox="0 0 280 166" role="img" aria-label="Progression ${labelAccessible}. Aiguille bornée à moins 20 ou plus 20 pour cent. Seuils : jaune sous 7,5 %, vert de 7,5 à 12,5 %, rouge au-dessus de 12,5 %.">
-        ${bands}
+        <defs><linearGradient id="km-gauge-degrade" x1="${cx-radius}" y1="${cy}" x2="${cx+radius}" y2="${cy}" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#d4a71e"/><stop offset="${Math.max(0, Number(pos(xSeuilBas))-4).toFixed(2)}%" stop-color="#d4a71e"/>
+          <stop offset="${pos(xSeuilBas)}%" stop-color="#27834e"/><stop offset="${pos(xSeuilHaut)}%" stop-color="#27834e"/>
+          <stop offset="${Math.min(100, Number(pos(xSeuilHaut))+4).toFixed(2)}%" stop-color="#a93132"/><stop offset="100%" stop-color="#a93132"/>
+        </linearGradient></defs>
+        <path class="km-gauge-arc" d="${arc(180, 360)}"/>
         <path class="km-gauge-guide" d="${arc(180, 360, 79)}"/>
         <polygon class="km-gauge-aiguille" points="140,47 133,76 147,76" transform="rotate(${angle} 140 130)"/>
         <circle class="km-gauge-pivot-anneau" cx="140" cy="130" r="7"/><circle class="km-gauge-pivot" cx="140" cy="130" r="2.5"/>
