@@ -197,7 +197,12 @@
   function htmlGlobal(g, plan, journal) {
     const t = g.totaux;
     const km = distanceStats(journal);
-    const regularite = pct(t.faites, t.seances);
+    // L'adhérence au planning ne porte que sur les séances dont la date est passée.
+    const aujourdHui = dateStr(new Date());
+    const seancesPassees = (Array.isArray(plan) ? plan : []).flatMap(semaine => semaine?.jours || [])
+      .filter(j => j.type !== "repos" && j.type !== "course" && dateStr(j.date) < aujourdHui);
+    const faitesPassees = seancesPassees.filter(j => statutJour(j, journal).fait).length;
+    const regularite = pct(faitesPassees, seancesPassees.length);
     const volume = fmtMin(t.realise / 60);
     const prevu = fmtMin(t.prevu / 60);
     const moyennePassees = moyenneParSemainePassees(g.semaines, plan, new Date());
@@ -207,7 +212,7 @@
     }, {})).sort((a, b) => b[1] - a[1]);
     const totalSports = repartition.reduce((t, [, v]) => t + v, 0) || 1;
     return `<div class="kpi-grille">
-      ${carteKpi("Régularité", `${regularite}%`, `${t.faites} / ${t.seances} séances`, barre(t.faites, t.seances, "Régularité"))}
+      ${carteKpi("Régularité", `${regularite}%`, `${faitesPassees} / ${seancesPassees.length} séances`, barre(faitesPassees, seancesPassees.length, "Régularité"))}
       ${carteKpi("Volume réalisé", volume, `durée réelle saisie, sinon estimée · ${prevu} prévues`, barre(t.realise, t.prevu || 1, "Volume"))}
       ${carteKpi("Moyenne par semaine", fmtMin(moyennePassees.minutes), moyennePassees.count ? `${moyennePassees.count} semaine(s) passée(s) du programme` : "Aucune semaine passée du programme")}
       ${carteKpi("Meilleure série", `${g.serieMax} sem.`, "semaines consécutives actives")}
