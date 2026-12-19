@@ -36,7 +36,7 @@ footer a { color: #14508f; }
 .semaine h3 { margin: 0 0 8px; color: #1f6feb; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; font-size: 1.1em; }
 .semaine-course { border: 2px solid #1f6feb; }
 .gris { color: #666; font-size: .85em; font-weight: normal; }
-.jour { margin: 6px 0; border-radius: 8px; background: #f4f4f4; overflow: hidden; border: 2px solid transparent; }
+.jour { display: block; margin: 6px 0; border-radius: 8px; background: #f4f4f4; overflow: hidden; border: 2px solid transparent; }
 .jour[open] { background: white; border-color: #e0e0e0; }
 .jour.aujourdhui { border-color: #1f6feb; }
 .jour summary { cursor: pointer; padding: 10px; list-style: none; }
