@@ -147,15 +147,10 @@
   function htmlProgressionGauge(change) {
     if (change == null || !Number.isFinite(Number(change))) return `<section class="km-gauge km-gauge-indisponible" aria-label="Progression semaine sur semaine non calculable"><p class="kpi-titre km-gauge-titre">Progression semaine sur semaine</p><p class="kpi-valeur km-gauge-valeur">non calculable</p><p class="kpi-sous">Aucun kilométrage saisi la semaine précédente.</p></section>`;
     const valeur = Number(change);
-    const borne = Math.max(-20, Math.min(20, valeur));
-    // Axe ordonné en trois plages : les bornes sont conservées, et la plage verte
-    // (7,5–12,5 %) occupe le centre visuel du cadran.
-    const anglePourcentage = v => {
-      if (v <= 7.5) return -90 + (v + 20) / 27.5 * 75;
-      if (v <= 12.5) return -15 + (v - 7.5) / 5 * 30;
-      return 15 + (v - 12.5) / 7.5 * 75;
-    };
-    const angle = anglePourcentage(borne);
+    // Échelle linéaire : -100 % à gauche, 0 % en haut, +100 % à droite.
+    // Seule l'aiguille est bornée ; l'étiquette conserve la valeur réelle.
+    const anglePourcentage = v => Math.max(-100, Math.min(100, v)) * 0.9;
+    const angle = anglePourcentage(valeur);
     const label = `${valeur > 0 ? "+" : ""}${valeur.toFixed(1).replace(".", ",")} %`;
     const labelAccessible = label.replace("−", "moins ").replace("+", "plus ");
     const cx = 140, cy = 130, radius = 96;
@@ -167,20 +162,15 @@
       const [x1, y1] = arcPoint(from), [x2, y2] = arcPoint(to);
       return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
     };
-    const angleSeuilBas = anglePourcentage(7.5) + 270;
-    const angleSeuilHaut = anglePourcentage(12.5) + 270;
-    const xSeuilBas = cx + radius * Math.cos(angleSeuilBas * Math.PI / 180);
-    const xSeuilHaut = cx + radius * Math.cos(angleSeuilHaut * Math.PI / 180);
-    const pos = x => ((x - (cx - radius)) / (radius * 2) * 100).toFixed(2);
+    const angleAxe = v => 180 + (Math.max(-100, Math.min(100, v)) + 100) * 0.9;
+    const angleSeuilBas = angleAxe(7.5);
+    const angleSeuilHaut = angleAxe(12.5);
     return `<section class="km-gauge" aria-label="Progression semaine sur semaine">
       <p class="km-gauge-titre">Progression semaine sur semaine</p>
-      <svg class="km-gauge-svg" viewBox="0 0 280 166" role="img" aria-label="Progression ${labelAccessible}. Aiguille bornée à moins 20 ou plus 20 pour cent. Seuils : jaune sous 7,5 %, vert de 7,5 à 12,5 %, rouge au-dessus de 12,5 %.">
-        <defs><linearGradient id="km-gauge-degrade" x1="${cx-radius}" y1="${cy}" x2="${cx+radius}" y2="${cy}" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#d4a71e"/><stop offset="${Math.max(0, Number(pos(xSeuilBas))-4).toFixed(2)}%" stop-color="#d4a71e"/>
-          <stop offset="${pos(xSeuilBas)}%" stop-color="#27834e"/><stop offset="${pos(xSeuilHaut)}%" stop-color="#27834e"/>
-          <stop offset="${Math.min(100, Number(pos(xSeuilHaut))+4).toFixed(2)}%" stop-color="#a93132"/><stop offset="100%" stop-color="#a93132"/>
-        </linearGradient></defs>
-        <path class="km-gauge-arc" d="${arc(180, 360)}" fill="none" stroke="url(#km-gauge-degrade)" stroke-width="15" stroke-linecap="round"/>
+      <svg class="km-gauge-svg" viewBox="0 0 280 166" role="img" aria-label="Progression ${labelAccessible}. Aiguille bornée à moins 100 ou plus 100 pour cent. Seuils : jaune sous 7,5 %, vert de 7,5 à 12,5 %, rouge au-dessus de 12,5 %.">
+        <path class="km-gauge-arc km-gauge-arc-jaune" d="${arc(180, angleSeuilBas)}" fill="none" stroke="#d4a71e" stroke-width="15" stroke-linecap="butt"/>
+        <path class="km-gauge-arc km-gauge-arc-verte" d="${arc(angleSeuilBas, angleSeuilHaut)}" fill="none" stroke="#27834e" stroke-width="15" stroke-linecap="butt"/>
+        <path class="km-gauge-arc km-gauge-arc-rouge" d="${arc(angleSeuilHaut, 360)}" fill="none" stroke="#a93132" stroke-width="15" stroke-linecap="butt"/>
         <path class="km-gauge-guide" d="${arc(180, 360, 79)}" fill="none" stroke="#81909a" stroke-width="2" stroke-linecap="round"/>
         <polygon class="km-gauge-aiguille" points="140,47 133,76 147,76" transform="rotate(${angle} 140 130)" fill="var(--km-aiguille, #172d3e)" stroke="var(--km-aiguille-contour, #ffffff)" stroke-width="1.5" stroke-linejoin="round"/>
         <circle class="km-gauge-pivot-anneau" cx="140" cy="130" r="7" fill="var(--km-pivot-anneau, #ffffff)" stroke="var(--km-pivot-contour, #172d3e)" stroke-width="2"/><circle class="km-gauge-pivot" cx="140" cy="130" r="2.5" fill="var(--km-pivot, #172d3e)"/>
