@@ -1,5 +1,5 @@
 // Cache versionné pour forcer une installation complète et éviter les mélanges de versions.
-const CACHE_NAME = "plan-entrainement-v69";
+const CACHE_NAME = "plan-entrainement-v71";
 const PREFIX_CACHE = "plan-entrainement-";
 const FICHIERS_A_CACHER = [
   "./", "./index.html", "./style.css", "./manifest.json", "./sw.js",
@@ -17,6 +17,7 @@ self.addEventListener("install", event => {
 
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
+    // Cette suppression concerne exclusivement les anciens caches HTTP ; aucun stockage utilisateur n’est effacé.
     const noms = await caches.keys();
     await Promise.all(noms
       .filter(n => n.startsWith(PREFIX_CACHE) && n !== CACHE_NAME)

@@ -13,6 +13,33 @@
   const clone = x => JSON.parse(JSON.stringify(x));
   const currentData = () => ready()?.snapshot() || EMPTY();
   function loadProfileData(data) { restoring=true; try { ready().load(data||EMPTY()); } finally { restoring=false; } }
+  function usableSavedPlan(plan) {
+    return !!plan && plan.id!==undefined && plan.id!==null && plan.parametres &&
+      typeof plan.parametres==="object" && !Array.isArray(plan.parametres) && Array.isArray(plan.plan);
+  }
+  function dataFromSavedPlan(plan, previous={}) {
+    return {...previous, cfg:plan.parametres, journal:plan.journal?.journal||{},
+      badSem:plan.journal?.badminton||{}, natSem:plan.journal?.natation||{},
+      natJoursSem:plan.journal?.natation_jours||{}, hiitData:plan.hiitData||{},
+      hiitSem:plan.hiitSem||{}, hiitJoursSem:plan.hiitJoursSem||{},
+      etirements:plan.etirements||{}, formeJour:plan.formeJour||{}, douleurs:plan.douleurs||{},
+      calendarPrefs:plan.calendarPrefs||previous.calendarPrefs||{time:"09:00",alarm:"at",period:"full"},
+      plan:plan.plan};
+  }
+  function activateSavedPlan(profile) {
+    if (!profile || !Array.isArray(profile.plans)) profile.plans=[];
+    const plans=profile.plans;
+    const selected=plans.find(x=>usableSavedPlan(x)&&String(x.id)===String(profile.activePlanId)) || plans.find(usableSavedPlan);
+    if (selected) {
+      activePlanId=selected.id;
+      profile.activePlanId=selected.id;
+      profile.data=dataFromSavedPlan(selected,profile.data||EMPTY());
+    } else {
+      activePlanId=null;
+      profile.activePlanId=null;
+    }
+    return profile.data||EMPTY();
+  }
   function ensureProfile() {
     const profiles=localProfiles();
     let id=localStorage.getItem(ACTIVE_KEY);
@@ -35,11 +62,14 @@
           plan:Array.isArray(p.data.plan)?p.data.plan:currentData().plan};
       }
       if (!Array.isArray(p.plans)) p.plans=[];
-      profiles[id]=p; writeProfiles(profiles);
+      profiles[id]=p;
     }
-    activeProfile=id; activePlanId=profiles[id]?.activePlanId || null; refreshProfiles();
-    const p=localProfiles()[id];
-    if (p?.data) loadProfileData(p.data);
+    activeProfile=id;
+    const p=profiles[id];
+    const data=activateSavedPlan(p);
+    profiles[id]=p; writeProfiles(profiles);
+    refreshProfiles();
+    loadProfileData(data);
   }
   function parseLegacy(key, fallback) { try { return JSON.parse(localStorage.getItem(key)||"null") ?? fallback ?? {}; } catch { return fallback ?? {}; } }
   function refreshProfiles() {
@@ -68,9 +98,12 @@
   }
   function openPlan(p) {
     if (!p.parametres) return note("Ce plan n'a pas de réglages exploitables.",true);
-    activePlanId=p.id; loadProfileData({cfg:p.parametres,journal:p.journal?.journal||{},badSem:p.journal?.badminton||{},natSem:p.journal?.natation||{},natJoursSem:p.journal?.natation_jours||{},hiitData:p.hiitData||{},hiitSem:p.hiitSem||{},hiitJoursSem:p.hiitJoursSem||{},etirements:p.etirements||{},formeJour:p.formeJour||{},douleurs:p.douleurs||{},calendarPrefs:p.calendarPrefs||currentData().calendarPrefs,plan:p.plan||[]});
-    // Enregistrer immédiatement les données affichées dans le profil local.
-    storeLocal(); const profiles=localProfiles(); if(profiles[activeProfile]){profiles[activeProfile].activePlanId=p.id;writeProfiles(profiles);} note("Plan chargé, journal et réglages restaurés.");
+    const profiles=localProfiles(), profile=profiles[activeProfile];
+    if(!profile)return note("Aucun profil local actif.",true);
+    if(!usableSavedPlan(p))return note("Ce plan n'a pas de réglages exploitables.",true);
+    profile.activePlanId=p.id; profile.data=dataFromSavedPlan(p,profile.data||currentData());
+    activePlanId=p.id; profiles[activeProfile]=profile; writeProfiles(profiles);
+    loadProfileData(profile.data); refreshPlanCache(); note("Plan chargé, journal et réglages restaurés.");
     if ($("reglages")) $("reglages").open=false;
     window.scrollTo?.({top:0,behavior:"smooth"});
   }
@@ -237,11 +270,114 @@
       storeLocal(); const profiles=localProfiles();
       const id=createNew?"profil-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6):activeProfile;
       profiles[id]={name,data:clone(importedProfile.data),plans:clone(importedProfile.plans||[])};
-      writeProfiles(profiles); localStorage.setItem(ACTIVE_KEY,id); activeProfile=id; activePlanId=null;
-      loadProfileData(profiles[id].data); refreshProfiles(); refreshPlanCache();
+      activeProfile=id;
+      const data=activateSavedPlan(profiles[id]);
+      writeProfiles(profiles); localStorage.setItem(ACTIVE_KEY,id);
+      loadProfileData(data); refreshProfiles(); refreshPlanCache();
       $("zone-import").hidden=true; $("fichier-partage").value=""; $("code-partage").value=""; $("import-apercu").hidden=true; importedProfile=null;
       note(createNew?"Profil importé créé et activé sur cet appareil.":"Profil actuel remplacé par les données importées.");
     } catch(err) { importError("Import impossible : "+(err.message||"stockage local indisponible.")); }
+  }
+  const BACKUP_FORMAT = "plan-entrainement-sauvegarde";
+  const BACKUP_VERSION = 1, MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+  const BACKUP_KEYS = new Set([
+    "multisportProfilsV1", "multisportProfilActifV1",
+    "planEntrainement", "planEntrainementJournal", "planEntrainementBad",
+    "planEntrainementNatation", "planEntrainementNatationJours",
+    "planEntrainementHIIT", "planEntrainementHIITJours",
+    "planEntrainementEtirementsV1", "planEntrainementFormeJour", "planEntrainementDouleurs",
+    "hiitV1", "hiitPropositionsRefuseesV1", "multisportOnboardingDone",
+    "multisportCalendrierReplie"
+  ]);
+  const BACKUP_PREFIXES = ["hiitEntryCardOpenV1:", "hiitSectionsReplieesV2:", "hiitPanelOuvertV1:"];
+  const backupKeyAllowed = key => BACKUP_KEYS.has(key) || BACKUP_PREFIXES.some(prefix => key.startsWith(prefix));
+  function backupPayload() {
+    storeLocal(); ready()?.flush?.();
+    const storage = Object.create(null);
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (backupKeyAllowed(key)) storage[key] = localStorage.getItem(key);
+    }
+    return { format: BACKUP_FORMAT, version: BACKUP_VERSION, date: new Date().toISOString(), storage };
+  }
+  function validateBackup(payload) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+        payload.format !== BACKUP_FORMAT || payload.version !== BACKUP_VERSION ||
+        typeof payload.date !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(payload.date) ||
+        !Number.isFinite(Date.parse(payload.date)) || new Date(payload.date).toISOString() !== payload.date ||
+        !payload.storage || typeof payload.storage !== "object" || Array.isArray(payload.storage) ||
+        Object.keys(payload).some(k => !["format", "version", "date", "storage"].includes(k))) {
+      throw new Error("Ce fichier ne correspond pas à une sauvegarde reconnue (format ou version invalide).");
+    }
+    const entries = Object.entries(payload.storage);
+    if (!entries.length || entries.length > 500) throw new Error("La sauvegarde est vide ou contient trop d’éléments.");
+    if (typeof payload.storage.multisportProfilsV1 !== "string" || typeof payload.storage.multisportProfilActifV1 !== "string") throw new Error("La sauvegarde ne contient pas le profil actif et ses données. Aucune donnée n’a été modifiée.");
+    for (const [key, value] of entries) {
+      if (!backupKeyAllowed(key) || typeof value !== "string") throw new Error("La sauvegarde contient une clé ou une valeur invalide. Aucune donnée n’a été modifiée.");
+      if (key.endsWith(":") || key.includes("__proto__") || key.includes("constructor")) throw new Error("La sauvegarde contient une clé invalide. Aucune donnée n’a été modifiée.");
+      if (BACKUP_KEYS.has(key) && !["multisportProfilActifV1", "multisportOnboardingDone", "multisportCalendrierReplie"].includes(key)) {
+        try { JSON.parse(value); } catch { throw new Error(`La donnée « ${key} » n’est pas un JSON valide. Aucune donnée n’a été modifiée.`); }
+      }
+    }
+    for (const key of ["multisportProfilsV1", "planEntrainementJournal", "planEntrainementBad", "planEntrainementNatation", "planEntrainementNatationJours", "planEntrainementHIIT", "planEntrainementHIITJours", "planEntrainementEtirementsV1", "planEntrainementFormeJour", "planEntrainementDouleurs", "hiitPropositionsRefuseesV1"]) {
+      if (payload.storage[key] !== undefined) {
+        const value = JSON.parse(payload.storage[key]);
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`La structure de « ${key} » est invalide. Aucune donnée n’a été modifiée.`);
+      }
+    }
+    for (const key of ["planEntrainement", "hiitV1"]) {
+      if (payload.storage[key] !== undefined) {
+        const value = JSON.parse(payload.storage[key]);
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`La structure de « ${key} » est invalide. Aucune donnée n’a été modifiée.`);
+      }
+    }
+    if (payload.storage.multisportProfilsV1 !== undefined) {
+      const profiles = JSON.parse(payload.storage.multisportProfilsV1);
+      for (const [id, profile] of Object.entries(profiles)) {
+        if (!id || id.length > 120 || !profile || typeof profile !== "object" || Array.isArray(profile) ||
+            typeof profile.name !== "string" || !profile.data || typeof profile.data !== "object" || Array.isArray(profile.data) ||
+            !profile.data.journal || typeof profile.data.journal !== "object" || Array.isArray(profile.data.journal) ||
+            !Array.isArray(profile.data.plan) || (profile.plans !== undefined && !Array.isArray(profile.plans))) {
+          throw new Error("La structure des profils ou de leurs plans est invalide. Aucune donnée n’a été modifiée.");
+        }
+      }
+      const active = payload.storage.multisportProfilActifV1;
+      if (active !== undefined && !Object.prototype.hasOwnProperty.call(profiles, active)) throw new Error("Le profil actif n’existe pas dans la sauvegarde. Aucune donnée n’a été modifiée.");
+    }
+    if (payload.storage.multisportProfilActifV1 !== undefined && !payload.storage.multisportProfilActifV1) throw new Error("L’identifiant du profil actif est invalide. Aucune donnée n’a été modifiée.");
+    return payload.storage;
+  }
+  function downloadBackup(payload) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = `plan-entrainement-sauvegarde-${ecrireDate(new Date())}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function restoreBackup(file) {
+    try {
+      if (!file) return;
+      if (file.size > MAX_BACKUP_BYTES) throw new Error("Le fichier dépasse la limite de 10 Mo. Aucune donnée n’a été modifiée.");
+      const text = await file.text();
+      if (new TextEncoder().encode(text).length > MAX_BACKUP_BYTES) throw new Error("Le fichier dépasse la limite de 10 Mo. Aucune donnée n’a été modifiée.");
+      let payload;
+      try { payload = JSON.parse(text); } catch { throw new Error("Le fichier n’est pas un JSON valide. Aucune donnée n’a été modifiée."); }
+      verifierClesImport(payload);
+      const imported = validateBackup(payload);
+      if (!(await ouvrirConfirm({titre:"Restaurer la sauvegarde",message:"Remplacer les données locales prises en charge par celles de cette sauvegarde ? Cette action ne peut pas être annulée.",danger:true}))) return;
+      ready()?.flush?.();
+      const before = new Map();
+      for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (backupKeyAllowed(key)) before.set(key, localStorage.getItem(key)); }
+      try {
+        for (const key of [...before.keys()]) if (!Object.prototype.hasOwnProperty.call(imported, key)) localStorage.removeItem(key);
+        for (const [key, value] of Object.entries(imported)) localStorage.setItem(key, value);
+      } catch (err) {
+        for (const key of [...Array(localStorage.length)].map((_,i)=>localStorage.key(i)).filter(backupKeyAllowed)) localStorage.removeItem(key);
+        for (const [key, value] of before) localStorage.setItem(key, value);
+        throw new Error("Restauration impossible (stockage local insuffisant ou inaccessible). Les données précédentes ont été conservées.");
+      }
+      note("Sauvegarde restaurée. Rechargement de l’application…");
+      window.location.reload();
+    } catch (err) { note(err?.message || "Fichier de sauvegarde invalide. Aucune donnée n’a été modifiée.", true); }
   }
   function bind() {
     ensureProfile(); refreshPlanCache();
@@ -255,6 +391,9 @@
     $("profil-renommer")?.addEventListener("click",async()=>{const profiles=localProfiles(),p=profiles[activeProfile];if(!p)return;const nom=await ouvrirPrompt({titre:"Renommer le profil",valeur:p.name||""});if(nom===null||!nom.trim())return;p.name=nom.trim().slice(0,40);profiles[activeProfile]=p;writeProfiles(profiles);refreshProfiles();note("Profil renommé.");});
     $("profil-supprimer")?.addEventListener("click",async()=>{const profiles=localProfiles(),ids=Object.keys(profiles);if(ids.length<=1)return note("Impossible de supprimer le dernier profil.",true);const p=profiles[activeProfile];if(!(await ouvrirConfirm({titre:"Supprimer le profil",message:`Supprimer « ${p?.name||"ce profil"} » et ses plans ? Cette action est irréversible.`,danger:true})))return;delete profiles[activeProfile];const next=Object.keys(profiles)[0];writeProfiles(profiles);localStorage.setItem(ACTIVE_KEY,next);activeProfile=next;activePlanId=profiles[next]?.activePlanId||null;refreshProfiles();loadProfileData(profiles[next].data||EMPTY());refreshPlanCache();note("Profil supprimé.");});
     $("enregistrer-plan").addEventListener("click",savePlan); $("liste-plans").addEventListener("click",planAction);
+    $("backup-export").addEventListener("click",()=>{try{downloadBackup(backupPayload());note("Sauvegarde JSON téléchargée sur cet appareil.");}catch(err){note("Impossible de créer la sauvegarde : "+(err?.message||"erreur inattendue."),true);}});
+    $("backup-import").addEventListener("click",()=>$("backup-file").click());
+    $("backup-file").addEventListener("change",async e=>{const file=e.target.files?.[0];e.target.value="";await restoreBackup(file);});
     $("exporter-plan").addEventListener("click",exportProfile);
     $("exporter-plan-chiffre").addEventListener("click",exportEncrypted);
     $("copier-code-partage").addEventListener("click",copyShareCode);
@@ -276,7 +415,7 @@
   }
   function switchProfile(id) {
     try { storeLocal(); const p=localProfiles()[id]; if(!p)return;
-      activeProfile=id; activePlanId=typeof p.activePlanId==="string"?p.activePlanId:null; localStorage.setItem(ACTIVE_KEY,id); loadProfileData(p.data||EMPTY()); refreshPlanCache(); note("Profil local activé.");
+      activeProfile=id; const data=activateSavedPlan(p); localStorage.setItem(ACTIVE_KEY,id); writeProfiles(localProfiles()); loadProfileData(data); refreshPlanCache(); note("Profil local activé.");
     } catch(e) { note("Impossible de changer de profil : "+(e.message||"stockage local indisponible."),true); }
   }
   document.addEventListener("DOMContentLoaded",bind);

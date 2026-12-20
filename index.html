@@ -29,6 +29,15 @@
       <label>Profil actif<select id="profil-select"></select></label>
       <div class="boutons-compte"><input id="profil-nouveau-nom" type="text" maxlength="40" placeholder="Nom du nouveau profil" aria-label="Nom du nouveau profil"><button id="profil-creer" type="button" class="petit">Ajouter un profil</button><button id="profil-renommer" type="button" class="petit">Renommer</button><button id="profil-supprimer" type="button" class="petit danger">Supprimer</button></div>
       <small class="note-locale">Sans compte ni mot de passe : profils et plans restent sur cet appareil. L’export permet de les transférer manuellement vers un autre appareil.</small>
+      <section class="partage-plans" aria-labelledby="titre-sauvegarde">
+        <h3 id="titre-sauvegarde">Sauvegarde complète</h3>
+        <p class="gris">Une copie JSON locale de tes profils, plans, séances terminées et historiques. Le fichier n’est pas chiffré.</p>
+        <div class="actions-partage">
+          <button id="backup-export" type="button" class="petit">Sauvegarder mes données</button>
+          <button id="backup-import" type="button" class="petit">Restaurer mes données</button>
+          <input id="backup-file" type="file" accept=".json,application/json" hidden>
+        </div>
+      </section>
       <section class="partage-plans" aria-labelledby="titre-partage">
         <h3 id="titre-partage">Transférer mon profil</h3>
         <div class="actions-partage">
