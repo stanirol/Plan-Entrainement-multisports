@@ -181,7 +181,7 @@ button:hover { background:#104b3a; transform:translateY(-1px); }
 
 /* Contrôles tactiles des cases */
 .seance-faite,.seance-manquee,.etirement-coche { min-width:24px; min-height:24px; touch-action:manipulation; }
-.fait,.manquee,.etirement-fait { min-height:44px; display:flex; align-items:center; gap:10px; touch-action:manipulation; }
+label.fait,label.manquee,label.etirement-fait { min-height:44px; display:flex; align-items:center; gap:10px; touch-action:manipulation; }
 
 /* Deux pratiques optionnelles au même niveau, disponibles chaque jour du plan. */
 .actions-sport-jour { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
@@ -219,6 +219,7 @@ body { padding-bottom: 76px; }
 .badge-actif { background: #17664f; color: white; font-size: .68em; padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
 .plan-actif { background: #f3f9f4; border-radius: 8px; }
 .badge-reportee { background: #fff6e6; color: #805117; padding: 6px 10px; border-radius: 8px; font-size: .88em; margin: 8px 0; }
+.raison-manquee, .deplacer { display:block; width:100%; }
 .raison-manquee select { margin-top: 4px; }
 
 /* ===== Dashboard KPI ===== */
