@@ -103,7 +103,7 @@ function alerteDouleur(source= douleurs, aujourdhui=ecrireDate(new Date())) {
   const rec=[]; Object.entries(source||{}).forEach(([cle,liste])=>(Array.isArray(liste)?liste:[]).forEach(x=>{if(x.date>=min&&x.date<=aujourdhui)rec.push({...x,cle});}));
   const zones={}; rec.forEach(x=>{const z=x.zone.toLocaleLowerCase("fr-FR"); (zones[z]??=[]).push(x);});
   const forte=Object.values(zones).some(a=>a.filter(x=>x.intensite>=5).length>=2);
-  return rec.length ? {niveau:forte?"forte":"vigilance",message:forte?"Douleurs répétées et marquées : adapte ou interromps l’effort et demande conseil si nécessaire.":"Douleur signalée récemment : reste attentif et adapte l’effort si besoin.",entrees:rec} : null;
+  return rec.length ? {niveau:forte?"forte":"vigilance",message:forte?"Douleurs répétées et marquées : allège ou remplace une séance intense par une récupération si disponible, sinon adapte-la sans forcer. Ce suivi ne pose aucun diagnostic ; adapte l’effort à ta santé et consulte un professionnel qualifié si la douleur persiste, s’aggrave ou s’accompagne d’un signe inhabituel.":"Douleur signalée récemment : adapte l’effort à ta santé. Ce suivi ne pose aucun diagnostic ; consulte un professionnel qualifié si la douleur persiste, s’aggrave ou s’accompagne d’un signe inhabituel.",entrees:rec} : null;
 }
 function sauverFormeDouleurs(){ecrire(CLE_FORME,formeJour);ecrire(CLE_DOULEURS,douleurs);}
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -185,6 +185,7 @@ function ouvrirConfirm({ titre, message, danger = false }) {
 const ecrituresEnAttente = new Map();
 let timerEcriture = null;
 function flush() {
+  if (location.hash === "#donnees-effacees") { ecrituresEnAttente.clear(); return; }
   clearTimeout(timerEcriture); timerEcriture = null;
   if (!ecrituresEnAttente.size) return;
   const enAttente = [...ecrituresEnAttente]; ecrituresEnAttente.clear();
@@ -221,7 +222,7 @@ function majProgression() {
   const barre = $("progress-fill"); barre.className = `progress-fill progress-pct-${pct}`;
   const a = ajustement(journal);
   $("progress-texte").textContent = `${n} / ${seances.length} séances faites (${pct} %)` +
-    (a < 1 ? " · Séances à venir allégées selon ton ressenti" : a > 1 ? " · Séances à venir un peu renforcées" : "");
+    (a < 1 ? " · Séances à venir allégées selon ton ressenti" : "");
 }
 
 function conseilAllure(type) {
@@ -735,6 +736,7 @@ function configEtirementsUI() {
 
 // ===== INITIALISATION =====
 document.addEventListener("DOMContentLoaded", () => {
+  if (location.hash === "#donnees-effacees") { document.body.textContent = "Données locales effacées. Rechargez ou retirez le fragment de l’adresse pour recommencer."; return; }
   journal = lireJournal();
   planHistorique = objetSain(lire(CLE_PLAN_HISTORIQUE, {}));
   formeJour=nettoyerFormeJour(objetSain(lire(CLE_FORME,{})));
@@ -786,13 +788,15 @@ document.addEventListener("DOMContentLoaded", () => {
   $("relancer-aide").addEventListener("click",()=>{fermerAide(false); localStorage.removeItem("multisportOnboardingDone");$("onboarding").hidden=false;allerEtapeAide(0);$("onboarding-objectif").focus();});
   document.addEventListener("keydown",e=>{
     const min=$("minuteur"), etire=$("minuteur-etirements");
+    const hiitDialog=$("hiit-mode-dialog");
     if(e.key==="Escape") {
       if(!min.classList.contains("cache")) { e.preventDefault(); fermer(); }
       else if(!etire.hidden) { e.preventDefault(); fermerMinuteurEtirement(); }
+      else if(hiitDialog?.open) { e.preventDefault(); hiitDialog.close(); }
       return;
     }
     if(e.key!=="Tab")return;
-    const modal=!min.classList.contains("cache")?min:(!etire.hidden?etire:null);
+    const modal=!min.classList.contains("cache")?min:(!etire.hidden?etire:(hiitDialog?.open?hiitDialog:null));
     if(!modal)return;
     const focusableSelector = 'button:not(:disabled):not([hidden]), a[href], input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
     const controls = [...modal.querySelectorAll(focusableSelector)].filter(x => x.getClientRects().length > 0);
@@ -1055,30 +1059,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
   let calendarObjectUrl = null;
-  const zoneAbonnement = $("abonnement-calendrier-zone");
-  async function calendrierDistantDisponible() {
-    const host = String(location.hostname || "").toLowerCase();
-    if (host === "netlify.app" || host.endsWith(".netlify.app") || host === "netlify.com" || host.endsWith(".netlify.com")) return true;
-    if (typeof fetch !== "function") return false;
-    // Sonde légère d’une Function réelle : l’endpoint doit annoncer un flux iCalendar.
-    const exemple = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Multisport//Probe//FR\r\nEND:VCALENDAR\r\n";
-    const encoded = "r" + btoa(unescape(encodeURIComponent(exemple))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-    const endpoint = new URL("/calendrier.ics", location.href);
-    endpoint.searchParams.set("data", encoded);
-    for (const method of ["HEAD", "GET"]) {
-      const controller = typeof AbortController === "function" ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 4000) : null;
-      try {
-        const response = await fetch(endpoint.href, { method, cache: "no-store", credentials: "same-origin", signal: controller?.signal });
-        const prisEnCharge = response.status === 200 && /^text\/calendar(?:\s*;|$)/i.test(response.headers.get("content-type") || "");
-        if (response.body && typeof response.body.cancel === "function") response.body.cancel().catch(() => {});
-        if (prisEnCharge) return true;
-      } catch { /* Hébergement statique ou Function inaccessible. */ }
-      finally { if (timer) clearTimeout(timer); }
-    }
-    return false;
-  }
-  calendrierDistantDisponible().then(disponible => { if (zoneAbonnement) zoneAbonnement.hidden = !disponible; });
   window.addEventListener("pagehide", () => { if (calendarObjectUrl) URL.revokeObjectURL(calendarObjectUrl); });
   $("calendrier-periode")?.addEventListener("change", () => {
     calendarPrefs.period = ["full", "current", "current-next"].includes($("calendrier-periode").value) ? $("calendrier-periode").value : "full";
@@ -1131,58 +1111,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (openLink) openLink.hidden = true;
       }
     }
-  });
-  $("abonner-calendrier")?.addEventListener("click", async () => {
-    const message = $("calendrier-abonnement-message");
-    if (!cfg || !plan.length || !window.CalendarExport) return;
-    const now = new Date();
-    let exportPlan = genererPlan(cfg, journal, now, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique);
-    const manques = Object.values(journal).filter(v => v?.manquee === true).length;
-    if (manques && !cfg.course && exportPlan.length < 52) {
-      exportPlan = genererPlan({ ...cfg, semaines: Math.min(52, exportPlan.length + manques + 2) }, journal, now, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique);
-    }
-    reorganiserSeances(exportPlan, journal, now);
-    const text = window.CalendarExport.buildICalendar(exportPlan, journal, {
-      time: $("calendrier-heure").value || "09:00",
-      alarm: $("calendrier-rappel").value || "at",
-      period: $("calendrier-periode").value || "full"
-    }, now);
-    const bytes = new TextEncoder().encode(text);
-    let data;
-    // gzip réduit souvent le contenu .ics ; garder le format brut si CompressionStream n'existe pas.
-    if (typeof CompressionStream === "function") {
-      try {
-        const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
-        const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
-        let binary = "";
-        for (let i = 0; i < compressed.length; i++) binary += String.fromCharCode(compressed[i]);
-        data = "g" + btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-      } catch { /* Compression non prise en charge par ce navigateur. */ }
-    }
-    if (!data) {
-      let binary = "";
-      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-      data = "r" + btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-    }
-    const url = `webcal://${location.host}/calendrier.ics?data=${data}`; // webcal correspond au transport HTTPS sécurisé.
-    if (url.length > 2000) {
-      if (message) {
-        message.textContent = `Le lien d’abonnement fait ${url.length} caractères, au-delà de la limite de prudence (~2 000). Utilisez l’export fichier .ics ci-dessous comme solution de secours.`;
-        message.hidden = false;
-      }
-      const fallback = $("calendrier-fallback"), openLink = $("ouvrir-ics");
-      if (calendarObjectUrl) URL.revokeObjectURL(calendarObjectUrl);
-      calendarObjectUrl = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
-      if (openLink) openLink.href = calendarObjectUrl;
-      if (fallback) fallback.hidden = false;
-      fallback?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      return;
-    }
-    if (message) {
-      message.textContent = "Ouverture de l’abonnement Calendrier en lecture seule. Le lien contient le plan actuel ; les changements futurs du profil ne sont pas synchronisés automatiquement.";
-      message.hidden = false;
-    }
-    window.location.href = url;
   });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));

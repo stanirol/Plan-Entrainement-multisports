@@ -380,6 +380,7 @@
     } catch (err) { note(err?.message || "Fichier de sauvegarde invalide. Aucune donnée n’a été modifiée.", true); }
   }
   function bind() {
+    if (location.hash === "#donnees-effacees") return;
     ensureProfile(); refreshPlanCache();
     $("profil-select").addEventListener("change",()=>switchProfile($("profil-select").value));
     $("profil-creer").addEventListener("click",()=>{
@@ -391,12 +392,13 @@
     $("profil-renommer")?.addEventListener("click",async()=>{const profiles=localProfiles(),p=profiles[activeProfile];if(!p)return;const nom=await ouvrirPrompt({titre:"Renommer le profil",valeur:p.name||""});if(nom===null||!nom.trim())return;p.name=nom.trim().slice(0,40);profiles[activeProfile]=p;writeProfiles(profiles);refreshProfiles();note("Profil renommé.");});
     $("profil-supprimer")?.addEventListener("click",async()=>{const profiles=localProfiles(),ids=Object.keys(profiles);if(ids.length<=1)return note("Impossible de supprimer le dernier profil.",true);const p=profiles[activeProfile];if(!(await ouvrirConfirm({titre:"Supprimer le profil",message:`Supprimer « ${p?.name||"ce profil"} » et ses plans ? Cette action est irréversible.`,danger:true})))return;delete profiles[activeProfile];const next=Object.keys(profiles)[0];writeProfiles(profiles);localStorage.setItem(ACTIVE_KEY,next);activeProfile=next;activePlanId=profiles[next]?.activePlanId||null;refreshProfiles();loadProfileData(profiles[next].data||EMPTY());refreshPlanCache();note("Profil supprimé.");});
     $("enregistrer-plan").addEventListener("click",savePlan); $("liste-plans").addEventListener("click",planAction);
-    $("backup-export").addEventListener("click",()=>{try{downloadBackup(backupPayload());note("Sauvegarde JSON téléchargée sur cet appareil.");}catch(err){note("Impossible de créer la sauvegarde : "+(err?.message||"erreur inattendue."),true);}});
+    $("backup-export").addEventListener("click",async()=>{if(!(await ouvrirConfirm({titre:"Exporter des données non chiffrées",message:"Ce fichier contient des données de santé, de douleur et de performance en clair. Toute personne ayant accès au fichier pourra les lire. Continuer ?",danger:true})))return;try{downloadBackup(backupPayload());note("Sauvegarde JSON téléchargée sur cet appareil.");}catch(err){note("Impossible de créer la sauvegarde : "+(err?.message||"erreur inattendue."),true);}});
+    $("effacer-donnees-locales")?.addEventListener("click",async()=>{if(!(await ouvrirConfirm({titre:"Effacer toutes les données de cet appareil",message:"Effacer définitivement tous les profils, plans, journaux, données de santé, douleur et performances de ce site sur cet appareil ? Cette action est irréversible.",danger:true})))return;try{for(let i=localStorage.length-1;i>=0;i--)localStorage.removeItem(localStorage.key(i));window.location.replace(location.pathname+location.search+"#donnees-effacees");}catch{note("Effacement impossible : le stockage local est inaccessible.",true);}});
     $("backup-import").addEventListener("click",()=>$("backup-file").click());
     $("backup-file").addEventListener("change",async e=>{const file=e.target.files?.[0];e.target.value="";await restoreBackup(file);});
-    $("exporter-plan").addEventListener("click",exportProfile);
+    $("exporter-plan").addEventListener("click",async()=>{if(await ouvrirConfirm({titre:"Exporter en clair",message:"Le partage JSON expose des données de santé, de douleur et de performance en clair à toute personne qui reçoit le fichier. Continuer ?",danger:true}))exportProfile();});
     $("exporter-plan-chiffre").addEventListener("click",exportEncrypted);
-    $("copier-code-partage").addEventListener("click",copyShareCode);
+    $("copier-code-partage").addEventListener("click",async()=>{if(await ouvrirConfirm({titre:"Copier un code non chiffré",message:"Le code contient des données de santé, de douleur et de performance en clair. Toute personne ayant le code peut les lire. Continuer ?",danger:true}))copyShareCode();});
     $("ouvrir-import").addEventListener("click",()=>{ $("zone-import").hidden=false; $("import-message").textContent="Choisis un fichier ou colle un code, puis vérifie son aperçu."; $("import-message").classList.remove("erreur"); });
     $("annuler-import").addEventListener("click",()=>{ $("zone-import").hidden=true; $("import-apercu").hidden=true; importedProfile=null; });
     $("analyser-import").addEventListener("click",analyzeImport);
