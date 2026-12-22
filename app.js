@@ -1,6 +1,7 @@
 // ===== INTERFACE =====
 const CLE_REGLAGES = "planEntrainement";
 const CLE_JOURNAL = "planEntrainementJournal";
+const CLE_PLAN_HISTORIQUE = "planEntrainementHistoriqueSeancesV1";
 const CLE_BAD = "planEntrainementBad";
 const CLE_NAT = "planEntrainementNatation";
 const CLE_NAT_JOURS = "planEntrainementNatationJours";
@@ -21,13 +22,14 @@ let formeJour = {};
 let douleurs = {};
 let calendarPrefs = { time: "09:00", alarm: "at", period: "full" };
 let plan = [];
+let planHistorique = {};
 let hiitData = { reglages:{}, historique:[], custom:[] };
 let semaineVue = 0;
 const ouverts = new Set();
 const TYPES_COURSE_A_PIED = new Set(["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"]);
 window.planApp = {
   toast, ouvrirPrompt, ouvrirConfirm, flush,
-  snapshot() { return { hiitData: JSON.parse(JSON.stringify(hiitData)), cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), hiitSem: JSON.parse(JSON.stringify(hiitSem)), hiitJoursSem: JSON.parse(JSON.stringify(hiitJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
+  snapshot() { return { hiitData: JSON.parse(JSON.stringify(hiitData)), cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), planHistorique: JSON.parse(JSON.stringify(planHistorique)), badSem: JSON.parse(JSON.stringify(badSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), hiitSem: JSON.parse(JSON.stringify(hiitSem)), hiitJoursSem: JSON.parse(JSON.stringify(hiitJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
   applyFormeJour, alerteDouleur,
   setHiitData(v) { hiitData = v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {reglages:{},historique:[],custom:[]}; window.dispatchEvent(new Event("hiit-profile-updated")); window.dispatchEvent(new Event("plan-data-changed")); },
   load(data) {
@@ -41,6 +43,7 @@ window.planApp = {
     journalEtirements = objetSain(d.etirements);
     formeJour = nettoyerFormeJour(objetSain(d.formeJour));
     douleurs = nettoyerDouleurs(objetSain(d.douleurs));
+    planHistorique = objetSain(d.planHistorique || lire(CLE_PLAN_HISTORIQUE, {}));
     const pref = objetSain(d.calendarPrefs);
     calendarPrefs = { time: /^([01]\d|2[0-3]):[0-5]\d$/.test(pref.time || "") ? pref.time : "09:00", alarm: ["at", "30m", "1h", "veille20"].includes(pref.alarm) ? pref.alarm : "at", period: ["full", "current", "current-next"].includes(pref.period) ? pref.period : "full" };
     syncCalendarPreferences();
@@ -429,7 +432,21 @@ function htmlSemaine(s, i) {
 function afficher() {
   if (!cfg) { $("export-calendrier").hidden = true; return; }
   const maintenant = new Date();
-  plan = genererPlan(cfg, journal, maintenant, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique, true);
+  const aujourdHui = ecrireDate(maintenant);
+  const preservations = { ...planHistorique };
+  const aDesDonnees = v => !!v && typeof v === "object" && Object.keys(v).some(k => !["fait", "manquee"].includes(k) && v[k] != null && v[k] !== "" && v[k] !== false);
+  // Avant toute régénération, mettre à l’abri les jours passés et les séances
+  // terminées/saisies. La clé de journal inclut le type : garder la séance entière
+  // empêche de rattacher son état à un autre sport après replanification.
+  plan.flatMap(semaine => semaine.jours || []).forEach(j => {
+    const date = ecrireDate(j.date), data = statutJour(j);
+    if (date < aujourdHui || data.fait === true || data.manquee === true || Object.entries(journal).some(([k,v]) => k.startsWith(`${date}|`) && aDesDonnees(v))) {
+      preservations[date] = JSON.parse(JSON.stringify({ jour: j.jour, date: j.date, cle: j.cle, type: j.type, exos: j.exos, dplus: j.dplus }));
+    }
+  });
+  planHistorique = preservations;
+  ecrire(CLE_PLAN_HISTORIQUE, planHistorique);
+  plan = genererPlan(cfg, journal, maintenant, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique, true, planHistorique);
   if (!plan.length) { $("export-calendrier").hidden = true; return; }
   $("export-calendrier").hidden = false;
   // Allonge le même cycle progressif pour absorber les retards, sans repousser
@@ -437,7 +454,7 @@ function afficher() {
   const manques = Object.values(journal).filter(v => v?.manquee === true).length;
   if (manques && !cfg.course && plan.length < 52) {
     const longueur = Math.min(52, plan.length + manques + 2);
-    plan = genererPlan({ ...cfg, semaines: longueur }, journal, maintenant, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique, true);
+    plan = genererPlan({ ...cfg, semaines: longueur }, journal, maintenant, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique, true, planHistorique);
   }
   reorganiserSeances(plan, journal, maintenant);
   semaineVue = Math.min(Math.max(0, semaineVue), plan.length - 1);
@@ -719,6 +736,7 @@ function configEtirementsUI() {
 // ===== INITIALISATION =====
 document.addEventListener("DOMContentLoaded", () => {
   journal = lireJournal();
+  planHistorique = objetSain(lire(CLE_PLAN_HISTORIQUE, {}));
   formeJour=nettoyerFormeJour(objetSain(lire(CLE_FORME,{})));
   ecrire(CLE_FORME,formeJour);
   douleurs=nettoyerDouleurs(objetSain(lire(CLE_DOULEURS,{})));

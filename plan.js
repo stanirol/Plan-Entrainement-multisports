@@ -100,19 +100,21 @@ function formatAllure(s) {
 }
 
 // ===== RÉPARTITION D'UNE SEMAINE =====
-function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0) {
+function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0, joursFixes = {}) {
   const { niveau, badminton, materiel } = cfg;
   const sansBadminton = cfg.badmintonAbsent === true;
   const j = Array(7).fill(null);
+  Object.entries(joursFixes || {}).forEach(([i, type]) => { const n = Number(i); if (Number.isInteger(n) && n >= 0 && n < 7 && typeof type === "string") j[n] = type; });
+  const fixes = new Set(Object.keys(joursFixes || {}).map(Number));
   const joursBadChoisis = badminton === "deux" ? [1, 3] : badminton === "mardi" ? [1] : badminton === "jeudi" ? [3] : [];
   const joursBad = sansBadminton ? [] : joursBadChoisis;
   const badmintonPlanifie = sansBadminton ? "aucun" : badminton;
   let repos = Number(cfg.repos);
   if (!Number.isInteger(repos) || repos < 0 || repos > 6 || joursBad.includes(repos))
     repos = [4, 0, 2, 5, 6].find(i => !joursBad.includes(i)) ?? 4;
-  joursBad.forEach(i => { j[i] = "badminton"; });
-  j[repos] = "repos";
-  j[6] = "sortie_longue";
+  joursBad.forEach(i => { if (!j[i]) j[i] = "badminton"; });
+  if (!j[repos]) j[repos] = "repos";
+  if (!j[6]) j[6] = "sortie_longue";
   // Sans badminton, garder ses créneaux habituels comme alternatives, sans toucher au repos.
   if (sansBadminton) {
     const alternatives = [
@@ -134,9 +136,9 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0) {
     placer([1, 3, 2, 4], numero % 2 ? (OBJECTIFS[cfg.distance]?.trail ? "cotes" : "fractionne") : "seuil",
       i => j[i - 1] !== "badminton" && j[i + 1] !== "badminton");
   }
-  const force = placer(badmintonPlanifie === "aucun" ? [3, 2, 0, 4, 1] : [0, 2, 4, 3, 1, 5], "renfo");
-  placer([2, 3, 1, 4, 0, 5], "endurance");
-  placer([5, 0, 4, 2, 3, 1], "gainage");
+  const force = Object.values(joursFixes || {}).some(t => t === "renfo" || t === "pliometrie") ? undefined : placer(badmintonPlanifie === "aucun" ? [3, 2, 0, 4, 1] : [0, 2, 4, 3, 1, 5], "renfo");
+  if (!Object.values(joursFixes || {}).includes("endurance")) placer([2, 3, 1, 4, 0, 5], "endurance");
+  if (!Object.values(joursFixes || {}).includes("gainage")) placer([5, 0, 4, 2, 3, 1], "gainage");
 
   // Pliométrie seulement sur des jambes reposées, une semaine sur deux
   if (force !== undefined && niveau !== "debutant" && !allege && numero % 2 === 0 && materiel.includes("boite")) {
@@ -146,7 +148,7 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0) {
   // Cardio complémentaire sur les jours encore libres (un seul)
   const choix = ["velo", "rameur", "corde"].filter(t =>
     materiel.includes(t) && !(t === "corde" && (niveau === "debutant" || allege)));
-  if (niveau !== "debutant" && choix.length && !(Number(nbNatation) > 0)) placer([5, 0, 4, 2, 3, 1], choix[(numero - 1) % choix.length]);
+  if (niveau !== "debutant" && choix.length && !(Number(nbNatation) > 0) && !["velo", "rameur", "corde"].some(t => Object.values(joursFixes || {}).includes(t))) placer([5, 0, 4, 2, 3, 1], choix[(numero - 1) % choix.length]);
   // Natation : réévaluée semaine par semaine. Elle remplace d'abord les compléments
   // cardio, puis les séances secondaires; repos, sortie longue et séances intenses restent protégés.
   const natationJours = [];
@@ -165,7 +167,7 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0) {
     natationJours.push(i);
   }
   // Deux sorties de suite une semaine de charge sur deux (trail, hors débutant)
-  if (OBJECTIFS[cfg.distance]?.trail && niveau !== "debutant" && !allege && !affutage && numero % 2 === 1 && repos !== 5) j[5] = "enchainement";
+  if (OBJECTIFS[cfg.distance]?.trail && niveau !== "debutant" && !allege && !affutage && numero % 2 === 1 && repos !== 5 && !j[5]) j[5] = "enchainement";
   return j.map(t => t || "repos");
 }
 
@@ -271,7 +273,7 @@ function hiitJoursEligibles(semaine, historique = []) {
   return plan.map(s=>(s?.jours||[]).map((j,i)=>{if(!j||["repos","sortie_longue","course","badminton","natation","fractionne","seuil","cotes"].includes(j.type))return false;const d=ecrireDate(j.date);if(dates.some(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Math.abs(ecartJours(lireDate(x),lireDate(d)))<=1))return false;if([i-1,i+1].some(k=>k>=0&&k<7&&["sortie_longue","course","hiit","badminton"].includes(s.jours[k]?.type)))return false;return true;}));
 }
 
-function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false) {
+function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false, seancesPreservees = {}) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
   const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
   cfg = { semaines: 8, badminton: "aucun", natation: 0, hiit: 0, hiitActive: null, repos: 4, distance: "", course: "", denivele: 0, echanges: [], ...cfg, materiel };
@@ -282,6 +284,19 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
   const ajuste = ajustement(journal);
   const ajd = ecrireDate(aujourdhui);
   const plan = [];
+  const typesValides = new Set(Object.keys(TYPES));
+  const verrouillees = new Map();
+  Object.entries(seancesPreservees || {}).forEach(([date, seance]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(date) && seance && typesValides.has(seance.type)) verrouillees.set(date, seance); });
+  // Récupère le type de séance d’origine depuis les entrées de journal (date|type),
+  // même si l’ancien planning n’est plus en mémoire.
+  Object.entries(journal || {}).forEach(([cle, data]) => {
+    const [date, type] = cle.split("|");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !typesValides.has(type) || !data || typeof data !== "object") return;
+    const aDesSaisies = Object.keys(data).some(k => !["fait", "manquee"].includes(k) && data[k] != null && data[k] !== "" && data[k] !== false);
+    if (data.fait === true || data.manquee === true || aDesSaisies || date < ajd) {
+      if (!verrouillees.has(date)) verrouillees.set(date, { type, cle, exos: null, dplus: 0 });
+    }
+  });
   let montee = 0;
   let longue = obj ? obj.longue[cfg.niveau][0] : n.longue;
   const longueMax = obj ? obj.longue[cfg.niveau][1] : n.longue * 1.4;
@@ -300,24 +315,29 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     const badmintonChoisi = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[ecrireDate(lundi)]) ? badSem[ecrireDate(lundi)] : cfg.badminton;
     const badmintonPlanifie = cfg.badmintonAbsent === true ? "aucun" : badmintonChoisi;
     const natation = cfg.natationActive === false ? 0 : Number.isInteger(Number(natSem[ecrireDate(lundi)])) ? Math.max(0, Math.min(6, Number(natSem[ecrireDate(lundi)]))) : Math.max(0, Math.min(6, Number(cfg.natation) || 0));
-    const types = planSemaine({ ...cfg, badminton: badmintonChoisi }, s, allege, affutage, natation);
+    const semaineKey = ecrireDate(lundi);
+    const fixesSemaine = {};
+    for (let i = 0; i < 7; i++) { const date = ecrireDate(ajouterJours(lundi, i)), seance = verrouillees.get(date); if (seance && (date < ajd || (journal[seance.cle || `${date}|${seance.type}`]?.fait === true) || Object.entries(journal || {}).some(([k,v]) => k.startsWith(`${date}|`) && v && Object.keys(v).some(x => !["fait", "manquee"].includes(x) && v[x] != null && v[x] !== "" && v[x] !== false)))) fixesSemaine[i] = seance.type; }
+    const types = planSemaine({ ...cfg, badminton: badmintonChoisi }, s, allege, affutage, natation, fixesSemaine);
     const hiitActive=cfg.hiitActive===true||(cfg.hiitActive==null&&(Number(cfg.hiit)>0||Object.values(hiitSem||{}).some(Number)||Object.keys(hiitJoursSem||{}).length>0));
     const hiitKey=ecrireDate(lundi), explicit=hiitActive&&Object.prototype.hasOwnProperty.call(hiitJoursSem||{},hiitKey)?(Array.isArray(hiitJoursSem[hiitKey])?hiitJoursSem[hiitKey]:[]):null;
     const requested=hiitActive?Math.max(0,Math.min(2,Number(hiitSem[hiitKey]??cfg.hiit)||0)):0;
     const hist=[...(Array.isArray(hiitHistorique)?hiitHistorique:[]),...Object.entries(journal||{}).filter(([,v])=>v?.sportLibre==="hiit").map(([k,v])=>({date:v.date||k.split("|")[1]}))];
     const hiitWeekStart=ecrireDate(lundi), hiitWeekEnd=ecrireDate(ajouterJours(lundi,6));
     const loggedThisWeek=hist.filter(x=>{const d=String(x.date||"").slice(0,10);return d>=hiitWeekStart&&d<=hiitWeekEnd;}).length;
-    const eligible=hiitJoursEligibles([{jours:types.map((type,i)=>({type,date:ajouterJours(lundi,i)}))}],hist)[0];
+    const eligible=hiitJoursEligibles([{jours:types.map((type,i)=>({type,date:ajouterJours(lundi,i)}))}],hist)[0].map((ok,i)=>ok&&!fixesSemaine[i]);
     const capacity=Math.max(0,2-loggedThisWeek);
-    let hiitDays=[]; if(explicit!==null){for(const i of explicit){if(hiitDays.length>=capacity)break;if(eligible[i]&&!hiitDays.some(j=>Math.abs(j-i)<=1))hiitDays.push(i);}}
+    const hiitDays=Object.keys(fixesSemaine).map(Number).filter(i=>types[i]==="hiit");
+    const objectifHiit=Math.min(Math.max(hiitDays.length,requested),hiitDays.length+capacity);
+    if(explicit!==null){for(const i of explicit){if(hiitDays.length>=objectifHiit)break;if(eligible[i]&&!hiitDays.some(j=>Math.abs(j-i)<=1))hiitDays.push(i);}}
     // L’interface v45 utilise le mode propositions : aucune journée n’est réservée
     // tant que l’utilisateur n’a pas validé. Les appels historiques gardent leur comportement.
-    if(!hiitProposalOnly&&explicit===null){for(const i of [1,3,5,0,2,4]){if(hiitDays.length>=Math.min(requested,capacity))break;if(eligible[i]&&!hiitDays.some(j=>Math.abs(i-j)<=1))hiitDays.push(i);}}
+    if(!hiitProposalOnly&&explicit===null){for(const i of [1,3,5,0,2,4]){if(hiitDays.length>=objectifHiit)break;if(eligible[i]&&!hiitDays.some(j=>Math.abs(i-j)<=1))hiitDays.push(i);}}
     hiitDays.sort((a,b)=>a-b).forEach(i=>{if(eligible[i])types[i]="hiit";});
     // Séances déplacées par l'utilisateur
     (cfg.echanges || []).forEach(([a, b]) => {
       const i = ecartJours(lundi, lireDate(a)), k = ecartJours(lundi, lireDate(b));
-      if (i >= 0 && i < 7 && k >= 0 && k < 7) [types[i], types[k]] = [types[k], types[i]];
+      if (i >= 0 && i < 7 && k >= 0 && k < 7 && !fixesSemaine[i] && !fixesSemaine[k]) [types[i], types[k]] = [types[k], types[i]];
     });
     // Défense en profondeur : un ancien échange peut sinon réintroduire une séance badminton.
     if (cfg.badmintonAbsent === true) {
@@ -328,7 +348,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       ];
       let remplacement = 0;
       for (let i = 0; i < types.length; i++) {
-        if (types[i] === "badminton") types[i] = alternatives[remplacement++ % alternatives.length];
+        if (types[i] === "badminton" && !fixesSemaine[i]) types[i] = alternatives[remplacement++ % alternatives.length];
       }
     }
     const natJoursExplicites = cfg.natationActive === false ? null : Object.prototype.hasOwnProperty.call(natJoursSem || {}, ecrireDate(lundi))
@@ -338,10 +358,10 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     const jours = types.map((prevu, i) => {
       const date = ajouterJours(lundi, i);
       const reste = course ? ecartJours(date, course) : null;
-      let type = natJoursExplicites === null ? prevu : (natJoursExplicites.includes(i) ? "natation" : (prevu === "natation" ? "repos" : prevu));
-      if(explicit!==null) type=hiitDays.includes(i)?"hiit":(type==="hiit"?"repos":type);
+      let type = fixesSemaine[i] ? prevu : (natJoursExplicites === null ? prevu : (natJoursExplicites.includes(i) ? "natation" : (prevu === "natation" ? "repos" : prevu)));
+      if(explicit!==null && !fixesSemaine[i]) type=hiitDays.includes(i)?"hiit":(type==="hiit"?"repos":type);
       let leger = allege, special = false;
-      if (course && !(natJoursExplicites && natJoursExplicites.includes(i))) {
+      if (course && !fixesSemaine[i] && !(natJoursExplicites && natJoursExplicites.includes(i))) {
         if (reste === 0) type = "course";
         else if (reste < 0 || reste === 1) type = "repos";
         else if (reste <= 6) {
@@ -351,7 +371,8 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
           if (type === "badminton" && reste < 3) type = "repos";
         }
       }
-      const cle = `${ecrireDate(date)}|${type}`;
+      const dateKey = ecrireDate(date), cle = `${dateKey}|${type}`;
+      const seanceVerrouillee = fixesSemaine[i] ? verrouillees.get(dateKey) : null;
       // Le ressenti n'ajuste que les séances à venir
       const a = ecrireDate(date) > ajd && !journal[cle]?.fait ? ajuste : 1;
       const exos = exercices(type, cfg, {
@@ -362,7 +383,8 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       // Repère de dénivelé : monte avec la durée, jusqu'à 40 % de celui de la course
       const dplus = obj?.trail && type === "sortie_longue" && Number(cfg.denivele) > 0
         ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, longueSemaine * a / longueMax) / 50) * 50 : 0;
-      return { jour: JOURS[i], date, cle, type, exos, dplus };
+      const original = seanceVerrouillee?.exos ? seanceVerrouillee : null;
+      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, exos: original?.exos || exos, dplus: original?.dplus ?? dplus };
     });
     plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, hiitJours: hiitDays, hiitDemandee: explicit===null?requested:explicit.length, hiitDisponibles:eligible.map((v,i)=>v?i:-1).filter(i=>i>=0), jours });
   }
