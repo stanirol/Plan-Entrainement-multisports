@@ -659,6 +659,7 @@ async function verrouiller() {
   try { m.verrou = await navigator.wakeLock?.request("screen"); } catch { /* facultatif */ }
 }
 function ouvrir(exos, seance = null) {
+  if (seance && ["fractionne","seuil","cotes","hiit"].includes(seance.type) && !window.confirm("Avant cette séance intense : consultez un professionnel de santé avant de reprendre l'entraînement, surtout après blessure ou en cas de pathologie. Adapte l’effort à ton état. Continuer ?")) return;
   pause();
   m.declencheur = document.activeElement;
   m.seance = seance;
@@ -1104,6 +1105,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("exporter-calendrier")?.addEventListener("click", async () => {
     if (!cfg || !plan.length || !window.CalendarExport) return;
+    if (!window.confirm("Exporter le calendrier de tes séances ? Le fichier contient le programme d’entraînement. Continuer ?")) return;
     const now = new Date();
     let exportPlan = genererPlan(cfg, journal, now, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique);
     const manques = Object.values(journal).filter(v => v?.manquee === true).length;
@@ -1144,6 +1146,9 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("abonner-calendrier")?.addEventListener("click", async () => {
     const message = $("calendrier-abonnement-message");
+    if (message) { message.textContent = "L’abonnement distant est désactivé : aucun lien ne transmet les données du plan dans une URL. Utilise l’export local .ics."; message.hidden = false; }
+    return;
+    /* Ancienne génération de lien conservée ci-dessous comme référence, jamais exécutée. */
     if (!cfg || !plan.length || !window.CalendarExport) return;
     const now = new Date();
     let exportPlan = genererPlan(cfg, journal, now, badSem, natSem, natJoursSem, hiitSem, hiitJoursSem, hiitData.historique);

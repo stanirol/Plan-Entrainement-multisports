@@ -18,6 +18,7 @@
   <a class="lien-evitement" href="#contenu-principal">Aller au contenu principal</a>
   <header><h1>Multisport</h1><p>Plan d'entraînement</p></header>
   <main id="contenu-principal" tabindex="-1">
+    <button id="vue-toggle" type="button" class="petit" aria-pressed="false">Vue simplifiée</button>
     <section id="vue-aujourdhui" class="carte aujourdhui-carte" aria-labelledby="titre-auj">
       <div class="aujourdhui-entete"><div><p class="sur-titre">AUJOURD'HUI</p><h2 id="titre-auj">Chargement…</h2></div>
         <div class="aujourdhui-actions"><button type="button" class="petit" id="auj-aller-semaine">Voir la semaine</button><button type="button" class="petit" id="auj-ouvrir-reglages">Créer / modifier mon plan</button></div>
@@ -25,24 +26,27 @@
     </section>
     <details id="comptes" class="carte compte-carte" aria-labelledby="titre-compte">
       <summary id="titre-compte">👤 <span>Mon compte</span> <span id="mode-badge" class="mode-badge mode-local">Mode local · cet appareil</span></summary>
-      <p id="compte-message" role="status" aria-live="polite">Tes données, y compris les données de santé, restent sur cet appareil. Protège l’appareil par un code de verrouillage. Le stockage local n’est pas chiffré.</p>
+      <p id="compte-message" role="status" aria-live="polite">Tes données, y compris les données de santé, restent sur cet appareil. Par défaut le stockage local est en clair. Le chiffrement local est facultatif.</p>
+      <section class="partage-plans" aria-labelledby="coffre-titre"><h3 id="coffre-titre">Chiffrement local facultatif</h3><p>Mot de passe oublié = données chiffrées irrécupérables. Le mot de passe n’est jamais enregistré; le déverrouillage ne dure que pour cet onglet. Les préférences d’interface non sensibles restent en clair.</p><button id="coffre-activer" type="button" class="petit">Activer le chiffrement local…</button></section>
       <label>Profil actif<select id="profil-select"></select></label>
       <div class="boutons-compte"><input id="profil-nouveau-nom" type="text" maxlength="40" placeholder="Nom du nouveau profil" aria-label="Nom du nouveau profil"><button id="profil-creer" type="button" class="petit">Ajouter un profil</button><button id="profil-renommer" type="button" class="petit">Renommer</button><button id="profil-supprimer" type="button" class="petit danger">Supprimer</button></div>
       <small class="note-locale">Sans compte ni mot de passe : profils et plans restent sur cet appareil. L’export permet de les transférer manuellement vers un autre appareil.</small>
       <section class="partage-plans" aria-labelledby="titre-sauvegarde">
         <h3 id="titre-sauvegarde">Sauvegarde complète</h3>
-        <p class="gris">Une copie JSON locale de tes profils, plans, séances terminées et historiques. Le fichier n’est pas chiffré.</p>
+        <p class="alerte-douleur alerte">Attention : par défaut les données locales sont en clair. Si le chiffrement local est activé, la sauvegarde JSON exportée reste en clair et peut contenir des données de santé, douleurs et performances.</p>
+        <p class="gris">Pour transférer un profil, privilégie une copie chiffrée avec mot de passe fort. Cela ne chiffre pas les données conservées localement.</p>
         <div class="actions-partage">
-          <button id="backup-export" type="button" class="petit">Sauvegarder mes données</button>
+          <button id="backup-export" type="button" class="petit">Sauvegarder en clair…</button>
           <button id="backup-import" type="button" class="petit">Restaurer mes données</button>
+          <button id="effacer-donnees" type="button" class="petit danger">Effacer toutes les données locales…</button>
           <input id="backup-file" type="file" accept=".json,application/json" hidden>
         </div>
       </section>
       <section class="partage-plans" aria-labelledby="titre-partage">
         <h3 id="titre-partage">Transférer mon profil</h3>
         <div class="actions-partage">
-          <button id="exporter-plan" type="button" class="petit">Exporter mon plan</button>
-          <button id="exporter-plan-chiffre" type="button" class="petit">Exporter une copie chiffrée</button>
+          <button id="exporter-plan-chiffre" type="button" class="bouton-chiffre">🔒 Export chiffré recommandé</button>
+          <button id="exporter-plan" type="button" class="petit">Export JSON en clair…</button>
           <button id="copier-code-partage" type="button" class="petit">Copier le code de partage</button>
           <button id="ouvrir-import" type="button" class="petit">Importer un plan</button>
         </div>
@@ -72,10 +76,17 @@
     </details>
     <section id="onboarding" class="carte onboarding" aria-labelledby="onboarding-titre" hidden>
       <p class="sur-titre">PREMIÈRE CONFIGURATION</p><h2 id="onboarding-titre">Préparons ton plan</h2>
-      <p id="onboarding-etape" aria-live="polite">Étape 1 sur 3 · Choisis ton objectif.</p>
+      <p id="onboarding-etape" aria-live="polite">Étape 1 sur 4 · Choisis ton objectif.</p>
       <div id="onboarding-etape-1"><label for="onboarding-objectif">Objectif</label><select id="onboarding-objectif"><option value="" selected>Choisir…</option><option value="general">Forme générale (sans distance)</option><option value="5">5 km</option><option value="10">10 km</option><option value="21.1">Semi-marathon</option><option value="42.195">Marathon</option><option value="trail60">Trail 60 km</option><option value="trail80">Trail 80 km</option><option value="trail100">Trail 100 km</option><option value="trail130">Trail 130 km</option></select><button type="button" id="onboarding-suivant-1">Continuer</button></div>
       <div id="onboarding-etape-2" hidden><label for="onboarding-niveau">Niveau</label><select id="onboarding-niveau"><option value="" selected>Choisir…</option><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select><button type="button" id="onboarding-retour-2" class="petit">Retour</button><button type="button" id="onboarding-suivant-2">Continuer</button></div>
       <div id="onboarding-etape-3" hidden><label for="onboarding-echeance">Date de course (facultative)</label><input type="date" id="onboarding-echeance"><p class="aide-sport">Sans date, indique une durée (1 à 52 semaines) ; la génération attend que tu saisisses une date ou une durée.</p><label for="onboarding-semaines">Durée du plan (semaines, si pas de date)</label><input type="number" id="onboarding-semaines" min="1" max="52" placeholder="ex. 8"><button type="button" id="onboarding-retour-3" class="petit">Retour</button><button type="button" id="onboarding-generer">Générer le plan</button></div>
+      <div id="onboarding-etape-sante" hidden><h3>Avant de commencer : quelques repères</h3>
+        <details class="alerte-douleur alerte"><summary>Précaution de santé — à consulter</summary><p>Consultez un professionnel de santé avant de reprendre l'entraînement, surtout après blessure ou en cas de pathologie.</p><p>Adapte l’effort à ton état et consulte un professionnel qualifié en cas de doute. L’application ne pose aucun diagnostic et n’est pas un dispositif médical.</p></details>
+        <fieldset><legend>As-tu une douleur actuellement ?</legend><label><input type="radio" name="precaution-douleur" value="oui"> Oui</label><label><input type="radio" name="precaution-douleur" value="non"> Non</label><label><input type="radio" name="precaution-douleur" value="prefere"> Je préfère ne pas répondre</label></fieldset>
+        <fieldset><legend>Reprends-tu après une blessure ?</legend><label><input type="radio" name="precaution-reprise" value="oui"> Oui</label><label><input type="radio" name="precaution-reprise" value="non"> Non</label><label><input type="radio" name="precaution-reprise" value="prefere"> Je préfère ne pas répondre</label></fieldset>
+        <fieldset><legend>As-tu un suivi médical lié à l’activité physique ?</legend><label><input type="radio" name="precaution-suivi" value="oui"> Oui</label><label><input type="radio" name="precaution-suivi" value="non"> Non</label><label><input type="radio" name="precaution-suivi" value="prefere"> Je préfère ne pas répondre</label></fieldset>
+        <p class="aide-sport">En cas de doute ou de besoin, consulte un professionnel qualifié. Ces questions ne posent aucun diagnostic ; l’application n’est pas un dispositif médical. Tes réponses ne sont pas enregistrées.</p>
+        <button type="button" id="onboarding-retour-sante" class="petit">Retour</button><button type="button" id="onboarding-generer-sante">Continuer vers le plan</button></div>
       <button type="button" id="onboarding-fermer" class="lien-bouton">Passer pour l’instant</button>
     </section>
     <details id="reglages" class="carte">
@@ -174,7 +185,8 @@
       </div>
     </details>
     <section id="plan"></section>
-    <section id="vue-hiit" class="carte hiit-section" aria-labelledby="titre-hiit">
+    <section id="vue-hiit" class="carte hiit-section section-secondaire" aria-labelledby="titre-hiit">
+      <details class="alerte-douleur alerte"><summary>Précaution de santé avant une séance intense</summary><p>Consultez un professionnel de santé avant de reprendre l'entraînement, surtout après blessure ou en cas de pathologie. Adapte l’effort à ton état.</p></details>
       <h2 id="titre-hiit">⚡ Entraînement HIIT</h2><p class="aide-sport">Séances haute intensité autonomes. Maximum deux séances sur 7 jours, tous sports confondus. Adapte l’effort à ta santé et récupère suffisamment.</p>
       <details id="hiit-panel" class="hiit-panel"><summary>⚡ Module HIIT — ouvrir / fermer</summary><div class="hiit-panel-content">
       <div class="hiit-replis"><button id="hiit-tout-replier" class="petit tout-deplier" type="button" aria-controls="hiit-sections" aria-expanded="false">Tout déplier</button></div><div class="hiit-quick-filters" role="group" aria-label="Filtrer par sport"><button type="button" data-hiit-filter="" aria-pressed="true">Tous</button><button type="button" data-hiit-filter="course" aria-pressed="false">Course</button><button type="button" data-hiit-filter="velo" aria-pressed="false">Vélo</button><button type="button" data-hiit-filter="rameur" aria-pressed="false">Rameur</button></div>
@@ -186,7 +198,7 @@
       </div>
       </div></details>
     </section>
-    <details id="dashboard" class="carte dashboard-carte" aria-labelledby="titre-dashboard">
+    <details id="dashboard" class="carte dashboard-carte section-secondaire" aria-labelledby="titre-dashboard">
       <summary id="titre-dashboard">📊 <span>Tableau de bord</span> <span class="gris" id="dashboard-sous-titre"></span></summary>
       <div id="dashboard-contenu" aria-live="polite"></div>
     </details>
@@ -200,7 +212,7 @@
         <div class="actions-dialog"><button type="submit">Enregistrer la séance</button><button type="button" id="fermer-dialog-nage" class="petit">Annuler</button></div>
       </form>
     </dialog>
-    <details id="espace-etirements" class="carte espace-etirements" aria-labelledby="titre-etirements" hidden>
+    <details id="espace-etirements" class="carte espace-etirements section-secondaire" aria-labelledby="titre-etirements" hidden>
       <summary id="titre-etirements" aria-expanded="false">🧘 Étirements — suivi indépendant</summary>
       <p class="aide-sport">Choisis une séance par jour, coche « Fait » et note la durée réelle. Le suivi est indépendant : aucune incidence sur les séances prévues, le bilan ou les reports.</p>
       <p id="etirements-objectif" class="etirements-objectif"></p>
@@ -213,7 +225,7 @@
       <button type="button" class="petit" id="ajouter-nage-libre">＋ Ajouter une nage libre</button>
       <div id="nage-libre-liste" aria-live="polite"></div>
     </section>
-    <footer><small>Les données, y compris celles de santé, restent sur cet appareil. Protège-le par un code de verrouillage. Le stockage local n’est pas chiffré ; l’export chiffré est optionnel.</small></footer>
+    <footer><small>Les données, y compris celles de santé, restent sur cet appareil. Protège-le par un code de verrouillage. Le chiffrement local est optionnel ; sans activation, le stockage est en clair. Les exports JSON restent en clair.</small></footer>
   </main>
   <nav id="tabs" class="tabs" aria-label="Navigation principale">
     <button type="button" data-tab="auj" class="actif" aria-current="page">📅<span>Aujourd'hui</span></button>
@@ -222,6 +234,7 @@
     <button type="button" data-tab="comptes" aria-current="false">👤<span>Compte</span></button>
     <button type="button" data-tab="hiit" aria-current="false">⚡<span>HIIT</span></button>
   </nav>
+  <section id="coffre-ecran" class="carte" hidden aria-labelledby="coffre-ecran-titre"><h2 id="coffre-ecran-titre">Données locales verrouillées</h2><p id="coffre-message" role="status" aria-live="polite">Entre le mot de passe pour déchiffrer tes données sur cet appareil.</p><form id="coffre-form"><label>Mot de passe du chiffrement local<input id="coffre-secret" type="password" autocomplete="current-password" required></label><button type="submit">Déverrouiller</button></form><button id="coffre-effacer" type="button" class="petit danger">Effacer le coffre chiffré (irréversible)</button></section>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <dialog id="dialog-prompt" class="dialog-nage" aria-labelledby="dialog-prompt-titre"><form method="dialog">
     <h2 id="dialog-prompt-titre">Titre</h2><p id="dialog-prompt-message" class="aide-sport"></p>
@@ -249,18 +262,7 @@
   </div>
   <div id="minuteur-etirements" class="minuteur-etirements" hidden role="dialog" aria-modal="true" aria-label="Guidage des étirements" tabindex="-1"><p id="etire-etape"></p><h2 id="etire-titre"></h2><p id="etire-zone"></p><p id="etire-temps">0:00</p><p id="etire-consigne"></p><div><button id="etire-pause" type="button">Pause</button><button id="etire-suivant" type="button" class="petit">Suivant</button><button id="etire-fermer" type="button" class="lien-bouton">Fermer</button></div></div>
   <script src="crypto-partage.js"></script>
-  <script src="hiit-collapse.js"></script>
-  <script src="hiit-builder.js"></script>
-  <script src="hiit.js"></script>
-  <script src="exercices.js"></script>
-  <script src="etirements.js"></script>
-  <script src="plan.js"></script>
-  <script src="calendar-export.js"></script>
-  <script src="charge.js"></script>
-  <script src="dashboard-week.js"></script>
-  <script src="app.js"></script>
-  <script src="dashboard.js"></script>
-  <script src="comptes.js"></script>
+  <script src="vault.js"></script>
   <dialog id="dialog-hiit-log" class="dialog-nage" aria-labelledby="titre-hiit-log"><form id="form-hiit-log"><h2 id="titre-hiit-log">⚡ J'ai fait du HIIT</h2><input id="hiit-log-date" type="hidden"><p class="aide-sport">Choisis une séance du catalogue ou enregistre une séance libre.</p><label>Séance<select id="hiit-log-protocole"><option value="">Séance libre / autre</option></select></label><label>Sport<select id="hiit-log-sport"><option value="course">Course</option><option value="velo">Vélo</option><option value="rameur">Rameur</option></select></label><label>Durée (minutes)<input id="hiit-log-duree" type="number" min="1" max="1440" required></label><label>RPE (facultatif, 1–10)<input id="hiit-log-rpe" type="number" min="1" max="10"></label><div class="actions-dialog"><button type="submit">Enregistrer</button><button type="button" class="petit" id="fermer-dialog-hiit">Annuler</button></div></form></dialog>
   <dialog id="hiit-detail" class="hiit-dialog" aria-labelledby="hiit-detail-titre"><div class="hiit-detail-heading"><h2 id="hiit-detail-titre"></h2><button id="hiit-detail-close" type="button" class="hiit-detail-x" aria-label="Fermer les détails">×</button></div><div id="hiit-detail-content"></div><div class="hiit-detail-actions"><button id="hiit-lancer" type="button">Lancer la séance guidée</button><form method="dialog"><button type="submit">Fermer</button></form></div></dialog>
   <dialog id="hiit-mode-dialog" class="hiit-mode"><div id="hiit-mode"><p id="hiit-mode-label"></p><h2 id="hiit-mode-time">0:00</h2><p id="hiit-mode-target"></p><p id="hiit-mode-next"></p><ol id="hiit-upcoming" class="hiit-upcoming"></ol><button id="hiit-sound-toggle" type="button" aria-pressed="true">🔊 Son activé</button><button id="hiit-pause" type="button">Pause</button><button id="hiit-sauter" type="button">Passer</button><button id="hiit-fermer-mode" type="button">Terminer</button></div></dialog>

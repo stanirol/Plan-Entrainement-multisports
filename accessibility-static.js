@@ -1,0 +1,11 @@
+"use strict";
+const fs=require("node:fs");
+const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
+const ids=new Set([...html.matchAll(/\bid=["']([^"']+)["']/g)].map(m=>m[1]));
+const labels=[...html.matchAll(/<label\b[^>]*for=["']([^"']+)["'][^>]*>/gi)].map(m=>m[1]);
+const missing=labels.filter(id=>!ids.has(id));
+const unlabeled=[...html.matchAll(/<(?:input|select|textarea)\b([^>]*)>/gi)].filter(m=>!(/\btype=["']hidden/.test(m[1])||/\b(?:aria-label|aria-labelledby)\s*=/.test(m[1])||[...m[1].matchAll(/\bid=["']([^"']+)["']/g)].some(x=>labels.includes(x[1]))));
+const noFocusTarget=!/<main\b[^>]*\btabindex=["']-1/.test(html)||!/<a\b[^>]*class=["'][^"']*lien-evitement[^"']*["'][^>]*href=["']#contenu-principal/.test(html);
+const findings={labelForMissingTargets:missing.length,controlsWithoutStaticAccessibleName:unlabeled.length,skipLinkOrMainFocusIssue:noFocusTarget,liveRegions:(html.match(/aria-live=/g)||[]).length,focusManagedDialogs:(html.match(/<dialog\b/g)||[]).length};
+console.log("Static accessibility findings (heuristic, not browser/AT validation):",JSON.stringify(findings));
+if(missing.length||noFocusTarget)process.exitCode=1;

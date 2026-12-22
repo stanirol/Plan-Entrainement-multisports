@@ -187,6 +187,7 @@
     const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`plan-entrainement-chiffre-${ecrireDate(new Date())}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function exportEncrypted() {
+    if (!window.confirm("Créer une copie contenant des données personnelles ? Le fichier sera chiffré, mais garde son mot de passe en lieu sûr. Continuer ?")) return;
     storeLocal();
     try {
       const password=await demanderMotDePasse({titre:"Créer un mot de passe d’export",message:"Choisis au moins 12 caractères. Ce mot de passe sera nécessaire pour déchiffrer la copie, et ne peut pas être récupéré. Il ne modifie pas l’export JSON habituel.",minlength:12,autocomplete:"new-password"});
@@ -219,6 +220,7 @@
     catch(err) { note("Impossible d’exporter le fichier : "+(err.message||"téléchargement indisponible."),true); }
   }
   async function copyShareCode() {
+    if (!window.confirm("Le code de partage contient des données personnelles et peut inclure des données de santé. Il sera copié dans le presse-papiers en clair. Continuer ?")) return;
     storeLocal();
     try {
       const code=encodeBase64Utf8(JSON.stringify(payloadProfile()));
@@ -393,7 +395,14 @@
     $("profil-renommer")?.addEventListener("click",async()=>{const profiles=localProfiles(),p=profiles[activeProfile];if(!p)return;const nom=await ouvrirPrompt({titre:"Renommer le profil",valeur:p.name||""});if(nom===null||!nom.trim())return;p.name=nom.trim().slice(0,40);profiles[activeProfile]=p;writeProfiles(profiles);refreshProfiles();note("Profil renommé.");});
     $("profil-supprimer")?.addEventListener("click",async()=>{const profiles=localProfiles(),ids=Object.keys(profiles);if(ids.length<=1)return note("Impossible de supprimer le dernier profil.",true);const p=profiles[activeProfile];if(!(await ouvrirConfirm({titre:"Supprimer le profil",message:`Supprimer « ${p?.name||"ce profil"} » et ses plans ? Cette action est irréversible.`,danger:true})))return;delete profiles[activeProfile];const next=Object.keys(profiles)[0];writeProfiles(profiles);localStorage.setItem(ACTIVE_KEY,next);activeProfile=next;activePlanId=profiles[next]?.activePlanId||null;refreshProfiles();loadProfileData(profiles[next].data||EMPTY());refreshPlanCache();note("Profil supprimé.");});
     $("enregistrer-plan").addEventListener("click",savePlan); $("liste-plans").addEventListener("click",planAction);
-    $("backup-export").addEventListener("click",()=>{if(!window.confirm("Cette sauvegarde JSON est en clair et peut contenir des données de santé, douleurs et performances. Le stockage local de cet appareil est aussi en clair. Continuer ?"))return;try{downloadBackup(backupPayload());note("Sauvegarde JSON téléchargée sur cet appareil.");}catch(err){note("Impossible de créer la sauvegarde : "+(err?.message||"erreur inattendue."),true);}});
+    $("backup-export").addEventListener("click",()=>{if(!window.confirm("Cette sauvegarde JSON est en clair et peut contenir des données de santé, douleurs et performances. Le stockage local de cet appareil est aussi en clair. Créer et télécharger le fichier ?"))return;try{downloadBackup(backupPayload());note("Sauvegarde JSON téléchargée sur cet appareil.");}catch(err){note("Impossible de créer la sauvegarde : "+(err?.message||"erreur inattendue."),true);}});
+    $("effacer-donnees").addEventListener("click",async()=>{
+      if(!window.confirm("Effacer définitivement toutes les données locales de cette application sur cet appareil ? Cette action est irréversible."))return;
+      if(window.confirm("Souhaites-tu télécharger une sauvegarde JSON avant la suppression ? Elle sera en clair et inclura les données présentes."))$("backup-export").click();
+      if(!window.confirm("Dernière confirmation : effacer maintenant toutes les données locales ? Après l’effacement, l’application sera fermée dans cet onglet."))return;
+      try { if(window.localVaultPurge) await window.localVaultPurge(); else for(const key of [...Array(localStorage.length)].map((_,i)=>localStorage.key(i)).filter(k=>k&&(/^(planEntrainement|multisport|hiit)/.test(k))))localStorage.removeItem(key); document.body.textContent="Toutes les données locales de Multisport ont été effacées. Tu peux fermer cet onglet."; window.location.replace("about:blank"); }
+      catch(err) { note("Effacement impossible : le stockage local est inaccessible.",true); }
+    });
     $("backup-import").addEventListener("click",()=>$("backup-file").click());
     $("backup-file").addEventListener("change",async e=>{const file=e.target.files?.[0];e.target.value="";await restoreBackup(file);});
     $("exporter-plan").addEventListener("click",exportProfile);
