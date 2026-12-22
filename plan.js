@@ -307,6 +307,12 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     }
   });
   let montee = 0;
+  const choixBadmintonValides = new Set(["aucun", "mardi", "jeudi", "deux"]);
+  const debutKey = ecrireDate(debut);
+  const choixPrecedent = Object.entries(badSem || {})
+    .filter(([cle, valeur]) => /^\d{4}-\d{2}-\d{2}$/.test(cle) && cle <= debutKey && choixBadmintonValides.has(valeur))
+    .sort(([a], [b]) => b.localeCompare(a))[0]?.[1];
+  let badmintonHerite = choixPrecedent || (choixBadmintonValides.has(cfg.badminton) ? cfg.badminton : "aucun");
   let longue = obj ? obj.longue[cfg.niveau][0] : n.longue;
   const longueMax = obj ? obj.longue[cfg.niveau][1] : n.longue * 1.4;
 
@@ -319,9 +325,13 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     if (allege || affutage) { facteur *= 0.7; longueSemaine *= 0.7; }
     else { montee++; longue = Math.min(longueMax, longue * 1.1); }
 
-    // Le choix hebdomadaire est ignoré en mode sans badminton, mais le réglage général
-    // sert à identifier les créneaux à remplacer par vélo/corde/renfo.
-    const badmintonChoisi = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[ecrireDate(lundi)]) ? badSem[ecrireDate(lundi)] : cfg.badminton;
+    // Un choix explicite s'applique à sa semaine et est hérité par les semaines
+    // suivantes non renseignées. Avant le premier choix explicite, utiliser le réglage général.
+    // La valeur résolue alimente à la fois le plan et le select (s.badminton).
+    const cleBadminton = ecrireDate(lundi);
+    const choixBadmintonValide = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[cleBadminton]);
+    if (choixBadmintonValide) badmintonHerite = badSem[cleBadminton];
+    const badmintonChoisi = badmintonHerite;
     const badmintonPlanifie = cfg.badmintonAbsent === true ? "aucun" : badmintonChoisi;
     const natation = cfg.natationActive === false ? 0 : Number.isInteger(Number(natSem[ecrireDate(lundi)])) ? Math.max(0, Math.min(6, Number(natSem[ecrireDate(lundi)]))) : Math.max(0, Math.min(6, Number(cfg.natation) || 0));
     const semaineKey = ecrireDate(lundi);
