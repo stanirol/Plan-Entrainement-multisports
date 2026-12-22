@@ -13,7 +13,9 @@ function handler(event) {
   }
   const params = event.queryStringParameters || {};
   if (Object.prototype.hasOwnProperty.call(params, "data")) return { statusCode: 410, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }, body: "Les liens de calendrier contenant des données sont désactivés. Utilisez l’export local .ics." };
-  // Aucun magasin de jetons opaques n’est configuré; ne jamais accepter un payload dans l’URL.
+  const parametresInterdits = Object.keys(params).length > 0;
+  if (parametresInterdits) return { statusCode: 400, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }, body: "Paramètre de calendrier non autorisé." };
+  // L’abonnement reste désactivé jusqu’à la configuration d’un magasin autorisé de jetons opaques et à durée limitée. Aucun jeton n’est stocké côté client en clair; aucun payload de plan n’est accepté dans l’URL. Aucun élément de requête n’est journalisé ni renvoyé.
   return { statusCode: 503, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }, body: "Abonnement calendrier indisponible. Utilisez l’export local .ics." };
 }
 

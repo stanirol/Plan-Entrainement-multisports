@@ -268,12 +268,21 @@ function ajustement(journal) {
 }
 
 // ===== GÉNÉRATION DU PLAN =====
+// Les enregistrements sont conservés au format historique {date, zone, intensite, note}.
+function douleurSignaleePourJour(douleurs, date) {
+  return Object.values(douleurs && typeof douleurs === "object" ? douleurs : {}).some(liste => Array.isArray(liste) && liste.some(entree => entree && entree.date === date));
+}
+function douleurConsecutive(douleurs, date) {
+  const precedent = ecrireDate(ajouterJours(lireDate(date), -1));
+  return douleurSignaleePourJour(douleurs, date) && douleurSignaleePourJour(douleurs, precedent);
+}
+
 function hiitJoursEligibles(semaine, historique = []) {
   const plan=Array.isArray(semaine)?semaine:[semaine], dates=(Array.isArray(historique)?historique:[]).map(x=>String(x.date||"").slice(0,10));
   return plan.map(s=>(s?.jours||[]).map((j,i)=>{if(!j||["repos","sortie_longue","course","badminton","natation","fractionne","seuil","cotes"].includes(j.type))return false;const d=ecrireDate(j.date);if(dates.some(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Math.abs(ecartJours(lireDate(x),lireDate(d)))<=1))return false;if([i-1,i+1].some(k=>k>=0&&k<7&&["sortie_longue","course","hiit","badminton"].includes(s.jours[k]?.type)))return false;return true;}));
 }
 
-function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false, seancesPreservees = {}) {
+function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false, seancesPreservees = {}, douleurs = {}) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
   const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
   cfg = { semaines: 8, badminton: "aucun", natation: 0, hiit: 0, hiitActive: null, repos: 4, distance: "", course: "", denivele: 0, echanges: [], ...cfg, materiel };
@@ -360,7 +369,12 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       const reste = course ? ecartJours(date, course) : null;
       let type = fixesSemaine[i] ? prevu : (natJoursExplicites === null ? prevu : (natJoursExplicites.includes(i) ? "natation" : (prevu === "natation" ? "repos" : prevu)));
       if(explicit!==null && !fixesSemaine[i]) type=hiitDays.includes(i)?"hiit":(type==="hiit"?"repos":type);
-      let leger = allege, special = false;
+      const dateKey = ecrireDate(date);
+      const douleur = douleurSignaleePourJour(douleurs, dateKey);
+      const douleurAdapter = douleur && dateKey >= ajd && !fixesSemaine[i];
+      const douleurRepetee = douleurConsecutive(douleurs, dateKey) || (douleur && douleurSignaleePourJour(douleurs, ecrireDate(ajouterJours(date, 1))));
+      if (douleurAdapter && ["fractionne", "seuil", "cotes"].includes(type)) type = "endurance";
+      let leger = allege || douleurAdapter, special = false;
       if (course && !fixesSemaine[i] && !(natJoursExplicites && natJoursExplicites.includes(i))) {
         if (reste === 0) type = "course";
         else if (reste < 0 || reste === 1) type = "repos";
@@ -371,12 +385,13 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
           if (type === "badminton" && reste < 3) type = "repos";
         }
       }
-      const dateKey = ecrireDate(date), cle = `${dateKey}|${type}`;
+      const cle = `${dateKey}|${type}`;
       const seanceVerrouillee = fixesSemaine[i] ? verrouillees.get(dateKey) : null;
       // Le ressenti n'ajuste que les séances à venir
-      const a = ecrireDate(date) > ajd && !journal[cle]?.fait ? ajuste : 1;
+      const a = ecrireDate(date) > ajd && !journal[cle]?.fait && !douleurAdapter ? ajuste : 1;
+      const reductionDouleur = douleurAdapter ? (douleurRepetee ? 0.5 : 0.7) : 1;
       const exos = exercices(type, cfg, {
-        facteur: (special ? 0.6 : facteur) * a, leger: leger || a < 1, longue: longueSemaine * a, trail: obj?.trail,
+        facteur: Math.min(1, (special ? 0.6 : facteur) * a * reductionDouleur), leger: leger || a < 1 || douleurAdapter, longue: Math.min(longueSemaine * a * reductionDouleur, longueSemaine), trail: obj?.trail,
         finCourse: obj && !obj.trail && cfg.niveau !== "debutant" && !leger && !affutage && s % 2 === 1,
         remplacements: journal[cle]?.remplacements
       });
@@ -384,7 +399,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       const dplus = obj?.trail && type === "sortie_longue" && Number(cfg.denivele) > 0
         ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, longueSemaine * a / longueMax) / 50) * 50 : 0;
       const original = seanceVerrouillee?.exos ? seanceVerrouillee : null;
-      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, exos: original?.exos || exos, dplus: original?.dplus ?? dplus };
+      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, exos: douleurAdapter ? exos : (original?.exos || exos), dplus: original?.dplus ?? dplus, douleurSignalee: douleur, douleurAdapter, douleurRepetee };
     });
     plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, hiitJours: hiitDays, hiitDemandee: explicit===null?requested:explicit.length, hiitDisponibles:eligible.map((v,i)=>v?i:-1).filter(i=>i>=0), jours });
   }
@@ -460,5 +475,5 @@ function dernierePerf(journal, idExo, avant) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  TYPES, INTENSES, OBJECTIFS, NIVEAUX, calendrier, genererPlan, hiitJoursEligibles, reorganiserSeances, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices
+  TYPES, INTENSES, OBJECTIFS, NIVEAUX, calendrier, genererPlan, hiitJoursEligibles, reorganiserSeances, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
 };

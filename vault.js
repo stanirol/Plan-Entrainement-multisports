@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const VAULT_KEY = "multisportCoffreChiffreV1";
-  const PREFIXES = ["planEntrainement", "multisportProfilsV1", "multisportProfilActifV1", "hiitV1", "hiitPropositionsRefuseesV1"];
+  const PREFIXES = ["planEntrainement", "multisportProfilsV1", "multisportProfilActifV1", "hiitV1", "hiitPropositionsRefuseesV1", "multisportBackupEverV1", "multisportVueSimpleV1"];
   const EXACT = new Set(["multisportOnboardingDone", "multisportCalendrierReplie"]);
   const sensitive = key => typeof key === "string" && (EXACT.has(key) || PREFIXES.some(prefix => key === prefix || key.startsWith(prefix)));
   const native = window.localStorage;
@@ -36,7 +36,10 @@
   async function purgeAppStorage() {
     purging = true;
     try { await queued; } catch {}
-    for (let i=native.length-1;i>=0;i--) { const name=native.key(i); if(name&&(/^(planEntrainement|multisport|hiit)/.test(name))) native.removeItem(name); }
+    const appKeys=["multisportProfilsV1","multisportProfilActifV1","multisportCoffreChiffreV1","multisportOnboardingDone","multisportCalendrierReplie","multisportBackupEverV1","multisportVueSimpleV1","planEntrainement","planEntrainementJournal","planEntrainementHistoriqueSeancesV1","planEntrainementBad","planEntrainementNatation","planEntrainementNatationJours","planEntrainementHIIT","planEntrainementHIITJours","planEntrainementEtirementsV1","planEntrainementFormeJour","planEntrainementDouleurs","planEntrainementFaites","hiitV1","hiitPropositionsRefuseesV1", "multisportBackupEverV1", "multisportVueSimpleV1"];
+    appKeys.forEach(name=>native.removeItem(name));
+    const modulePrefixes=["hiitEntryCardOpenV1:","hiitSectionsReplieesV2:","hiitPanelOuvertV1:"];
+    for(let i=native.length-1;i>=0;i--){const name=native.key(i);if(modulePrefixes.some(prefix=>name?.startsWith(prefix)))native.removeItem(name);}
     memory=null; keyMemo=null; currentEnvelope=null;
   }
   window.localVaultPurge = purgeAppStorage;
@@ -89,7 +92,7 @@
     if(!envelopeRaw){await startScripts();return;}
     show(true);let envelope;try{envelope=JSON.parse(envelopeRaw);}catch{setMessage("Le coffre chiffré est endommagé. Aucune donnée n’a été modifiée.");return;}
     document.getElementById("coffre-form")?.addEventListener("submit",async event=>{event.preventDefault();const secret=document.getElementById("coffre-secret");try{const opened=await window.partageChiffre.openVault(envelope,secret.value);const storage=await decryptStore(envelope,secret.value);memory=new Map(Object.entries(storage));keyMemo=opened.key;currentEnvelope=envelope;secret.value="";installMirror();await startScripts();}catch{secret.value="";setMessage("Mot de passe incorrect ou coffre endommagé. Vérifie ton mot de passe; il n’existe aucune récupération.");secret.focus();}});
-    document.getElementById("coffre-effacer")?.addEventListener("click",()=>{if(!window.confirm("Effacer définitivement le coffre chiffré et toutes les données locales de cette application ? Cette action est irréversible."))return;if(window.confirm("Avant l’effacement, veux-tu annuler, déverrouiller l’application et télécharger une sauvegarde ? La sauvegarde sera en clair."))return;if(!window.confirm("Confirmer une seconde fois l’effacement complet ? Il n’existe aucune récupération."))return;for(let i=native.length-1;i>=0;i--){const key=native.key(i);if(key&&(/^(planEntrainement|multisport|hiit)/.test(key)))native.removeItem(key);}show(false);document.body.replaceChildren();});
+    document.getElementById("coffre-effacer")?.addEventListener("click",()=>{if(!window.confirm("Effacer définitivement le coffre chiffré et toutes les données locales de cette application ? Cette action est irréversible."))return;if(window.confirm("Avant l’effacement, veux-tu annuler, déverrouiller l’application et télécharger une sauvegarde ? La sauvegarde sera en clair."))return;if(!window.confirm("Confirmer une seconde fois l’effacement complet ? Il n’existe aucune récupération."))return;const keys=["multisportProfilsV1","multisportProfilActifV1","multisportCoffreChiffreV1","multisportOnboardingDone","multisportCalendrierReplie","multisportBackupEverV1","multisportVueSimpleV1","planEntrainement","planEntrainementJournal","planEntrainementHistoriqueSeancesV1","planEntrainementBad","planEntrainementNatation","planEntrainementNatationJours","planEntrainementHIIT","planEntrainementHIITJours","planEntrainementEtirementsV1","planEntrainementFormeJour","planEntrainementDouleurs","planEntrainementFaites","hiitV1","hiitPropositionsRefuseesV1", "multisportBackupEverV1", "multisportVueSimpleV1"];keys.forEach(k=>native.removeItem(k));for(let i=native.length-1;i>=0;i--){const k=native.key(i);if(["hiitEntryCardOpenV1:","hiitSectionsReplieesV2:","hiitPanelOuvertV1:"].some(prefix=>k?.startsWith(prefix)))native.removeItem(k);}memory=null;keyMemo=null;currentEnvelope=null;show(false);document.body.replaceChildren();});
   }
   document.getElementById("coffre-activer")?.addEventListener("click",()=>activate().catch(()=>setMessage("Activation échouée. Les données en clair ont été conservées.")));
   window.addEventListener("DOMContentLoaded",()=>unlock().catch(()=>{setMessage("Impossible d’ouvrir le stockage local.");show(true);}),{once:true});

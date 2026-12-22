@@ -41,6 +41,7 @@
     return profile.data||EMPTY();
   }
   function ensureProfile() {
+    const rappel=$("rappel-sauvegarde");if(rappel)rappel.hidden=localStorage.getItem("multisportBackupEverV1")==="true";
     const profiles=localProfiles();
     let id=localStorage.getItem(ACTIVE_KEY);
     if (!id || !profiles[id]) {
@@ -193,7 +194,8 @@
       const password=await demanderMotDePasse({titre:"Créer un mot de passe d’export",message:"Choisis au moins 12 caractères. Ce mot de passe sera nécessaire pour déchiffrer la copie, et ne peut pas être récupéré. Il ne modifie pas l’export JSON habituel.",minlength:12,autocomplete:"new-password"});
       if(password===null)return;
       const payload=payloadProfile(), envelope=await window.partageChiffre.encrypt(payload,password);
-      downloadEncrypted(envelope);note("Copie chiffrée exportée. Conserve son mot de passe : il est irrécupérable.");
+      if(!window.confirm("Dernière confirmation : télécharger maintenant cette copie chiffrée ? Vérifie que tu peux conserver le fichier et son mot de passe séparément."))return;
+      downloadEncrypted(envelope);localStorage.setItem("multisportBackupEverV1","true");note("Copie chiffrée exportée. Conserve son mot de passe : il est irrécupérable.");
     } catch(err) { note("Impossible de créer l’export chiffré : "+(err?.message||"erreur inattendue."),true); }
   }
   function downloadPayload(payload) {
@@ -209,25 +211,26 @@
     try { payload=payloadProfile(); }
     catch(err) { note("Impossible de préparer l’export : "+(err.message||"erreur inattendue."),true); return; }
     const json=JSON.stringify(payload,null,2), blob=new Blob([json],{type:"application/json;charset=utf-8"});
+    if(!window.confirm("Deuxième confirmation : créer ou partager maintenant ce fichier JSON en clair ? Il peut contenir des données de santé."))return;
     try {
       const file=new File([blob],`plan-entrainement-${ecrireDate(new Date())}.json`,{type:"application/json"});
       if (navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
-        try { await navigator.share({files:[file],title:"Mon plan d’entraînement"}); note("Fichier de partage envoyé ou préparé."); return; }
+        try { await navigator.share({files:[file],title:"Mon plan d’entraînement"}); localStorage.setItem("multisportBackupEverV1","true"); note("Fichier de partage envoyé ou préparé."); return; }
         catch(err) { if(err.name==="AbortError") return; }
       }
     } catch { /* Le téléchargement ci-dessous reste disponible si l’API Fichier manque. */ }
-    try { downloadPayload(payload); note("Fichier JSON exporté. Tu peux le transférer vers ton autre appareil."); }
+    try { downloadPayload(payload); localStorage.setItem("multisportBackupEverV1","true"); note("Fichier JSON exporté. Tu peux le transférer vers ton autre appareil."); }
     catch(err) { note("Impossible d’exporter le fichier : "+(err.message||"téléchargement indisponible."),true); }
   }
   async function copyShareCode() {
-    if (!window.confirm("Le code de partage contient des données personnelles et peut inclure des données de santé. Il sera copié dans le presse-papiers en clair. Continuer ?")) return;
+    if (!window.confirm("Le code de partage peut contenir des données de santé, des douleurs et des performances. Il sera copié en clair dans le presse-papiers. Continuer ?")) return;
     storeLocal();
     try {
       const code=encodeBase64Utf8(JSON.stringify(payloadProfile()));
-      try { await navigator.clipboard.writeText(code); }
+      try { await navigator.clipboard.writeText(code); localStorage.setItem("multisportBackupEverV1","true"); }
       catch {
         const area=document.createElement("textarea"); area.value=code; area.setAttribute("readonly",""); area.className="copy-fallback"; document.body.appendChild(area); area.select();
-        const ok=document.execCommand("copy"); area.remove(); if(!ok) throw new Error("Copie refusée par le navigateur.");
+        const ok=document.execCommand("copy"); area.remove(); if(ok)localStorage.setItem("multisportBackupEverV1","true"); if(!ok) throw new Error("Copie refusée par le navigateur.");
       }
       note("Code de partage copié. Colle-le dans l’écran d’import sur ton autre appareil.");
     } catch(err) { note("Impossible de copier le code : "+(err.message||"presse-papiers indisponible."),true); }
@@ -291,7 +294,7 @@
     "planEntrainementHIIT", "planEntrainementHIITJours",
     "planEntrainementEtirementsV1", "planEntrainementFormeJour", "planEntrainementDouleurs",
     "hiitV1", "hiitPropositionsRefuseesV1", "multisportOnboardingDone",
-    "multisportCalendrierReplie"
+    "multisportCalendrierReplie", "multisportBackupEverV1", "planEntrainementHistoriqueSeancesV1", "planEntrainementFaites", "multisportVueSimpleV1"
   ]);
   const BACKUP_PREFIXES = ["hiitEntryCardOpenV1:", "hiitSectionsReplieesV2:", "hiitPanelOuvertV1:"];
   const backupKeyAllowed = key => BACKUP_KEYS.has(key) || BACKUP_PREFIXES.some(prefix => key.startsWith(prefix));
@@ -319,7 +322,7 @@
     for (const [key, value] of entries) {
       if (!backupKeyAllowed(key) || typeof value !== "string") throw new Error("La sauvegarde contient une clé ou une valeur invalide. Aucune donnée n’a été modifiée.");
       if (key.endsWith(":") || key.includes("__proto__") || key.includes("constructor")) throw new Error("La sauvegarde contient une clé invalide. Aucune donnée n’a été modifiée.");
-      if (BACKUP_KEYS.has(key) && !["multisportProfilActifV1", "multisportOnboardingDone", "multisportCalendrierReplie"].includes(key)) {
+      if (BACKUP_KEYS.has(key) && !["multisportProfilActifV1", "multisportOnboardingDone", "multisportCalendrierReplie", "multisportBackupEverV1"].includes(key)) {
         try { JSON.parse(value); } catch { throw new Error(`La donnée « ${key} » n’est pas un JSON valide. Aucune donnée n’a été modifiée.`); }
       }
     }
@@ -395,12 +398,12 @@
     $("profil-renommer")?.addEventListener("click",async()=>{const profiles=localProfiles(),p=profiles[activeProfile];if(!p)return;const nom=await ouvrirPrompt({titre:"Renommer le profil",valeur:p.name||""});if(nom===null||!nom.trim())return;p.name=nom.trim().slice(0,40);profiles[activeProfile]=p;writeProfiles(profiles);refreshProfiles();note("Profil renommé.");});
     $("profil-supprimer")?.addEventListener("click",async()=>{const profiles=localProfiles(),ids=Object.keys(profiles);if(ids.length<=1)return note("Impossible de supprimer le dernier profil.",true);const p=profiles[activeProfile];if(!(await ouvrirConfirm({titre:"Supprimer le profil",message:`Supprimer « ${p?.name||"ce profil"} » et ses plans ? Cette action est irréversible.`,danger:true})))return;delete profiles[activeProfile];const next=Object.keys(profiles)[0];writeProfiles(profiles);localStorage.setItem(ACTIVE_KEY,next);activeProfile=next;activePlanId=profiles[next]?.activePlanId||null;refreshProfiles();loadProfileData(profiles[next].data||EMPTY());refreshPlanCache();note("Profil supprimé.");});
     $("enregistrer-plan").addEventListener("click",savePlan); $("liste-plans").addEventListener("click",planAction);
-    $("backup-export").addEventListener("click",()=>{if(!window.confirm("Cette sauvegarde JSON est en clair et peut contenir des données de santé, douleurs et performances. Le stockage local de cet appareil est aussi en clair. Créer et télécharger le fichier ?"))return;try{downloadBackup(backupPayload());note("Sauvegarde JSON téléchargée sur cet appareil.");}catch(err){note("Impossible de créer la sauvegarde : "+(err?.message||"erreur inattendue."),true);}});
+    $("backup-export").addEventListener("click",()=>{if(!window.confirm("Cette sauvegarde JSON est en clair et peut contenir des données de santé, douleurs et performances. Le stockage local de cet appareil est aussi en clair. Créer et télécharger le fichier ?"))return;if(!window.confirm("Deuxième confirmation : télécharger maintenant la sauvegarde en clair ?"))return;try{downloadBackup(backupPayload());localStorage.setItem("multisportBackupEverV1","true");note("Sauvegarde JSON téléchargée sur cet appareil.");}catch(err){note("Impossible de créer la sauvegarde : "+(err?.message||"erreur inattendue."),true);}});
     $("effacer-donnees").addEventListener("click",async()=>{
-      if(!window.confirm("Effacer définitivement toutes les données locales de cette application sur cet appareil ? Cette action est irréversible."))return;
+      if(!window.confirm("Effacer définitivement toutes les données locales de cette application sur cet appareil ? Les données de santé, douleurs et performances seront supprimées. Cette action est irréversible."))return;
       if(window.confirm("Souhaites-tu télécharger une sauvegarde JSON avant la suppression ? Elle sera en clair et inclura les données présentes."))$("backup-export").click();
       if(!window.confirm("Dernière confirmation : effacer maintenant toutes les données locales ? Après l’effacement, l’application sera fermée dans cet onglet."))return;
-      try { if(window.localVaultPurge) await window.localVaultPurge(); else for(const key of [...Array(localStorage.length)].map((_,i)=>localStorage.key(i)).filter(k=>k&&(/^(planEntrainement|multisport|hiit)/.test(k))))localStorage.removeItem(key); document.body.textContent="Toutes les données locales de Multisport ont été effacées. Tu peux fermer cet onglet."; window.location.replace("about:blank"); }
+      try { if(window.localVaultPurge) await window.localVaultPurge(); else { const keys=["multisportProfilsV1","multisportProfilActifV1","multisportCoffreChiffreV1","multisportOnboardingDone","multisportCalendrierReplie","multisportBackupEverV1","multisportVueSimpleV1","planEntrainement","planEntrainementJournal","planEntrainementHistoriqueSeancesV1","planEntrainementBad","planEntrainementNatation","planEntrainementNatationJours","planEntrainementHIIT","planEntrainementHIITJours","planEntrainementEtirementsV1","planEntrainementFormeJour","planEntrainementDouleurs","planEntrainementFaites","hiitV1","hiitPropositionsRefuseesV1"]; for(const k of keys)localStorage.removeItem(k); const dynamic=["hiitEntryCardOpenV1:","hiitSectionsReplieesV2:","hiitPanelOuvertV1:"];for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(dynamic.some(prefix=>k?.startsWith(prefix)))localStorage.removeItem(k);} } window.planApp?.load?.(EMPTY()); document.body.textContent="Toutes les données locales de Multisport ont été effacées. Tu peux fermer cet onglet."; window.location.replace("about:blank"); }
       catch(err) { note("Effacement impossible : le stockage local est inaccessible.",true); }
     });
     $("backup-import").addEventListener("click",()=>$("backup-file").click());

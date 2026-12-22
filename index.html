@@ -26,7 +26,7 @@
     </section>
     <details id="comptes" class="carte compte-carte" aria-labelledby="titre-compte">
       <summary id="titre-compte">👤 <span>Mon compte</span> <span id="mode-badge" class="mode-badge mode-local">Mode local · cet appareil</span></summary>
-      <p id="compte-message" role="status" aria-live="polite">Tes données, y compris les données de santé, restent sur cet appareil. Par défaut le stockage local est en clair. Le chiffrement local est facultatif.</p>
+      <p id="rappel-sauvegarde" class="gris" hidden>Aucune sauvegarde exportée n’a encore été signalée sur cet appareil. Pense à créer une copie chiffrée.</p><p id="compte-message" role="status" aria-live="polite">Tes données, y compris les données de santé, restent sur cet appareil. Par défaut le stockage local est en clair. Le chiffrement local est facultatif.</p>
       <section class="partage-plans" aria-labelledby="coffre-titre"><h3 id="coffre-titre">Chiffrement local facultatif</h3><p>Mot de passe oublié = données chiffrées irrécupérables. Le mot de passe n’est jamais enregistré; le déverrouillage ne dure que pour cet onglet. Les préférences d’interface non sensibles restent en clair.</p><button id="coffre-activer" type="button" class="petit">Activer le chiffrement local…</button></section>
       <label>Profil actif<select id="profil-select"></select></label>
       <div class="boutons-compte"><input id="profil-nouveau-nom" type="text" maxlength="40" placeholder="Nom du nouveau profil" aria-label="Nom du nouveau profil"><button id="profil-creer" type="button" class="petit">Ajouter un profil</button><button id="profil-renommer" type="button" class="petit">Renommer</button><button id="profil-supprimer" type="button" class="petit danger">Supprimer</button></div>
@@ -39,7 +39,7 @@
           <button id="backup-export" type="button" class="petit">Sauvegarder en clair…</button>
           <button id="backup-import" type="button" class="petit">Restaurer mes données</button>
           <button id="effacer-donnees" type="button" class="petit danger">Effacer toutes les données locales…</button>
-          <input id="backup-file" type="file" accept=".json,application/json" hidden>
+          <input id="backup-file" type="file" accept=".json,application/json" aria-label="Fichier de sauvegarde à restaurer" hidden>
         </div>
       </section>
       <section class="partage-plans" aria-labelledby="titre-partage">
@@ -76,7 +76,7 @@
     </details>
     <section id="onboarding" class="carte onboarding" aria-labelledby="onboarding-titre" hidden>
       <p class="sur-titre">PREMIÈRE CONFIGURATION</p><h2 id="onboarding-titre">Préparons ton plan</h2>
-      <p id="onboarding-etape" aria-live="polite">Étape 1 sur 4 · Choisis ton objectif.</p>
+      <p id="onboarding-etape" aria-live="polite">Étape 1 sur 4 · Choisis ton objectif.</p><p class="gris">Tes données restent sur cet appareil en clair (elles ne sont pas chiffrées) dans le stockage du navigateur. Une sauvegarde chiffrée avec mot de passe est recommandée.</p>
       <div id="onboarding-etape-1"><label for="onboarding-objectif">Objectif</label><select id="onboarding-objectif"><option value="" selected>Choisir…</option><option value="general">Forme générale (sans distance)</option><option value="5">5 km</option><option value="10">10 km</option><option value="21.1">Semi-marathon</option><option value="42.195">Marathon</option><option value="trail60">Trail 60 km</option><option value="trail80">Trail 80 km</option><option value="trail100">Trail 100 km</option><option value="trail130">Trail 130 km</option></select><button type="button" id="onboarding-suivant-1">Continuer</button></div>
       <div id="onboarding-etape-2" hidden><label for="onboarding-niveau">Niveau</label><select id="onboarding-niveau"><option value="" selected>Choisir…</option><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select><button type="button" id="onboarding-retour-2" class="petit">Retour</button><button type="button" id="onboarding-suivant-2">Continuer</button></div>
       <div id="onboarding-etape-3" hidden><label for="onboarding-echeance">Date de course (facultative)</label><input type="date" id="onboarding-echeance"><p class="aide-sport">Sans date, indique une durée (1 à 52 semaines) ; la génération attend que tu saisisses une date ou une durée.</p><label for="onboarding-semaines">Durée du plan (semaines, si pas de date)</label><input type="number" id="onboarding-semaines" min="1" max="52" placeholder="ex. 8"><button type="button" id="onboarding-retour-3" class="petit">Retour</button><button type="button" id="onboarding-generer">Générer le plan</button></div>
