@@ -1,6 +1,7 @@
 // ===== DASHBOARD KPI =====
 (() => {
   const $ = id => document.getElementById(id);
+  const escHTML = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
   const fmtMin = m => {
     m = Math.round(m);
     if (m < 60) return `${m} min`;
@@ -255,7 +256,7 @@
     const douleursTotal=Object.values(snap.douleurs||{}).reduce((n,x)=>n+(Array.isArray(x)?x.length:0),0);
     $("dashboard-sous-titre").textContent = `${plan.length} semaines · ${g.totaux.faites}/${g.totaux.seances} séances faites`;
     contenu.innerHTML = `
-      ${alertDouleur?`<p class="alerte-douleur ${alertDouleur.niveau}" role="status" aria-live="polite">${alertDouleur.message}</p>`:""}
+      ${alertDouleur?`<p class="alerte-douleur ${alertDouleur.niveau}" role="status" aria-live="polite">${escHTML(alertDouleur.message)}</p>`:""}
       <div class="charge-resume"><h3>Charge d’entraînement</h3><p class="aide-sport"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE</abbr> : effort ressenti (1–10). <abbr title="Ratio de charge aiguë/chronique">ACWR</abbr> : comparaison de charge récente et habituelle ; indicateur descriptif, pas un diagnostic.</p>${totRpe.length?`<div class="charge-cartes">${carteKpi("Charge aiguë · 7 jours",Math.round(acute),"minutes × RPE")}${carteKpi(`<abbr title="Ratio de charge aiguë/chronique">ACWR</abbr>`,ratio==null?"—":ratio.toFixed(2),ratio==null?"Historique insuffisant":window.chargeEntrainement.niveauAcwr(ratio))}</div><div class="charge-histogramme" role="img" aria-label="Charge hebdomadaire calculée avec RPE">${weeks.map(w=>`<div class="charge-colonne"><span>${Math.round(w.charge)}</span><i class="charge-height-${Math.max(3,Math.min(100,Math.round(w.charge/Math.max(1,...weeks.map(x=>x.charge))*100)))}"></i><small>${w.date.slice(8,10)}/${w.date.slice(5,7)}</small></div>`).join("")}</div>`:`<p class="gris">Aucun RPE renseigné pour les séances faites.</p>`}</div>
       <div class="carte-douleurs"><h3>Douleurs signalées</h3><strong>${douleursTotal}</strong><span>signalement(s) enregistré(s)</span></div>
       <div class="dashboard-onglets" role="tablist">
