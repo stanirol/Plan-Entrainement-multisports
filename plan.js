@@ -267,9 +267,57 @@ function douleurConsecutive(douleurs, date) {
 }
 
 function hiitJoursEligibles(semaine, historique = []) {
-  const plan=Array.isArray(semaine)?semaine:[semaine], dates=(Array.isArray(historique)?historique:[]).map(x=>String(x.date||"").slice(0,10));
-  return plan.map(s=>(s?.jours||[]).map((j,i)=>{if(!j||["repos","sortie_longue","course","badminton","natation","fractionne","seuil","cotes"].includes(j.type))return false;const d=ecrireDate(j.date);if(dates.some(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Math.abs(ecartJours(lireDate(x),lireDate(d)))<=1))return false;if([i-1,i+1].some(k=>k>=0&&k<7&&["sortie_longue","course","hiit","badminton"].includes(s.jours[k]?.type)))return false;return true;}));
+  const semaines = Array.isArray(semaine) ? semaine : [semaine];
+  const dates = (Array.isArray(historique) ? historique : []).map(x => String(x.date || "").slice(0, 10));
+  const intense = new Set([...INTENSES, "sortie_longue", "enchainement", "pliometrie", "corde"]);
+  const typeParDate = new Map();
+  semaines.forEach(s => (s?.jours || []).forEach(j => { if (j?.date) typeParDate.set(ecrireDate(j.date), j.type); }));
+  return semaines.map(s => (s?.jours || []).map(j => {
+    if (!j || ["repos", "sortie_longue"].includes(j.type) || intense.has(j.type)) return false;
+    const d = ecrireDate(j.date);
+    if (dates.some(x => /^\d{4}-\d{2}-\d{2}$/.test(x) && Math.abs(ecartJours(lireDate(x), lireDate(d))) <= 1)) return false;
+    const voisin = [-1, 1].map(delta => ecrireDate(ajouterJours(lireDate(d), delta)));
+    if (voisin.some(x => intense.has(typeParDate.get(x)))) return false;
+    if ([...intense].some(type => typeParDate.get(d) === type)) return false;
+    return true;
+  }));
 }
+
+// Fréquence explicitement choisie : auto conserve exactement la trame historique.
+// Les sorties ajoutées remplacent une activité secondaire/repos (hors repos demandé),
+// et leur durée est redistribuée ensuite à volume de course estimé constant.
+function ajusterFrequenceCourse(types, frequence = "auto", repos = 4, fixes = {}) {
+  const resultat = [...types];
+  if (!["2", "3", "4", 2, 3, 4].includes(frequence)) return resultat;
+  const cible = Number(frequence), bloque = new Set(Object.keys(fixes || {}).map(Number));
+  const course = t => TYPES_COURSE.includes(t);
+  let indices = resultat.map((t, i) => course(t) ? i : -1).filter(i => i >= 0);
+  while (indices.length > cible) {
+    const i = [...indices].reverse().find(k => !bloque.has(k) && ["fractionne", "seuil", "cotes"].includes(resultat[k]))
+      ?? [...indices].reverse().find(k => !bloque.has(k) && resultat[k] !== "sortie_longue");
+    if (i === undefined) break;
+    resultat[i] = "gainage";
+    indices = resultat.map((t, k) => course(t) ? k : -1).filter(k => k >= 0);
+  }
+  const remplaçables = new Set(["repos", "gainage", "renfo", "velo", "rameur"]);
+  const ordre = [5, 0, 2, 4, 1, 3, 6];
+  while (indices.length < cible) {
+    // Une sortie ajoutée ne doit pas être collée à une autre sortie. Le lundi est
+    // écarté car la séance du dimanche précédent peut ne pas être dans cette semaine.
+    // Si aucun créneau prudent n’existe, la fréquence reste inférieure à la demande;
+    // l’UI l’indique au lieu de forcer deux jours de course consécutifs.
+    const i = ordre.find(k => {
+      if (k === 0 || k === Number(repos) || bloque.has(k) || !remplaçables.has(resultat[k])) return false;
+      return ![k - 1, k + 1].some(v => v >= 0 && v < 7 && course(resultat[v]));
+    });
+    if (i === undefined) break;
+    resultat[i] = "endurance";
+    indices.push(i);
+  }
+  return resultat;
+}
+const TYPES_COURSE = ["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"];
+
 
 function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false, seancesPreservees = {}, douleurs = {}) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
@@ -305,11 +353,18 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
 
   for (let s = 1; s <= cfg.semaines; s++) {
     const lundi = ajouterJours(debut, (s - 1) * 7);
-    const affutage = course !== null && cfg.semaines - s <= (obj?.trail ? 2 : 1);
+    const semainesAffutage = obj?.trail ? 3 : cfg.distance === "42.195" ? 3 : cfg.distance === "21.1" ? 2 : 1;
+    const resteAvantCourse = cfg.semaines - s;
+    const affutage = course !== null && resteAvantCourse < semainesAffutage;
     const allege = !affutage && s % 4 === 0;
     let facteur = Math.min(1.4, 1 + 0.08 * montee);
     let longueSemaine = longue;
-    if (allege || affutage) { facteur *= 0.7; longueSemaine *= 0.7; }
+    if (affutage) {
+      // Road races taper over 2 (half) or 3 (marathon) weeks with progressive reduction.
+      // Keep the existing trail reduction unchanged; other road distances retain the prior one-week taper.
+      const reduction = obj?.trail ? 0.7 : semainesAffutage === 1 ? 0.7 : 1 - (semainesAffutage - resteAvantCourse) * 0.15;
+      facteur *= reduction; longueSemaine *= reduction;
+    } else if (allege) { facteur *= 0.7; longueSemaine *= 0.7; }
     else { montee++; longue = Math.min(longueMax, longue * 1.1); }
 
     // Chaque semaine dépend exclusivement de son choix explicite; à défaut, aucun badminton.
@@ -321,7 +376,8 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     const semaineKey = ecrireDate(lundi);
     const fixesSemaine = {};
     for (let i = 0; i < 7; i++) { const date = ecrireDate(ajouterJours(lundi, i)), seance = verrouillees.get(date); if (seance && (journal[seance.cle || `${date}|${seance.type}`]?.fait === true || Object.entries(journal || {}).some(([k,v]) => k.startsWith(`${date}|`) && v && Object.keys(v).some(x => !["fait", "manquee"].includes(x) && v[x] != null && v[x] !== "" && v[x] !== false)))) fixesSemaine[i] = seance.type; }
-    const types = planSemaine({ ...cfg, badminton: badmintonChoisi }, s, allege, affutage, natation, fixesSemaine);
+    const typesBase = planSemaine({ ...cfg, badminton: badmintonChoisi }, s, allege, affutage, natation, fixesSemaine);
+    const types = ajusterFrequenceCourse(typesBase, cfg.frequenceCourse || "auto", Number(cfg.repos), fixesSemaine);
     const hiitActive=cfg.hiitActive===true||(cfg.hiitActive==null&&(Number(cfg.hiit)>0||Object.values(hiitSem||{}).some(Number)||Object.keys(hiitJoursSem||{}).length>0));
     const hiitKey=ecrireDate(lundi), explicit=hiitActive&&Object.prototype.hasOwnProperty.call(hiitJoursSem||{},hiitKey)?(Array.isArray(hiitJoursSem[hiitKey])?hiitJoursSem[hiitKey]:[]):null;
     const requested=hiitActive?Math.max(0,Math.min(2,Number(hiitSem[hiitKey]??cfg.hiit)||0)):0;
@@ -346,7 +402,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       ? (Array.isArray(natJoursSem[ecrireDate(lundi)]) ? [...new Set(natJoursSem[ecrireDate(lundi)].filter(i => Number.isInteger(i) && i >= 0 && i <= 6))] : [])
       : null;
 
-    const jours = types.map((prevu, i) => {
+    let jours = types.map((prevu, i) => {
       const date = ajouterJours(lundi, i);
       const reste = course ? ecartJours(date, course) : null;
       let type = fixesSemaine[i] ? prevu : (natJoursExplicites === null ? prevu : (natJoursExplicites.includes(i) ? "natation" : (prevu === "natation" ? "repos" : prevu)));
@@ -381,10 +437,36 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       const dplus = obj?.trail && type === "sortie_longue" && Number(cfg.denivele) > 0
         ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, longueSemaine * a / longueMax) / 50) * 50 : 0;
       const original = seanceVerrouillee?.exos ? seanceVerrouillee : null;
-      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, exos: douleurAdapter ? exos : (original?.exos || exos), dplus: original?.dplus ?? dplus, douleurSignalee: douleur, douleurAdapter, douleurRepetee };
+      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, seanceVerrouillee: !!fixesSemaine[i], exos: douleurAdapter ? exos : (original?.exos || exos), dplus: original?.dplus ?? dplus, douleurSignalee: douleur, douleurAdapter, douleurRepetee };
     });
-    plan.push({ numero: s, date: lundi, allege, affutage, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, hiitJours: hiitDays, hiitDemandee: explicit===null?requested:explicit.length, hiitDisponibles:eligible.map((v,i)=>v?i:-1).filter(i=>i>=0), jours });
+    const coursesBase = typesBase.map((type, i) => TYPES_COURSE.includes(type) ? i : -1).filter(i => i >= 0);
+    const coursesAjoutees = types.map((type, i) => TYPES_COURSE.includes(type) && !coursesBase.includes(i) ? i : -1).filter(i => i >= 0);
+    if (coursesAjoutees.length) {
+      // Les séances déjà consignées/verrouillées gardent leur durée exacte.
+      // Seules les sorties libres sont proportionnellement redistribuées.
+      const minutesBase = coursesBase.filter(i => !jours[i].seanceVerrouillee).reduce((total, i) => total + jours[i].exos.reduce((t, e) => t + Math.max(0, Number(e.duree) || 0), 0), 0);
+      const minutesAjoutees = coursesAjoutees.filter(i => !jours[i].seanceVerrouillee).reduce((total, i) => total + jours[i].exos.reduce((t, e) => t + Math.max(0, Number(e.duree) || 0), 0), 0);
+      const ratio = minutesBase > 0 && minutesAjoutees > 0 ? minutesBase / (minutesBase + minutesAjoutees) : 1;
+      jours = jours.map(j => TYPES_COURSE.includes(j.type) && !j.seanceVerrouillee ? { ...j, exos: j.exos.map(e => ({ ...e, duree: Math.floor((Number(e.duree) || 0) * ratio / 60) * 60 })) } : j);
+    }
+    plan.push({ numero: s, date: lundi, allege, affutage, frequenceCourseDemandee: cfg.frequenceCourse || "auto", frequenceCourseObtenue: jours.filter(j => TYPES_COURSE.includes(j.type)).length, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, hiitJours: hiitDays, hiitDemandee: explicit===null?requested:explicit.length, hiitDisponibles:eligible.map((v,i)=>v?i:-1).filter(i=>i>=0), jours });
   }
+  // Vérification finale de voisinage, notamment entre dimanche et lundi de deux semaines.
+  const intensePourHIIT = new Set([...INTENSES, "sortie_longue", "enchainement", "pliometrie", "corde"]);
+  const parDate = new Map();
+  plan.forEach(s => s.jours.forEach((j, i) => parDate.set(ecrireDate(j.date), { semaine: s, jour: j, index: i })));
+  plan.forEach(s => s.jours.forEach(j => {
+    if (j.type !== "hiit" || j.seanceVerrouillee) return;
+    const date = ecrireDate(j.date);
+    const adjacent = [-1, 1].some(delta => {
+      const voisin = ecrireDate(ajouterJours(lireDate(date), delta));
+      return intensePourHIIT.has(parDate.get(voisin)?.jour.type);
+    });
+    if (!adjacent) return;
+    j.type = "repos"; j.exos = []; j.dplus = 0;
+    s.hiitJours = s.hiitJours.filter(i => i !== s.jours.indexOf(j));
+    s.hiitDisponibles = s.hiitDisponibles.filter(i => i !== s.jours.indexOf(j));
+  }));
   return plan;
 }
 
@@ -402,5 +484,5 @@ function dernierePerf(journal, idExo, avant) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  TYPES, INTENSES, OBJECTIFS, NIVEAUX, calendrier, genererPlan, hiitJoursEligibles, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
+  TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
 };

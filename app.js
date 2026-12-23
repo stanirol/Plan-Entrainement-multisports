@@ -50,7 +50,7 @@ window.planApp = {
     appliquerReglages(cfg || {});
     afficherEtirements();
     semaineVue = 0; ouverts.clear();
-    if (cfg) { appliquerReglages(cfg); $("reglages").open = false; $("onboarding").hidden = true; localStorage.setItem("multisportOnboardingDone", "true"); allerAujourdhui(); afficher(); }
+    if (cfg) { appliquerReglages(cfg); $("reglages").open = false; $("onboarding").hidden = true; ecrirePreferenceLocale("multisportOnboardingDone", "true"); allerAujourdhui(); afficher(); }
     else { plan=[]; $("plan").innerHTML=""; $("export-calendrier").hidden=true; $("zone-progression").classList.add("cache"); $("navigation").classList.add("cache"); $("reglages").open=false; }
     window.dispatchEvent(new Event("plan-data-changed"));
     window.dispatchEvent(new CustomEvent("hiit-profile-loaded", {detail:hiitData}));
@@ -120,9 +120,12 @@ function syncCalendarPreferences() {
   if (alarm) alarm.value = calendarPrefs.alarm;
   if (period) period.value = calendarPrefs.period;
 }
+function lirePreferenceLocale(cle) { try { return localStorage.getItem(cle); } catch { return null; } }
+function ecrirePreferenceLocale(cle, valeur) { try { localStorage.setItem(cle, valeur); return true; } catch { return false; } }
+function supprimerPreferenceLocale(cle) { try { localStorage.removeItem(cle); return true; } catch { return false; } }
 function lire(cle, defaut) {
   try {
-    const valeur = JSON.parse(localStorage.getItem(cle));
+    const valeur = JSON.parse(lirePreferenceLocale(cle));
     return valeur == null ? defaut : valeur;
   } catch (err) { return defaut; }
 }
@@ -148,9 +151,10 @@ function configSaine(source) {
     semaines: Math.min(52, Math.max(1, parseInt(source.semaines, 10) || 8)),
     niveau: niveaux.indexOf(source.niveau) >= 0 ? source.niveau : "intermediaire",
     course: typeof source.course === "string" ? source.course : "",
-    badminton: ["aucun", "mardi", "jeudi", "deux"].indexOf(source.badminton) >= 0 ? source.badminton : "deux",
+    badminton: ["aucun", "mardi", "jeudi", "deux"].indexOf(source.badminton) >= 0 ? source.badminton : "aucun",
     repos: Number.isInteger(Number(source.repos)) && Number(source.repos) >= 0 && Number(source.repos) <= 6 ? Number(source.repos) : 4,
     distance: typeof source.distance === "string" ? source.distance : "",
+    frequenceCourse: ["2", "3", "4"].includes(String(source.frequenceCourse)) ? String(source.frequenceCourse) : "auto",
     distRef: typeof source.distRef === "string" ? source.distRef : "5",
     chrono: typeof source.chrono === "string" ? source.chrono : "",
     denivele: source.denivele == null ? "" : String(source.denivele),
@@ -185,6 +189,7 @@ function ouvrirConfirm({ titre, message, danger = false }) {
 }
 const ecrituresEnAttente = new Map();
 let timerEcriture = null;
+let erreurStockageAffichee = false;
 function flush() {
   clearTimeout(timerEcriture); timerEcriture = null;
   if (!ecrituresEnAttente.size) return;
@@ -201,8 +206,11 @@ function flush() {
         throw err;
       }
     }
+    if (erreurStockageAffichee && $("message").textContent === "Sauvegarde impossible sur cet appareil (navigation privée ?). Réessaie sans fermer l’onglet.") $("message").textContent = "";
+    erreurStockageAffichee = false;
     window.dispatchEvent(new Event("plan-data-changed"));
   } catch {
+    erreurStockageAffichee = true;
     $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?). Réessaie sans fermer l’onglet.";
   }
 }
@@ -301,6 +309,7 @@ function htmlJour(j, semaine) {
   const date = ecrireDate(j.date), aujourdhui = date === ecrireDate(new Date());
   const allure = conseilAllure(j.type);
   let d = avertissementDouleurHTML(date, j.douleurAdapter || j.douleurRepetee) + `<p><em>${info.desc}</em>${info.effort ? `<br><span class="gris">Effort : ${info.effort}</span>` : ""}</p>`;
+  if (j.douleurSignalee && j.seanceVerrouillee) d += `<p class="alerte-douleur vigilance"><strong>Séance conservée (verrouillée) : le signalement de douleur ne la reprogramme ni ne l’allège automatiquement.</strong> Ne poursuis pas l’effort si tu as mal; adapte ou arrête et demande conseil si nécessaire. L’adaptation automatique des séances futures est une règle logicielle heuristique, pas une validation médicale.</p>`;
   if (j.type === "hiit") d += window.HIIT?.plannedCardHtml?.(hiitData,j) || `<article class="hiit-card"><strong>⚡ Séance HIIT validée</strong><p>Durée et cibles visibles dans le catalogue HIIT.</p></article>`;
   if (allure) d += `<p class="perf">${allure}</p>`;
   if (TYPES_COURSE_A_PIED.has(j.type) && Number.isInteger(Number(j.dplus)) && Number(j.dplus) > 0)
@@ -341,11 +350,12 @@ function htmlJour(j, semaine) {
     <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}${etirementsFaits ? ' <span class="indicateur-etirements" title="Étirements faits">🧘✓</span>' : ""}</summary><div class="detail">${d}</div></details>`;
 }
 
-// Alerte si trois jours intenses se suivent
+// Alerte dès deux jours intenses consécutifs
 function alerteIntensite(s) {
   let suite = 0;
-  return s.jours.some(j => (suite = INTENSES.includes(j.type) ? suite + 1 : 0) >= 3)
-    ? `<p class="alerte">⚠️ Trois jours intenses d'affilée : essaie de les espacer.</p>` : "";
+  const joursCharge = new Set([...INTENSES, "sortie_longue", "enchainement", "pliometrie", "corde"]);
+  return s.jours.some(j => (suite = joursCharge.has(j.type) ? suite + 1 : 0) >= 2)
+    ? `<p class="alerte">⚠️ Deux jours intenses consécutifs : vérifie l’espacement et adapte selon ton état. Cette alerte heuristique n’évalue pas ton risque individuel. Les activités libres non enregistrées ne sont pas prises en compte.</p>` : "";
 }
 
 // Bilan de la semaine : prévu et réalisé
@@ -417,7 +427,7 @@ function htmlHiit(s) {
   const hist=[...hiitData.historique,...Object.values(journal).filter(v=>v?.sportLibre==="hiit")];
   const logged=hist.filter(x=>{const d=String(x.date||"").slice(0,10);return d>=cle&&d<=ecrireDate(ajouterJours(lireDate(cle),6));}).length;
   const remaining=Math.max(0,Math.min(2-actual.length,requested-actual.length,2-logged));
-  let refused={};try{refused=JSON.parse(localStorage.getItem("hiitPropositionsRefuseesV1")||"{}");}catch{}
+  let refused={};try{refused=JSON.parse(lirePreferenceLocale("hiitPropositionsRefuseesV1")||"{}");}catch{}
   const candidates=window.HIIT?.proposeSlots((s.hiitDisponibles||[]).filter(i=>!(refused[cle]||[]).includes(i)),remaining,actual,logged)||[];
   const proposals=candidates.map(i=>`<div class="hiit-proposition"><strong>Proposition HIIT : ${s.jours[i].jour} ${formatDate(s.jours[i].date)}</strong><button type="button" class="hiit-proposal-accept" data-lundi="${cle}" data-jour="${i}">Valider</button><button type="button" class="hiit-proposal-refuse" data-lundi="${cle}" data-jour="${i}">Autre jour</button></div>`).join("");
   const status=actual.length?`<p class="hiit-proposition hiit-confirmee">${actual.length} séance(s) HIIT validée(s) cette semaine.</p>`:logged?`<p class="hiit-proposition">Récupération : ${logged} séance HIIT déjà réalisée(s), maximum deux.</p>`:!candidates.length?`<p class="hiit-proposition">Aucun créneau compatible détecté avec les contraintes de récupération.</p>`:"";
@@ -435,7 +445,7 @@ function htmlSemaine(s, i) {
     <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
     <button type="button" class="petit tout-deplier" aria-controls="jours-semaine-${i}" aria-expanded="${toutOuvert}">${toutOuvert ? "Tout replier" : "Tout déplier"}</button>
     <div class="legende-sports"><span class="leg-badminton">🏸 Badminton · intense</span>${natationActive() ? '<span class="leg-natation">🏊 Natation · cardio</span>' : ""}${hiitActif()?'<span class="leg-hiit">⚡ HIIT · intense</span>':""}</div>
-    ${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${hiitActif()?htmlHiit(s):""}${hiitActif()&&s.hiitDemandee>s.hiitJours.length?`<p class="alerte">HIIT : ${s.hiitJours.length} placé(s) sur ${s.hiitDemandee} demandé(s), récupération requise.</p>`:""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}<div class="jours-semaine" id="jours-semaine-${i}">${s.jours.map(j => htmlJour(j, s)).join("")}</div></article>`;
+    ${s.frequenceCourseDemandee !== "auto" && Number(s.frequenceCourseObtenue) !== Number(s.frequenceCourseDemandee) ? `<p class="alerte">Fréquence demandée : ${esc(s.frequenceCourseDemandee)} sorties; ${s.frequenceCourseObtenue} générée(s) en raison des séances verrouillées ou des contraintes de placement. Vérifie le plan avant de t’entraîner.</p>` : ""}${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${hiitActif()?htmlHiit(s):""}${hiitActif()&&s.hiitDemandee>s.hiitJours.length?`<p class="alerte">HIIT : ${s.hiitJours.length} placé(s) sur ${s.hiitDemandee} demandé(s), récupération requise.</p>`:""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}<div class="jours-semaine" id="jours-semaine-${i}">${s.jours.map(j => htmlJour(j, s)).join("")}</div></article>`;
 }
 
 function afficher() {
@@ -529,9 +539,10 @@ function allerAujourdhui() {
 }
 
 // ===== RÉGLAGES =====
-const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele"];
+const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele", "frequenceCourse"];
 function appliquerReglages(r) {
   CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = id === "distance" && r[id] === "" ? "general" : r[id]; });
+  if ($("frequenceCourse")) $("frequenceCourse").value = r.frequenceCourse || "auto";
   majBadminton();
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
   $("hiitActive").checked=r.hiitActive===true||(r.hiitActive==null&&(Number(r.hiit)>0||Object.values(hiitSem).some(n=>Number(n)>0)));$("hiit-nb").value=String(r.hiit||0);majHiit();
@@ -569,7 +580,7 @@ function generer() {
   $("message").textContent = avis.join(" ");
   $("semaines").value = cal.semaines;
   const debut = ecrireDate(cal.debut);
-  const memeRepartition = cfg && ["niveau", "badminton", "natationActive", "hiitActive", "hiit", "repos", "distance"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
+  const memeRepartition = cfg && ["niveau", "badminton", "natationActive", "hiitActive", "hiit", "repos", "distance", "frequenceCourse"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
   cfg = { ...r, semaines: cal.semaines, repos: Number(r.repos), debut,
     materiel: [...document.querySelectorAll("[name=materiel]:checked")].map(c => c.value),
     echanges: memeRepartition ? cfg.echanges || [] : [] };
@@ -726,14 +737,14 @@ function configEtirementsUI() {
 function initialiserVueSimplifiee(toggle) {
   if (!toggle) return;
   const prefKey="multisportVueSimplifieeV1";
-  let simple=localStorage.getItem(prefKey);
+  let simple=lirePreferenceLocale(prefKey);
   if(simple===null){
-    const legacy=localStorage.getItem("multisportVueSimpleV1");
-    if(legacy==="true"||legacy==="false"){simple=legacy;localStorage.setItem(prefKey,simple);}
-    else {const existing=["multisportProfilsV1","planEntrainement","planEntrainementJournal","planEntrainementBad","planEntrainementNatation","planEntrainementHIIT"].some(key=>localStorage.getItem(key)!==null);simple=existing?"false":"true";}
+    const legacy=lirePreferenceLocale("multisportVueSimpleV1");
+    if(legacy==="true"||legacy==="false"){simple=legacy;ecrirePreferenceLocale(prefKey,simple);}
+    else {const existing=["multisportProfilsV1","planEntrainement","planEntrainementJournal","planEntrainementBad","planEntrainementNatation","planEntrainementHIIT"].some(key=>lirePreferenceLocale(key)!==null);simple=existing?"false":"true";}
   }
   const appliquerVue=()=>{const active=simple==="true";document.body.classList.toggle("vue-simplifiee",active);toggle.setAttribute("aria-pressed",String(active));toggle.textContent=active?"Vue simplifiée · activée":"Vue complète · activée";};
-  appliquerVue();toggle.addEventListener("click",()=>{simple=simple==="true"?"false":"true";localStorage.setItem(prefKey,simple);appliquerVue();});
+  appliquerVue();toggle.addEventListener("click",()=>{simple=simple==="true"?"false":"true";ecrirePreferenceLocale(prefKey,simple);appliquerVue();});
 }
 
 // ===== INITIALISATION =====
@@ -755,9 +766,9 @@ document.addEventListener("DOMContentLoaded", () => {
   journalEtirements = objetSain(lire(CLE_ETIREMENTS, {}));
 
   const sauvegarde = lire(CLE_REGLAGES, null);
-  const onboardingDone = localStorage.getItem("multisportOnboardingDone") === "true";
+  const onboardingDone = lirePreferenceLocale("multisportOnboardingDone") === "true";
   const afficherAide = !sauvegarde && !onboardingDone;
-  if (sauvegarde && !onboardingDone) localStorage.setItem("multisportOnboardingDone", "true");
+  if (sauvegarde && !onboardingDone) ecrirePreferenceLocale("multisportOnboardingDone", "true");
   const aide = $("onboarding");
   if (aide) aide.hidden = !afficherAide;
   if (sauvegarde) appliquerReglages(configSaine(sauvegarde));
@@ -773,7 +784,7 @@ document.addEventListener("DOMContentLoaded", () => {
     onboardingEtapes.forEach((el,i)=>el.hidden=i!==index);
     $("onboarding-etape").textContent=`Étape ${index+1} sur 4 · ${["Choisis ton objectif.","Choisis ton niveau.","Indique ton échéance ou la durée.","Précautions de santé avant de commencer."][index]}`;
   }
-  function fermerAide(markDone=true) { $("onboarding").hidden=true; if(markDone)localStorage.setItem("multisportOnboardingDone","true"); }
+  function fermerAide(markDone=true) { $("onboarding").hidden=true; if(markDone)ecrirePreferenceLocale("multisportOnboardingDone","true"); }
   $("onboarding-suivant-1").addEventListener("click",()=>{const v=$("onboarding-objectif").value;if(!v){$("onboarding-objectif").focus();return;} $("distance").value=v==="general"?"general":v;allerEtapeAide(1);$("onboarding-niveau").focus();});
   $("onboarding-retour-2").addEventListener("click",()=>allerEtapeAide(0));
   $("onboarding-suivant-2").addEventListener("click",()=>{const v=$("onboarding-niveau").value;if(!v){$("onboarding-niveau").focus();return;} $("niveau").value=v;allerEtapeAide(2);$("onboarding-echeance").focus();});
@@ -790,7 +801,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("onboarding-retour-sante").addEventListener("click",()=>allerEtapeAide(2));
   $("onboarding-generer-sante").addEventListener("click",()=>{fermerAide();$("reglages").open=true;generer();});
   $("onboarding-fermer").addEventListener("click",()=>fermerAide());
-  $("relancer-aide").addEventListener("click",()=>{fermerAide(false); localStorage.removeItem("multisportOnboardingDone");$("onboarding").hidden=false;allerEtapeAide(0);$("onboarding-objectif").focus();});
+  $("relancer-aide").addEventListener("click",()=>{fermerAide(false); supprimerPreferenceLocale("multisportOnboardingDone");$("onboarding").hidden=false;allerEtapeAide(0);$("onboarding-objectif").focus();});
   document.addEventListener("keydown",e=>{
     const min=$("minuteur"), etire=$("minuteur-etirements");
     if(e.key==="Escape") {
@@ -866,7 +877,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (b.matches(".signaler-douleur")) { ouvrirDialogDouleur(b.dataset.cle,b.dataset.date); return; }
     if (b.matches(".supprimer-douleur")) { supprimerDouleur(b.dataset.cle,Number(b.dataset.index)); return; }
     if (b.matches("[data-supprimer-nage]")) { delete journal[b.dataset.supprimerNage]; sauverJournal(); afficher(); afficherNagesLibres(); return; }
-    if(b.matches(".hiit-proposal-accept")){const k=b.dataset.lundi,i=Number(b.dataset.jour),current=hiitJoursSem[k]||[];if(current.length<2&&!current.includes(i)&&!current.some(x=>Math.abs(x-i)<=1))hiitJoursSem[k]=[...current,i].sort((a,c)=>a-c);else if(!Object.prototype.hasOwnProperty.call(hiitJoursSem,k))hiitJoursSem[k]=[i];ecrire(CLE_HIIT_JOURS,hiitJoursSem);window.dispatchEvent(new Event("plan-data-changed"));afficher();return;} if(b.matches(".hiit-proposal-refuse")){const k=b.dataset.lundi,i=Number(b.dataset.jour);let rejected={};try{rejected=JSON.parse(localStorage.getItem("hiitPropositionsRefuseesV1")||"{}");}catch{}rejected[k]=[...(rejected[k]||[]),i];localStorage.setItem("hiitPropositionsRefuseesV1",JSON.stringify(rejected));afficher();return;} if(b.matches("[data-supprimer-hiit]")){delete journal[b.dataset.supprimerHiit];sauverJournal();afficher();return;} if(b.matches(".j-ai-hiit")){ouvrirHiitForm(b.dataset.dateHiit);return;}
+    if(b.matches(".hiit-proposal-accept")){const k=b.dataset.lundi,i=Number(b.dataset.jour),current=hiitJoursSem[k]||[];if(current.length<2&&!current.includes(i)&&!current.some(x=>Math.abs(x-i)<=1))hiitJoursSem[k]=[...current,i].sort((a,c)=>a-c);else if(!Object.prototype.hasOwnProperty.call(hiitJoursSem,k))hiitJoursSem[k]=[i];ecrire(CLE_HIIT_JOURS,hiitJoursSem);window.dispatchEvent(new Event("plan-data-changed"));afficher();return;} if(b.matches(".hiit-proposal-refuse")){const k=b.dataset.lundi,i=Number(b.dataset.jour);let rejected={};try{rejected=JSON.parse(lirePreferenceLocale("hiitPropositionsRefuseesV1")||"{}");}catch{}rejected[k]=[...(rejected[k]||[]),i];ecrirePreferenceLocale("hiitPropositionsRefuseesV1",JSON.stringify(rejected));afficher();return;} if(b.matches("[data-supprimer-hiit]")){delete journal[b.dataset.supprimerHiit];sauverJournal();afficher();return;} if(b.matches(".j-ai-hiit")){ouvrirHiitForm(b.dataset.dateHiit);return;}
     if (b.matches(".ouvrir-etirements")) {
       dateFocusEtirements = b.dataset.dateEtirements;
       const zone = $("espace-etirements"); zone.hidden = false; zone.open = true; afficherEtirements();
@@ -1024,7 +1035,6 @@ document.addEventListener("DOMContentLoaded", () => {
     afficher();
   });
 
-  function remplirProtocolesHiitLog(){const select=$("hiit-log-protocole"),HIIT=window.HIIT;if(!select||!HIIT?.catalogue)return;let custom=window.planApp?.snapshot?.().hiitData?.custom||[];if(!custom.length){try{custom=JSON.parse(localStorage.getItem("hiitV1")||"{}").custom||[];}catch{custom=[];}}const labels={course:"Course à pied",velo:"Vélo d’appartement",rameur:"Rameur"},niveaux={debutant:"Débutant",intermediaire:"Intermédiaire",avance:"Avancé"};select.innerHTML='<option value="">Séance libre / autre</option>'+HIIT.SPORTS.map(sp=>`<optgroup label="${esc(labels[sp]||sp)}">${HIIT.catalogue.concat(custom).filter(x=>x.sport===sp).map(x=>`<option value="${esc(x.id)}">${esc(x.nom)} · ${esc(niveaux[x.niveau]||x.niveau)} · ${Math.round(x.duree_totale/60)} min</option>`).join("")}</optgroup>`).join("");}
   function ouvrirHiitForm(date,protocole=""){if(window.HIITUI?.openLog)window.HIITUI.openLog(date,protocole);else{$("hiit-log-date").value=date;$("dialog-hiit-log").showModal();}$("hiit-log-sport").value="course";$("hiit-log-protocole").value=protocole;$("hiit-log-duree").value="";$("hiit-log-rpe").value="";if(protocole)$("hiit-log-protocole").dispatchEvent(new Event("change",{bubbles:true}));}
   $("hiit-log-protocole")?.addEventListener("change",e=>{const session=[...(window.HIIT?.catalogue||[]),...(window.planApp?.snapshot?.().hiitData?.custom||[])].find(x=>x.id===window.HIIT?.resolveId?.(e.target.value)||x.id===e.target.value);if(session){$("hiit-log-sport").value=session.sport;$("hiit-log-duree").value=Math.max(1,Math.round(session.duree_totale/60));}});
   $("fermer-dialog-hiit")?.addEventListener("click",()=>$("dialog-hiit-log").close());$("form-hiit-log")?.addEventListener("submit",e=>{e.preventDefault();const date=$("hiit-log-date").value,dur=Number($("hiit-log-duree").value),rs=$("hiit-log-rpe").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isInteger(dur)||dur<1||dur>1440||(rs!==""&&(!Number.isInteger(Number(rs))||Number(rs)<1||Number(rs)>10)))return;const cle=`extra|${date}|hiit|${Date.now()}`;journal[cle]={fait:true,sportLibre:"hiit",date,sport:$("hiit-log-sport").value,protocole:(()=>{const id=$("hiit-log-protocole").value;return [...(window.HIIT?.catalogue||[]),...(window.planApp?.snapshot?.().hiitData?.custom||[])].find(x=>x.id===window.HIIT?.resolveId?.(id)||x.id===id)?.nom||""})(),dureeMinutes:dur,rpe:rs===""?null:Number(rs)};sauverJournal();$("dialog-hiit-log").close();afficher();});
@@ -1064,7 +1074,11 @@ document.addEventListener("DOMContentLoaded", () => {
   let calendarObjectUrl = null;
   const zoneAbonnement = $("abonnement-calendrier-zone");
   // L’endpoint déclare l’abonnement indisponible tant que le magasin de jetons n’est pas configuré.
-  if (zoneAbonnement) zoneAbonnement.hidden = true;
+  if (zoneAbonnement) zoneAbonnement.hidden = false;
+  const boutonAbonnement = $("abonner-calendrier");
+  if (boutonAbonnement) boutonAbonnement.hidden = true;
+  const statutAbonnement = $("calendrier-abonnement-message");
+  if (statutAbonnement) { statutAbonnement.hidden = false; statutAbonnement.textContent = "Abonnement distant indisponible actuellement. Aucun plan n’est envoyé dans une URL ; utilise l’export local .ics. Si le service est configuré ultérieurement, cette information devra être mise à jour."; }
   window.addEventListener("pagehide", () => { if (calendarObjectUrl) URL.revokeObjectURL(calendarObjectUrl); });
   $("calendrier-periode")?.addEventListener("change", () => {
     calendarPrefs.period = ["full", "current", "current-next"].includes($("calendrier-periode").value) ? $("calendrier-periode").value : "full";

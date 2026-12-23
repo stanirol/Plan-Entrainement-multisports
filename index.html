@@ -81,7 +81,7 @@
       <div id="onboarding-etape-2" hidden><label for="onboarding-niveau">Niveau</label><select id="onboarding-niveau"><option value="" selected>Choisir…</option><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select><button type="button" id="onboarding-retour-2" class="petit">Retour</button><button type="button" id="onboarding-suivant-2">Continuer</button></div>
       <div id="onboarding-etape-3" hidden><label for="onboarding-echeance">Date de course (facultative)</label><input type="date" id="onboarding-echeance"><p class="aide-sport">Sans date, indique une durée (1 à 52 semaines) ; la génération attend que tu saisisses une date ou une durée.</p><label for="onboarding-semaines">Durée du plan (semaines, si pas de date)</label><input type="number" id="onboarding-semaines" min="1" max="52" placeholder="ex. 8"><button type="button" id="onboarding-retour-3" class="petit">Retour</button><button type="button" id="onboarding-generer">Générer le plan</button></div>
       <div id="onboarding-etape-sante" hidden><h3>Avant de commencer : quelques repères</h3>
-        <details class="alerte-douleur alerte"><summary>Précaution de santé — à consulter</summary><p>Consultez un professionnel de santé avant de reprendre l'entraînement, surtout après blessure ou en cas de pathologie.</p><p>Adapte l’effort à ton état et consulte un professionnel qualifié en cas de doute. L’application ne pose aucun diagnostic et n’est pas un dispositif médical.</p></details>
+        <details class="alerte-douleur alerte"><summary>Précaution de santé — à consulter</summary><p>Consultez un professionnel de santé avant de reprendre l'entraînement, surtout après blessure ou en cas de pathologie.</p><p>Adapte l’effort à ton état et consulte un professionnel qualifié en cas de doute. L’application ne pose aucun diagnostic et n’est pas un dispositif médical.</p><p><strong>Arrête immédiatement l’exercice et demande une aide médicale urgente en cas de douleur thoracique, malaise/évanouissement, palpitations ou essoufflement anormal.</strong></p></details>
         <fieldset><legend>As-tu une douleur actuellement ?</legend><label><input type="radio" name="precaution-douleur" value="oui"> Oui</label><label><input type="radio" name="precaution-douleur" value="non"> Non</label><label><input type="radio" name="precaution-douleur" value="prefere"> Je préfère ne pas répondre</label></fieldset>
         <fieldset><legend>Reprends-tu après une blessure ?</legend><label><input type="radio" name="precaution-reprise" value="oui"> Oui</label><label><input type="radio" name="precaution-reprise" value="non"> Non</label><label><input type="radio" name="precaution-reprise" value="prefere"> Je préfère ne pas répondre</label></fieldset>
         <fieldset><legend>As-tu un suivi médical lié à l’activité physique ?</legend><label><input type="radio" name="precaution-suivi" value="oui"> Oui</label><label><input type="radio" name="precaution-suivi" value="non"> Non</label><label><input type="radio" name="precaution-suivi" value="prefere"> Je préfère ne pas répondre</label></fieldset>
@@ -91,6 +91,7 @@
     </section>
     <details id="reglages" class="carte">
       <summary>⚙️ Mes réglages</summary>
+      <p class="alerte-douleur alerte" role="alert"><strong>Arrête immédiatement l’exercice et demande une aide médicale urgente</strong> en cas de douleur thoracique, malaise ou sensation de faiblesse/évanouissement, palpitations ou essoufflement anormal.</p>
       <label>Objectif
         <select id="distance">
           <option value="">Choisir un objectif…</option><option value="general">Forme générale (sans distance)</option>
@@ -119,10 +120,15 @@
         </label>
         <label>Temps (format mm:ss, ou h:mm:ss)<input type="text" id="chrono" placeholder="mm:ss, ex. 28:30" aria-describedby="aide-chrono"></label><small id="aide-chrono">Saisis minutes:secondes (mm:ss), par exemple 28:30.</small>
       </fieldset>
+      <label>Sorties de course par semaine
+        <select id="frequenceCourse"><option value="auto" selected>Automatique (structure actuelle du plan)</option><option value="2">2 sorties</option><option value="3">3 sorties</option><option value="4">4 sorties (prudence renforcée)</option></select>
+      </label>
+      <p class="aide-sport">Le choix explicite remplace des activités secondaires ou répartit les minutes de course prévues; il n’ajoute pas automatiquement de volume hebdomadaire. Avec 2 sorties, le volume estimé peut baisser; avec 4, les minutes courues sont réparties entre les sorties et une activité secondaire peut céder sa place. Le logiciel ne peut pas vérifier la tolérance à la charge récente : ne choisis pas 4 pour rattraper ou augmenter rapidement ton entraînement. La progression par paliers d’environ 10 % déjà utilisée dans certaines séances est une heuristique descriptive, pas une règle universelle, un seuil de sécurité ou une garantie. La fréquence réelle peut être moindre si des séances sont verrouillées ou si les contraintes se chevauchent.</p>
+      <p class="aide-sport">Badminton et activités libres : consigne tes séances et ton RPE si tu veux les voir dans le suivi, mais les calculs restent partiels; aucune équivalence précise de charge n’est estimée. Le repos et l’espacement ne sont pas tous garantis pour une activité libre non enregistrée.</p>
       <label id="badminton-wrap">Badminton
         <select id="badminton">
-          <option value="aucun">Aucun</option><option value="mardi">Mardi uniquement</option>
-          <option value="jeudi">Jeudi uniquement</option><option value="deux" selected>Mardi et jeudi</option>
+          <option value="aucun" selected>Aucun</option><option value="mardi">Mardi uniquement</option>
+          <option value="jeudi">Jeudi uniquement</option><option value="deux">Mardi et jeudi</option>
         </select>
       </label>
       <label class="ligne sport-option"><input type="checkbox" id="natationActive"> Je pratique aussi la natation</label>
@@ -170,8 +176,8 @@
           <label>Rappel<select id="calendrier-rappel"><option value="at" selected>À l’heure de la séance</option><option value="30m">30 min avant</option><option value="1h">1 h avant</option><option value="veille20">La veille à 20 h</option></select></label>
         </div>
         <button type="button" id="exporter-calendrier">Partager / envoyer le fichier .ics</button>
-        <div id="abonnement-calendrier-zone" hidden>
-          <button type="button" id="abonner-calendrier">S'abonner au calendrier (iPhone/iPad)</button>
+        <div id="abonnement-calendrier-zone">
+          <button type="button" id="abonner-calendrier" hidden>S'abonner au calendrier (iPhone/iPad)</button>
           <p class="aide-sport">L’abonnement est en lecture seule. Il utilise une copie du plan créée au moment de l’abonnement ; les changements ultérieurs du profil ne seront pas synchronisés automatiquement.</p>
           <p id="calendrier-abonnement-message" class="aide-sport" role="status" aria-live="polite" hidden></p>
         </div>
@@ -185,7 +191,7 @@
     </details>
     <section id="plan"></section>
     <section id="vue-hiit" class="carte hiit-section section-secondaire" aria-labelledby="titre-hiit">
-      <details class="alerte-douleur alerte"><summary>Précaution de santé avant une séance intense</summary><p>Consultez un professionnel de santé avant de reprendre l'entraînement, surtout après blessure ou en cas de pathologie. Adapte l’effort à ton état.</p></details>
+      <p class="alerte-douleur alerte" role="alert"><strong>Arrête immédiatement l’exercice et demande une aide médicale urgente</strong> en cas de douleur thoracique, malaise ou sensation de faiblesse/évanouissement, palpitations ou essoufflement anormal.</p><details class="alerte-douleur alerte"><summary>Précaution de santé avant une séance intense</summary><p>Consultez un professionnel de santé avant de reprendre l'entraînement, surtout après blessure ou en cas de pathologie. Adapte l’effort à ton état.</p></details>
       <h2 id="titre-hiit">⚡ Entraînement HIIT</h2><p class="aide-sport">Séances haute intensité autonomes. Maximum deux séances sur 7 jours, tous sports confondus. Adapte l’effort à ta santé et récupère suffisamment.</p>
       <details id="hiit-panel" class="hiit-panel"><summary>⚡ Module HIIT — ouvrir / fermer</summary><div class="hiit-panel-content">
       <div class="hiit-replis"><button id="hiit-tout-replier" class="petit tout-deplier" type="button" aria-controls="hiit-sections" aria-expanded="false">Tout déplier</button></div><div class="hiit-quick-filters" role="group" aria-label="Filtrer par sport"><button type="button" data-hiit-filter="" aria-pressed="true">Tous</button><button type="button" data-hiit-filter="course" aria-pressed="false">Course</button><button type="button" data-hiit-filter="velo" aria-pressed="false">Vélo</button><button type="button" data-hiit-filter="rameur" aria-pressed="false">Rameur</button></div>
