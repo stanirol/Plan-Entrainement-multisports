@@ -188,12 +188,22 @@ let timerEcriture = null;
 function flush() {
   clearTimeout(timerEcriture); timerEcriture = null;
   if (!ecrituresEnAttente.size) return;
-  const enAttente = [...ecrituresEnAttente]; ecrituresEnAttente.clear();
+  const enAttente = [...ecrituresEnAttente];
+  for (const [cle] of enAttente) ecrituresEnAttente.delete(cle);
   try {
-    for (const [cle, valeur] of enAttente) localStorage.setItem(cle, valeur);
+    for (let i = 0; i < enAttente.length; i++) {
+      const [cle, valeur] = enAttente[i];
+      try { localStorage.setItem(cle, valeur); }
+      catch (err) {
+        for (const [cleEnAttente, valeurEnAttente] of enAttente.slice(i)) {
+          if (!ecrituresEnAttente.has(cleEnAttente)) ecrituresEnAttente.set(cleEnAttente, valeurEnAttente);
+        }
+        throw err;
+      }
+    }
     window.dispatchEvent(new Event("plan-data-changed"));
   } catch {
-    $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?).";
+    $("message").textContent = "Sauvegarde impossible sur cet appareil (navigation privée ?). Réessaie sans fermer l’onglet.";
   }
 }
 function ecrire(cle, v) {
@@ -713,15 +723,22 @@ function configEtirementsUI() {
   $("etire-fermer").addEventListener("click",fermerMinuteurEtirement);
 }
 
+function initialiserVueSimplifiee(toggle) {
+  if (!toggle) return;
+  const prefKey="multisportVueSimplifieeV1";
+  let simple=localStorage.getItem(prefKey);
+  if(simple===null){
+    const legacy=localStorage.getItem("multisportVueSimpleV1");
+    if(legacy==="true"||legacy==="false"){simple=legacy;localStorage.setItem(prefKey,simple);}
+    else {const existing=["multisportProfilsV1","planEntrainement","planEntrainementJournal","planEntrainementBad","planEntrainementNatation","planEntrainementHIIT"].some(key=>localStorage.getItem(key)!==null);simple=existing?"false":"true";}
+  }
+  const appliquerVue=()=>{const active=simple==="true";document.body.classList.toggle("vue-simplifiee",active);toggle.setAttribute("aria-pressed",String(active));toggle.textContent=active?"Vue simplifiée · activée":"Vue complète · activée";};
+  appliquerVue();toggle.addEventListener("click",()=>{simple=simple==="true"?"false":"true";localStorage.setItem(prefKey,simple);appliquerVue();});
+}
+
 // ===== INITIALISATION =====
 document.addEventListener("DOMContentLoaded", () => {
-  const toggle=$("vue-toggle"), prefKey="multisportVueSimplifieeV1";
-  if(toggle){
-    let simple=localStorage.getItem(prefKey);
-    if(simple===null){const existing=["multisportProfilsV1","planEntrainement","planEntrainementJournal","planEntrainementBad","planEntrainementNatation","planEntrainementHIIT"].some(key=>localStorage.getItem(key)!==null);simple=existing?"false":"true";}
-    const appliquerVue=()=>{const active=simple==="true";document.body.classList.toggle("vue-simplifiee",active);toggle.setAttribute("aria-pressed",String(active));toggle.textContent=active?"Vue simplifiée · activée":"Vue complète · activée";};
-    appliquerVue();toggle.addEventListener("click",()=>{simple=simple==="true"?"false":"true";localStorage.setItem(prefKey,simple);appliquerVue();});
-  }
+  initialiserVueSimplifiee($("vue-toggle"));
 
   journal = lireJournal();
   planHistorique = objetSain(lire(CLE_PLAN_HISTORIQUE, {}));
@@ -1046,29 +1063,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   let calendarObjectUrl = null;
   const zoneAbonnement = $("abonnement-calendrier-zone");
-  async function calendrierDistantDisponible() {
-    const host = String(location.hostname || "").toLowerCase();
-    if (host === "netlify.app" || host.endsWith(".netlify.app") || host === "netlify.com" || host.endsWith(".netlify.com")) return true;
-    if (typeof fetch !== "function") return false;
-    // Sonde légère d’une Function réelle : l’endpoint doit annoncer un flux iCalendar.
-    const exemple = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Multisport//Probe//FR\r\nEND:VCALENDAR\r\n";
-    const encoded = "r" + btoa(unescape(encodeURIComponent(exemple))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-    const endpoint = new URL("/calendrier.ics", location.href);
-    endpoint.searchParams.set("data", encoded);
-    for (const method of ["HEAD", "GET"]) {
-      const controller = typeof AbortController === "function" ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 4000) : null;
-      try {
-        const response = await fetch(endpoint.href, { method, cache: "no-store", credentials: "same-origin", signal: controller?.signal });
-        const prisEnCharge = response.status === 200 && /^text\/calendar(?:\s*;|$)/i.test(response.headers.get("content-type") || "");
-        if (response.body && typeof response.body.cancel === "function") response.body.cancel().catch(() => {});
-        if (prisEnCharge) return true;
-      } catch { /* Hébergement statique ou Function inaccessible. */ }
-      finally { if (timer) clearTimeout(timer); }
-    }
-    return false;
-  }
-  calendrierDistantDisponible().then(disponible => { if (zoneAbonnement) zoneAbonnement.hidden = !disponible; });
+  // L’endpoint déclare l’abonnement indisponible tant que le magasin de jetons n’est pas configuré.
+  if (zoneAbonnement) zoneAbonnement.hidden = true;
   window.addEventListener("pagehide", () => { if (calendarObjectUrl) URL.revokeObjectURL(calendarObjectUrl); });
   $("calendrier-periode")?.addEventListener("change", () => {
     calendarPrefs.period = ["full", "current", "current-next"].includes($("calendrier-periode").value) ? $("calendrier-periode").value : "full";

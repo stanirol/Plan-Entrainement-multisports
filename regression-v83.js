@@ -1,0 +1,41 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const app = fs.readFileSync(require.resolve("../app.js"), "utf8");
+const comptes = fs.readFileSync(require.resolve("../comptes.js"), "utf8");
+const vault = fs.readFileSync(require.resolve("../vault.js"), "utf8");
+const section = app.slice(app.indexOf("const ecrituresEnAttente = new Map();"), app.indexOf("const entree = cle =>"));
+assert.ok(section.includes("for (const [cleEnAttente, valeurEnAttente] of enAttente.slice(i))"));
+let failKey = "b", failOnce = true;
+const values = new Map(), events=[];
+const localStorage = { setItem(k,v){ if(k===failKey&&failOnce){failOnce=false;throw new Error("quota");} values.set(k,v); } };
+const context = { localStorage, window:{addEventListener(){}}, document:{addEventListener(){}}, $:()=>({textContent:""}), Event:function(n){this.type=n;}, clearTimeout(){}, setTimeout(){return 1;} };
+vm.createContext(context); vm.runInContext(section+"; globalThis.test={ecrire,flush,ecrituresEnAttente};", context);
+context.test.ecrire("a", {v:1}); context.test.ecrire("b", {v:2}); context.test.ecrire("c", {v:3});
+context.test.flush();
+assert.equal(values.get("a"), '{"v":1}', "successful preceding write remains committed");
+assert.equal(context.test.ecrituresEnAttente.size,2,"failed and not-yet-attempted writes remain queued");
+assert.equal(context.test.ecrituresEnAttente.get("b"),'{"v":2}');
+context.test.flush();
+assert.equal(values.get("b"),'{"v":2}'); assert.equal(values.get("c"),'{"v":3}');
+assert.equal(context.test.ecrituresEnAttente.size,0);
+
+const viewFn = app.slice(app.indexOf("function initialiserVueSimplifiee(toggle)"), app.indexOf("// ===== INITIALISATION ====="));
+function runView(initial){
+ const store=new Map(Object.entries(initial)); const body={classList:{toggle(name,on){this[name]=on;}}};
+ const toggle={setAttribute(k,v){this[k]=v;},addEventListener(type,fn){this[type]=fn;}};
+ const ctx={localStorage:{getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,v)},document:{body},toggle};
+ vm.createContext(ctx);vm.runInContext(viewFn+"; initialiserVueSimplifiee(toggle);",ctx);
+ return {store,body,toggle};
+}
+let view=runView({multisportVueSimpleV1:"true"});
+assert.equal(view.store.get("multisportVueSimplifieeV1"),"true"); assert.equal(view.body.classList["vue-simplifiee"],true);
+view=runView({multisportVueSimplifieeV1:"false",multisportVueSimpleV1:"true"}); assert.equal(view.body.classList["vue-simplifiee"],false,"canonical key takes precedence");
+assert.match(comptes,/"multisportVueSimplifieeV1"/);
+assert.match(vault,/"multisportVueSimplifieeV1"/);
+assert.doesNotMatch(app,/async function calendrierDistantDisponible/);
+assert.match(app,/if \(zoneAbonnement\) zoneAbonnement\.hidden = true/);
+const fn=require("../netlify/functions/calendrier.js").handler;
+assert.equal(fn({httpMethod:"GET",headers:{"x-forwarded-proto":"https"},queryStringParameters:{}}).statusCode,503,"unconfigured endpoint remains unavailable");
+console.log("PASS regression-v83: flush garde la file après échec partiel et reprend; préférence de vue migrée/primauté canonique; abonnement caché si service non disponible.");
