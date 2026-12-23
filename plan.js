@@ -102,29 +102,18 @@ function formatAllure(s) {
 // ===== RÉPARTITION D'UNE SEMAINE =====
 function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0, joursFixes = {}) {
   const { niveau, badminton, materiel } = cfg;
-  const sansBadminton = cfg.badmintonAbsent === true;
   const j = Array(7).fill(null);
   Object.entries(joursFixes || {}).forEach(([i, type]) => { const n = Number(i); if (Number.isInteger(n) && n >= 0 && n < 7 && typeof type === "string") j[n] = type; });
   const fixes = new Set(Object.keys(joursFixes || {}).map(Number));
   const joursBadChoisis = badminton === "deux" ? [1, 3] : badminton === "mardi" ? [1] : badminton === "jeudi" ? [3] : [];
-  const joursBad = sansBadminton ? [] : joursBadChoisis;
-  const badmintonPlanifie = sansBadminton ? "aucun" : badminton;
+  const joursBad = joursBadChoisis;
+  const badmintonPlanifie = badminton;
   let repos = Number(cfg.repos);
   if (!Number.isInteger(repos) || repos < 0 || repos > 6 || joursBad.includes(repos))
     repos = [4, 0, 2, 5, 6].find(i => !joursBad.includes(i)) ?? 4;
   joursBad.forEach(i => { if (!j[i]) j[i] = "badminton"; });
   if (!j[repos]) j[repos] = "repos";
   if (!j[6]) j[6] = "sortie_longue";
-  // Sans badminton, garder ses créneaux habituels comme alternatives, sans toucher au repos.
-  if (sansBadminton) {
-    const alternatives = [
-      ...(materiel.includes("velo") ? ["velo"] : []),
-      ...(materiel.includes("corde") ? ["corde"] : []),
-      "renfo"
-    ];
-    joursBadChoisis.forEach((i, k) => { if (!j[i]) j[i] = alternatives[(numero + k - 1) % alternatives.length]; });
-  }
-
   const placer = (preferences, type, condition = () => true) => {
     const i = preferences.find(i => !j[i] && condition(i));
     if (i !== undefined) j[i] = type;
@@ -295,24 +284,22 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
   const plan = [];
   const typesValides = new Set(Object.keys(TYPES));
   const verrouillees = new Map();
-  Object.entries(seancesPreservees || {}).forEach(([date, seance]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(date) && seance && typesValides.has(seance.type)) verrouillees.set(date, seance); });
+  Object.entries(seancesPreservees || {}).forEach(([date, seance]) => {
+    const journalDate = Object.entries(journal || {}).filter(([k]) => k.startsWith(`${date}|`)).map(([, v]) => v);
+    const conservee = journalDate.some(v => v && (v.fait === true || Object.keys(v).some(k => !["fait", "manquee"].includes(k) && v[k] != null && v[k] !== "" && v[k] !== false)));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && seance && typesValides.has(seance.type) && conservee) verrouillees.set(date, seance);
+  });
   // Récupère le type de séance d’origine depuis les entrées de journal (date|type),
   // même si l’ancien planning n’est plus en mémoire.
   Object.entries(journal || {}).forEach(([cle, data]) => {
     const [date, type] = cle.split("|");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !typesValides.has(type) || !data || typeof data !== "object") return;
     const aDesSaisies = Object.keys(data).some(k => !["fait", "manquee"].includes(k) && data[k] != null && data[k] !== "" && data[k] !== false);
-    if (data.fait === true || data.manquee === true || aDesSaisies || date < ajd) {
+    if (data.fait === true || aDesSaisies) {
       if (!verrouillees.has(date)) verrouillees.set(date, { type, cle, exos: null, dplus: 0 });
     }
   });
   let montee = 0;
-  const choixBadmintonValides = new Set(["aucun", "mardi", "jeudi", "deux"]);
-  const debutKey = ecrireDate(debut);
-  const choixPrecedent = Object.entries(badSem || {})
-    .filter(([cle, valeur]) => /^\d{4}-\d{2}-\d{2}$/.test(cle) && cle <= debutKey && choixBadmintonValides.has(valeur))
-    .sort(([a], [b]) => b.localeCompare(a))[0]?.[1];
-  let badmintonHerite = choixPrecedent || (choixBadmintonValides.has(cfg.badminton) ? cfg.badminton : "aucun");
   let longue = obj ? obj.longue[cfg.niveau][0] : n.longue;
   const longueMax = obj ? obj.longue[cfg.niveau][1] : n.longue * 1.4;
 
@@ -325,18 +312,15 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     if (allege || affutage) { facteur *= 0.7; longueSemaine *= 0.7; }
     else { montee++; longue = Math.min(longueMax, longue * 1.1); }
 
-    // Un choix explicite s'applique à sa semaine et est hérité par les semaines
-    // suivantes non renseignées. Avant le premier choix explicite, utiliser le réglage général.
-    // La valeur résolue alimente à la fois le plan et le select (s.badminton).
+    // Chaque semaine dépend exclusivement de son choix explicite; à défaut, aucun badminton.
     const cleBadminton = ecrireDate(lundi);
-    const choixBadmintonValide = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[cleBadminton]);
-    if (choixBadmintonValide) badmintonHerite = badSem[cleBadminton];
-    const badmintonChoisi = badmintonHerite;
-    const badmintonPlanifie = cfg.badmintonAbsent === true ? "aucun" : badmintonChoisi;
+    const choixValide = ["aucun", "mardi", "jeudi", "deux"].includes(badSem[cleBadminton]);
+    const badmintonChoisi = choixValide ? badSem[cleBadminton] : "aucun";
+    const badmintonPlanifie = badmintonChoisi;
     const natation = cfg.natationActive === false ? 0 : Number.isInteger(Number(natSem[ecrireDate(lundi)])) ? Math.max(0, Math.min(6, Number(natSem[ecrireDate(lundi)]))) : Math.max(0, Math.min(6, Number(cfg.natation) || 0));
     const semaineKey = ecrireDate(lundi);
     const fixesSemaine = {};
-    for (let i = 0; i < 7; i++) { const date = ecrireDate(ajouterJours(lundi, i)), seance = verrouillees.get(date); if (seance && (date < ajd || (journal[seance.cle || `${date}|${seance.type}`]?.fait === true) || Object.entries(journal || {}).some(([k,v]) => k.startsWith(`${date}|`) && v && Object.keys(v).some(x => !["fait", "manquee"].includes(x) && v[x] != null && v[x] !== "" && v[x] !== false)))) fixesSemaine[i] = seance.type; }
+    for (let i = 0; i < 7; i++) { const date = ecrireDate(ajouterJours(lundi, i)), seance = verrouillees.get(date); if (seance && (journal[seance.cle || `${date}|${seance.type}`]?.fait === true || Object.entries(journal || {}).some(([k,v]) => k.startsWith(`${date}|`) && v && Object.keys(v).some(x => !["fait", "manquee"].includes(x) && v[x] != null && v[x] !== "" && v[x] !== false)))) fixesSemaine[i] = seance.type; }
     const types = planSemaine({ ...cfg, badminton: badmintonChoisi }, s, allege, affutage, natation, fixesSemaine);
     const hiitActive=cfg.hiitActive===true||(cfg.hiitActive==null&&(Number(cfg.hiit)>0||Object.values(hiitSem||{}).some(Number)||Object.keys(hiitJoursSem||{}).length>0));
     const hiitKey=ecrireDate(lundi), explicit=hiitActive&&Object.prototype.hasOwnProperty.call(hiitJoursSem||{},hiitKey)?(Array.isArray(hiitJoursSem[hiitKey])?hiitJoursSem[hiitKey]:[]):null;
@@ -358,18 +342,6 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       const i = ecartJours(lundi, lireDate(a)), k = ecartJours(lundi, lireDate(b));
       if (i >= 0 && i < 7 && k >= 0 && k < 7 && !fixesSemaine[i] && !fixesSemaine[k]) [types[i], types[k]] = [types[k], types[i]];
     });
-    // Défense en profondeur : un ancien échange peut sinon réintroduire une séance badminton.
-    if (cfg.badmintonAbsent === true) {
-      const alternatives = [
-        ...(materiel.includes("velo") ? ["velo"] : []),
-        ...(materiel.includes("corde") ? ["corde"] : []),
-        "renfo"
-      ];
-      let remplacement = 0;
-      for (let i = 0; i < types.length; i++) {
-        if (types[i] === "badminton" && !fixesSemaine[i]) types[i] = alternatives[remplacement++ % alternatives.length];
-      }
-    }
     const natJoursExplicites = cfg.natationActive === false ? null : Object.prototype.hasOwnProperty.call(natJoursSem || {}, ecrireDate(lundi))
       ? (Array.isArray(natJoursSem[ecrireDate(lundi)]) ? [...new Set(natJoursSem[ecrireDate(lundi)].filter(i => Number.isInteger(i) && i >= 0 && i <= 6))] : [])
       : null;
@@ -416,61 +388,6 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
   return plan;
 }
 
-// Décale en file FIFO les séances manquées vers les prochains créneaux d’entraînement.
-// Les jours de repos, séances déjà faites et séances explicitement manquées restent fixes.
-function reorganiserSeances(plan, journal = {}, aujourdhui = new Date()) {
-  const ajd = ecrireDate(aujourdhui);
-  const files = new Map();
-  const jours = plan.flatMap(s => s.jours).sort((a, b) => ecrireDate(a.date).localeCompare(ecrireDate(b.date)));
-  const statut = j => {
-    const prefixe = `${ecrireDate(j.date)}|`;
-    const entrees = Object.entries(journal).filter(([k, v]) => k.startsWith(prefixe) && v && typeof v === "object");
-    return entrees.find(([k]) => k === j.cle)?.[1] || entrees.find(([, v]) => v.fait || v.manquee)?.[1] || {};
-  };
-  const categorie = j => j.type === "repos" || j.type === "course" ? null
-    : j.type === "sortie_longue" ? "longue"
-    : INTENSES.includes(j.type) ? "intense" : "standard";
-  const payload = j => ({ type: j.type, exos: j.exos, dplus: j.dplus });
-  const ajouter = (classe, seance) => {
-    if (classe === null) return;
-    if (!files.has(classe)) files.set(classe, []);
-    files.get(classe).push(seance);
-  };
-  const replacer = (j, t) => {
-    const change = j.type !== t.type;
-    j.type = t.type;
-    j.exos = t.exos;
-    j.dplus = t.dplus;
-    if (change) j.reportee = true;
-    j.cle = `${ecrireDate(j.date)}|${j.type}`;
-  };
-  // Les statuts manqués des jours passés/futurs s'appliquent à la date, même si
-  // une version précédente a déjà changé le type de la séance dans son affichage.
-  for (const j of jours) {
-    const date = ecrireDate(j.date);
-    if (date < ajd && statut(j).manquee === true) ajouter(categorie(j), payload(j));
-  }
-  for (const j of jours) {
-    const date = ecrireDate(j.date), classe = categorie(j);
-    if (date < ajd || classe === null) continue;
-    const original = payload(j), data = statut(j);
-    if (data.fait) continue;
-    const file = files.get(classe) || [];
-    if (data.manquee === true) {
-      ajouter(classe, original);
-      continue;
-    }
-    if (file.length) {
-      replacer(j, file.shift());
-      j.reportee = true;
-      file.push(original);
-      files.set(classe, file);
-    } else {
-      replacer(j, original);
-    }
-  }
-}
-
 // Dernière performance notée pour un exercice, avant une date donnée
 function dernierePerf(journal, idExo, avant) {
   const cles = Object.keys(journal).filter(k => k.slice(0, 10) < avant).sort().reverse();
@@ -485,5 +402,5 @@ function dernierePerf(journal, idExo, avant) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  TYPES, INTENSES, OBJECTIFS, NIVEAUX, calendrier, genererPlan, hiitJoursEligibles, reorganiserSeances, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
+  TYPES, INTENSES, OBJECTIFS, NIVEAUX, calendrier, genererPlan, hiitJoursEligibles, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
 };

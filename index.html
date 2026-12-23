@@ -69,7 +69,7 @@
         <summary>⚡ HIIT — catalogue et séances</summary>
         <p class="aide-sport">Les séances restent accessibles que l’option HIIT soit activée ou non dans le plan.</p>
         <div class="hiit-entry-filters"><label>Niveau<select data-hiit-entry-level="compte"><option value="">Tous les niveaux</option><option value="debutant">Débutant</option><option value="intermediaire">Intermédiaire</option><option value="avance">Avancé</option></select></label></div>
-        <div class="hiit-entry-filters hiit-entry-picker"><label for="hiit-entry-protocol-compte">Choisir une séance</label><select id="hiit-entry-protocol-compte"><option value="">Chargement du catalogue…</option></select><div class="hiit-entry-row-actions"><button type="button" data-hiit-entry-launch="compte">Lancer la séance guidée</button><button type="button" data-hiit-entry-log="compte">Enregistrer cette séance</button></div></div>
+        <div class="hiit-entry-filters hiit-entry-picker"><label for="course-view-protocole">Choisir une séance</label><select id="course-view-protocole"><option value="">Chargement du catalogue…</option></select><div class="hiit-entry-row-actions"><button type="button" data-hiit-entry-launch="compte">Lancer la séance guidée</button><button type="button" data-hiit-entry-log="compte">Enregistrer cette séance</button></div></div>
         <div id="hiit-entry-list-compte" class="hiit-entry-list" aria-live="polite"></div>
         <div class="hiit-entry-actions"><button type="button" class="petit" data-hiit-log>⚡ J'ai fait du HIIT</button><button type="button" class="petit" data-hiit-enable hidden>Activer le HIIT</button></div>
       </details>
@@ -119,7 +119,6 @@
         </label>
         <label>Temps (format mm:ss, ou h:mm:ss)<input type="text" id="chrono" placeholder="mm:ss, ex. 28:30" aria-describedby="aide-chrono"></label><small id="aide-chrono">Saisis minutes:secondes (mm:ss), par exemple 28:30.</small>
       </fieldset>
-      <label class="ligne sport-option"><input type="checkbox" id="badmintonAbsent"> Je ne fais pas de badminton</label>
       <label id="badminton-wrap">Badminton
         <select id="badminton">
           <option value="aucun">Aucun</option><option value="mardi">Mardi uniquement</option>
