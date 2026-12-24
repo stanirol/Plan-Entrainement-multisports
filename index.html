@@ -113,6 +113,12 @@
       <label>Dénivelé positif de la course en mètres (trail, facultatif)
         <input type="number" id="denivele" min="0" max="15000" inputmode="numeric" placeholder="ex. 3000">
       </label>
+      <fieldset><legend>Expérience ultra (facultatif)</legend>
+        <label class="ligne sport-option"><input type="checkbox" id="ultraExperience"> J’ai déjà terminé un ultra-trail (60 km ou plus)</label>
+        <label>Plus longue course terminée (km)<input type="number" id="experienceKm" min="0" max="300" step="1" inputmode="decimal" placeholder="ex. 90"></label>
+        <label>Volume récent moyen (km/semaine, facultatif)<input type="number" id="weeklyKm" min="0" max="300" step="0.1" inputmode="decimal" placeholder="Sinon estimé depuis le journal"></label>
+        <small>Les dates d’ultras passés ne sont pas demandées. Sans volume saisi, le kilométrage réalisé récent du journal est utilisé s’il est disponible. La progression spécifique reste une heuristique, modulée pour éviter un saut brutal.</small>
+      </fieldset>
       <fieldset>
         <legend>Chrono récent (facultatif, pour les allures)</legend>
         <label>Distance courue

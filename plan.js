@@ -100,6 +100,45 @@ function formatAllure(s) {
 }
 
 // ===== RÉPARTITION D'UNE SEMAINE =====
+function hebdoRecentKm(journal, lundi, semaines = 6) {
+  const totaux = new Map();
+  Object.entries(journal || {}).forEach(([cle, v]) => {
+    const date = String(v?.date || cle.slice(0, 10)).slice(0, 10);
+    const km = Number(v?.distanceReelleKm);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(km) && km > 0 &&
+        TYPES_COURSE.includes(cle.split('|')[1])) {
+      const l = ecrireDate(lundiDe(lireDate(date)));
+      if (l < ecrireDate(ajouterJours(lundi, -7 * semaines)) || l >= ecrireDate(lundi)) return;
+      totaux.set(l, (totaux.get(l) || 0) + km);
+    }
+  });
+  return totaux.size ? [...totaux.values()].reduce((a, b) => a + b, 0) / totaux.size : 0;
+}
+function cibleUltra(cfg, lundi, baseKm) {
+  if (!cfg.ultraExperience || Number(cfg.experienceKm) < 60 || cfg.distance !== "trail80" || !cfg.course) return null;
+  const courseLundi = lundiDe(lireDate(cfg.course));
+  const offset = Math.round(ecartJours(courseLundi, lundi) / 7);
+  // Heuristique de progression vers une course le samedi : semaines relatives à la course.
+  // Jalons calendaires adaptés à une course le samedi 20 mars : semaines de charge,
+  // semaines de récupération explicites (18 janv. et 15 févr.) et affûtage.
+  const points = [[-12,35,40,120,0],[-11,35,40,120,0],[-10,40,45,150,0],[-9,45,50,165,60],[-8,35,40,120,0],[-7,50,55,195,60],[-6,50,55,210,0],[-5,55,65,240,75],[-4,40,45,150,0],[-3,60,70,285,90],[-2,45,50,150,0],[-1,35,40,90,0],[0,10,15,0,0]];
+  let low, high, long, second;
+  if (offset < -11) { low=35; high=40; long=120; second=0; }
+  else {
+    let a=points[0], b=points.at(-1);
+    for (let i=1;i<points.length;i++) if (offset <= points[i][0]) {a=points[i-1];b=points[i];break;}
+    const t=Math.max(0,Math.min(1,(offset-a[0])/(b[0]-a[0])));
+    low=a[1]+(b[1]-a[1])*t; high=a[2]+(b[2]-a[2])*t; long=a[3]+(b[3]-a[3])*t; second=a[4]+(b[4]-a[4])*t;
+  }
+  const deload = [-8,-4].includes(offset), taper = offset >= -2;
+  const target = (low+high)/2;
+  // Progression prudente : hausse plafonnée à 10 % depuis le dernier pic admissible;
+  // les semaines de récupération baissent à 75 % sans réinitialiser ce pic.
+  let cap = target;
+  if (baseKm > 0) cap = Math.min(target, baseKm * (deload ? 0.75 : taper ? 1 : 1.10));
+  return { cibleKm: Math.round(target*10)/10, cibleMinKm: Math.round(low*10)/10, cibleMaxKm: Math.round(high*10)/10, plafondKm: Math.round(cap*10)/10, longMinutes: Math.round(long), secondMinutes: Math.round(second), deload, taper, offset, volumeDerive: !(Number(cfg.weeklyKm)>0), volumeSourceKm: Math.round(baseKm*10)/10 };
+}
+
 function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0, joursFixes = {}) {
   const { niveau, badminton, materiel } = cfg;
   const j = Array(7).fill(null);
@@ -322,7 +361,7 @@ const TYPES_COURSE = ["endurance", "fractionne", "seuil", "sortie_longue", "cote
 function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false, seancesPreservees = {}, douleurs = {}) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
   const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
-  cfg = { semaines: 8, badminton: "aucun", natation: 0, hiit: 0, hiitActive: null, repos: 4, distance: "", course: "", denivele: 0, echanges: [], ...cfg, materiel };
+  cfg = { semaines: 8, badminton: "aucun", natation: 0, hiit: 0, hiitActive: null, repos: 4, distance: "", course: "", denivele: 0, echanges: [], ultraExperience: false, experienceKm: 0, weeklyKm: 0, ...cfg, materiel };
   const debut = cfg.debut ? lireDate(cfg.debut) : lundiDe(aujourdhui);
   const course = cfg.course ? lireDate(cfg.course) : null;
   const obj = OBJECTIFS[cfg.distance];
@@ -348,6 +387,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     }
   });
   let montee = 0;
+  let chargeUltraPrecedente = 0;
   let longue = obj ? obj.longue[cfg.niveau][0] : n.longue;
   const longueMax = obj ? obj.longue[cfg.niveau][1] : n.longue * 1.4;
 
@@ -378,6 +418,17 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     for (let i = 0; i < 7; i++) { const date = ecrireDate(ajouterJours(lundi, i)), seance = verrouillees.get(date); if (seance && (journal[seance.cle || `${date}|${seance.type}`]?.fait === true || Object.entries(journal || {}).some(([k,v]) => k.startsWith(`${date}|`) && v && Object.keys(v).some(x => !["fait", "manquee"].includes(x) && v[x] != null && v[x] !== "" && v[x] !== false)))) fixesSemaine[i] = seance.type; }
     const typesBase = planSemaine({ ...cfg, badminton: badmintonChoisi }, s, allege, affutage, natation, fixesSemaine);
     const types = ajusterFrequenceCourse(typesBase, cfg.frequenceCourse || "auto", Number(cfg.repos), fixesSemaine);
+    const kmJournal = hebdoRecentKm(journal, lundi);
+    const baseRecentKm = Math.max(Number(cfg.weeklyKm) > 0 ? Number(cfg.weeklyKm) : kmJournal, chargeUltraPrecedente);
+    const ultra = cibleUltra(cfg, lundi, baseRecentKm);
+    if (ultra) {
+      if (!ultra.deload && !ultra.taper) chargeUltraPrecedente = ultra.plafondKm;
+      // Protéger les séances réalisées/verrouillées; la séance longue et son enchaînement sont créés seulement sur jours libres.
+      if (!fixesSemaine[6]) types[6] = "sortie_longue";
+      if (!fixesSemaine[5] && ultra.secondMinutes > 0) {
+        if (["repos", "gainage", "renfo", "endurance", "sortie_longue", "enchainement"].includes(types[5])) types[5] = "enchainement";
+      } else if (!fixesSemaine[5] && types[5] === "enchainement") types[5] = "gainage";
+    }
     const hiitActive=cfg.hiitActive===true||(cfg.hiitActive==null&&(Number(cfg.hiit)>0||Object.values(hiitSem||{}).some(Number)||Object.keys(hiitJoursSem||{}).length>0));
     const hiitKey=ecrireDate(lundi), explicit=hiitActive&&Object.prototype.hasOwnProperty.call(hiitJoursSem||{},hiitKey)?(Array.isArray(hiitJoursSem[hiitKey])?hiitJoursSem[hiitKey]:[]):null;
     const requested=hiitActive?Math.max(0,Math.min(2,Number(hiitSem[hiitKey]??cfg.hiit)||0)):0;
@@ -418,7 +469,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
         else if (reste < 0 || reste === 1) type = "repos";
         else if (reste <= 6) {
           leger = special = true;
-          if (["fractionne", "seuil", "sortie_longue", "cotes", "enchainement"].includes(type)) type = "endurance";
+          if (["fractionne", "seuil", "sortie_longue", "cotes", "enchainement"].includes(type) && !(ultra?.taper && ultra.offset === -1 && type === "sortie_longue")) type = "endurance";
           else if (["renfo", "pliometrie", "corde", "rameur", "natation"].includes(type)) type = "gainage";
           if (type === "badminton" && reste < 3) type = "repos";
         }
@@ -429,15 +480,21 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       const a = ecrireDate(date) > ajd && !journal[cle]?.fait && !douleurAdapter ? ajuste : 1;
       const reductionDouleur = douleurAdapter ? (douleurRepetee ? 0.5 : 0.7) : 1;
       const exos = exercices(type, cfg, {
-        facteur: Math.min(1, (special ? 0.6 : facteur) * a * reductionDouleur), leger: leger || a < 1 || douleurAdapter, longue: Math.min(longueSemaine * a * reductionDouleur, longueSemaine), trail: obj?.trail,
+        facteur: Math.min(1, (special ? 0.6 : facteur) * a * reductionDouleur), leger: leger || a < 1 || douleurAdapter, longue: ultra && type === "sortie_longue" ? ultra.longMinutes * (douleurAdapter ? reductionDouleur : 1) : ultra && type === "enchainement" ? ultra.secondMinutes * 2 * (douleurAdapter ? reductionDouleur : 1) : Math.min(longueSemaine * a * reductionDouleur, longueSemaine), trail: obj?.trail,
         finCourse: obj && !obj.trail && cfg.niveau !== "debutant" && !leger && !affutage && s % 2 === 1,
         remplacements: journal[cle]?.remplacements
       });
+      if (ultra && type === "enchainement" && exos.length) {
+        const repos = exos.slice(1).reduce((a,e)=>a+(Number(e.duree)||0),0);
+        exos[0].duree = Math.max(10*60, ultra.secondMinutes*60-repos);
+      }
       // Repère de dénivelé : monte avec la durée, jusqu'à 40 % de celui de la course
       const dplus = obj?.trail && type === "sortie_longue" && Number(cfg.denivele) > 0
-        ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, longueSemaine * a / longueMax) / 50) * 50 : 0;
+        ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, (ultra ? ultra.longMinutes : longueSemaine * a) / (longueMax || 1)) / 50) * 50 : 0;
+      if (ultra && type === "sortie_longue" && exos.length) exos[0].nom += ". Marche active en montée; ravitaillement : commencer vers 30 g glucides/h, augmenter progressivement selon tolérance, eau/électrolytes à tester.";
+      if (ultra && type === "enchainement" && exos.length) exos[0].nom += ". Marche active en côte, très facile; tester le matériel et le ravitaillement.";
       const original = seanceVerrouillee?.exos ? seanceVerrouillee : null;
-      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, seanceVerrouillee: !!fixesSemaine[i], exos: douleurAdapter ? exos : (original?.exos || exos), dplus: original?.dplus ?? dplus, douleurSignalee: douleur, douleurAdapter, douleurRepetee };
+      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, seanceVerrouillee: !!fixesSemaine[i], exos: douleurAdapter ? exos : (original?.exos || exos), dplus: original?.dplus ?? dplus, dplusHeuristique: !!(obj?.trail && Number(cfg.denivele) > 0 && type === "sortie_longue"), douleurSignalee: douleur, douleurAdapter, douleurRepetee };
     });
     const coursesBase = typesBase.map((type, i) => TYPES_COURSE.includes(type) ? i : -1).filter(i => i >= 0);
     const coursesAjoutees = types.map((type, i) => TYPES_COURSE.includes(type) && !coursesBase.includes(i) ? i : -1).filter(i => i >= 0);
@@ -447,9 +504,31 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       const minutesBase = coursesBase.filter(i => !jours[i].seanceVerrouillee).reduce((total, i) => total + jours[i].exos.reduce((t, e) => t + Math.max(0, Number(e.duree) || 0), 0), 0);
       const minutesAjoutees = coursesAjoutees.filter(i => !jours[i].seanceVerrouillee).reduce((total, i) => total + jours[i].exos.reduce((t, e) => t + Math.max(0, Number(e.duree) || 0), 0), 0);
       const ratio = minutesBase > 0 && minutesAjoutees > 0 ? minutesBase / (minutesBase + minutesAjoutees) : 1;
-      jours = jours.map(j => TYPES_COURSE.includes(j.type) && !j.seanceVerrouillee ? { ...j, exos: j.exos.map(e => ({ ...e, duree: Math.floor((Number(e.duree) || 0) * ratio / 60) * 60 })) } : j);
+      jours = jours.map(j => TYPES_COURSE.includes(j.type) && !j.seanceVerrouillee && !(ultra && ["sortie_longue", "enchainement"].includes(j.type)) ? { ...j, exos: j.exos.map(e => ({ ...e, duree: Math.floor((Number(e.duree) || 0) * ratio / 60) * 60 })) } : j);
     }
-    plan.push({ numero: s, date: lundi, allege, affutage, frequenceCourseDemandee: cfg.frequenceCourse || "auto", frequenceCourseObtenue: jours.filter(j => TYPES_COURSE.includes(j.type)).length, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, hiitJours: hiitDays, hiitDemandee: explicit===null?requested:explicit.length, hiitDisponibles:eligible.map((v,i)=>v?i:-1).filter(i=>i>=0), jours });
+    if (ultra) {
+      const mesures = Object.entries(journal || {}).filter(([cle, v]) => {
+        const date = String(v?.date || cle.slice(0,10)).slice(0,10), km = Number(v?.distanceReelleKm), min = Number(v?.dureeReelleMinutes);
+        return TYPES_COURSE.includes(cle.split('|')[1]) && date < ecrireDate(lundi) && date >= ecrireDate(ajouterJours(lundi,-42)) && km > 0 && min > 0;
+      }).map(([,v]) => [Number(v.dureeReelleMinutes),Number(v.distanceReelleKm)]);
+      const pace = mesures.length ? mesures.reduce((a,x)=>a+x[0],0)/mesures.reduce((a,x)=>a+x[1],0) : 6;
+      const plafondMinutes = ultra.plafondKm * pace;
+      const verrouilleesMinutes = jours.filter(j=>j.seanceVerrouillee&&TYPES_COURSE.includes(j.type)).reduce((a,j)=>a+j.exos.reduce((b,e)=>b+(Number(e.duree)||0)/60,0),0);
+      // Préserver les sorties spécifiques du week-end; répartir le budget restant sur les séances de semaine.
+      const weekEndMinutes = jours.filter(j=>!j.seanceVerrouillee&&['sortie_longue','enchainement'].includes(j.type)).reduce((a,j)=>a+j.exos.reduce((b,e)=>b+(Number(e.duree)||0)/60,0),0);
+      const libres = jours.filter(j=>!j.seanceVerrouillee&&TYPES_COURSE.includes(j.type)&&!['sortie_longue','enchainement'].includes(j.type));
+      const minutesLibres = libres.reduce((a,j)=>a+j.exos.reduce((b,e)=>b+(Number(e.duree)||0)/60,0),0);
+      const restant = Math.max(0,plafondMinutes-verrouilleesMinutes-weekEndMinutes);
+      // En affûtage, le volume cible est un plancher ET un plafond indicatif : répartir
+      // le volume manquant sur les sorties libres, sans toucher aux séances verrouillées.
+      const ratio = minutesLibres > 0 ? (ultra.taper ? restant/minutesLibres : Math.min(1,restant/minutesLibres)) : 1;
+      if (ratio !== 1) libres.forEach(j=>{j.exos=j.exos.map(e=>({...e,duree:Math.max(0,Math.floor((Number(e.duree)||0)*ratio/60)*60)}));});
+      ultra.allureReferenceMinKm = Math.round(pace*100)/100;
+      ultra.kmPlanifies = Math.round((verrouilleesMinutes+weekEndMinutes+minutesLibres*ratio)/pace*10)/10;
+      ultra.verrouilleesAuDessusPlafond = verrouilleesMinutes+weekEndMinutes > plafondMinutes;
+      ultra.plafondApplique = ratio < 1;
+    }
+    plan.push({ numero: s, date: lundi, allege: ultra?.deload || allege, affutage, ultra, badmintonConseil: ultra && ["deux","mardi","jeudi"].includes(badmintonChoisi) && !ultra.deload, frequenceCourseDemandee: cfg.frequenceCourse || "auto", frequenceCourseObtenue: jours.filter(j => TYPES_COURSE.includes(j.type)).length, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, hiitJours: hiitDays, hiitDemandee: explicit===null?requested:explicit.length, hiitDisponibles:eligible.map((v,i)=>v?i:-1).filter(i=>i>=0), jours });
   }
   // Vérification finale de voisinage, notamment entre dimanche et lundi de deux semaines.
   const intensePourHIIT = new Set([...INTENSES, "sortie_longue", "enchainement", "pliometrie", "corde"]);
@@ -484,5 +563,5 @@ function dernierePerf(journal, idExo, avant) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
+  TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, hebdoRecentKm, cibleUltra, ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
 };

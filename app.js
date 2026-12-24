@@ -158,6 +158,7 @@ function configSaine(source) {
     distRef: typeof source.distRef === "string" ? source.distRef : "5",
     chrono: typeof source.chrono === "string" ? source.chrono : "",
     denivele: source.denivele == null ? "" : String(source.denivele),
+    ultraExperience: source.ultraExperience === true, experienceKm: Number.isFinite(Number(source.experienceKm)) ? Number(source.experienceKm) : 0, weeklyKm: Number.isFinite(Number(source.weeklyKm)) ? Number(source.weeklyKm) : 0,
     debut: typeof source.debut === "string" && /^\d{4}-\d{2}-\d{2}$/.test(source.debut) ? source.debut : "",
     materiel: Array.isArray(source.materiel) ? source.materiel.filter(x => typeof x === "string") : ["velo", "rameur", "corde", "boite"],
     echanges: Array.isArray(source.echanges) ? source.echanges.filter(x => Array.isArray(x) && x.length === 2) : []
@@ -313,7 +314,8 @@ function htmlJour(j, semaine) {
   if (j.type === "hiit") d += window.HIIT?.plannedCardHtml?.(hiitData,j) || `<article class="hiit-card"><strong>⚡ Séance HIIT validée</strong><p>Durée et cibles visibles dans le catalogue HIIT.</p></article>`;
   if (allure) d += `<p class="perf">${allure}</p>`;
   if (TYPES_COURSE_A_PIED.has(j.type) && Number.isInteger(Number(j.dplus)) && Number(j.dplus) > 0)
-    d += `<p class="perf">D+ prévu : ${Number(j.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>`;
+    d += `<p class="perf">D+ prévu : ${Number(j.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr> <small>(heuristique progressive, pas un objectif validé)</small></p>`;
+  if (j.type === "sortie_longue" && OBJECTIFS[cfg.distance]?.trail && !Number(cfg.denivele)) d += `<p class="aide-sport">D+ non renseigné : saisis le dénivelé de la course dans Mes réglages pour afficher un repère progressif. Aucun dénivelé n’est inventé.</p>`;
   if (TYPES_COURSE_A_PIED.has(j.type) && dplusReel(data) != null)
     d += `<p class="perf">D+ réel saisi : ${dplusReel(data)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>`;
   if (["sortie_longue", "enchainement"].includes(j.type) && total >= 5400)
@@ -445,7 +447,7 @@ function htmlSemaine(s, i) {
     <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
     <button type="button" class="petit tout-deplier" aria-controls="jours-semaine-${i}" aria-expanded="${toutOuvert}">${toutOuvert ? "Tout replier" : "Tout déplier"}</button>
     <div class="legende-sports"><span class="leg-badminton">🏸 Badminton · intense</span>${natationActive() ? '<span class="leg-natation">🏊 Natation · cardio</span>' : ""}${hiitActif()?'<span class="leg-hiit">⚡ HIIT · intense</span>':""}</div>
-    ${s.frequenceCourseDemandee !== "auto" && Number(s.frequenceCourseObtenue) !== Number(s.frequenceCourseDemandee) ? `<p class="alerte">Fréquence demandée : ${esc(s.frequenceCourseDemandee)} sorties; ${s.frequenceCourseObtenue} générée(s) en raison des séances verrouillées ou des contraintes de placement. Vérifie le plan avant de t’entraîner.</p>` : ""}${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${hiitActif()?htmlHiit(s):""}${hiitActif()&&s.hiitDemandee>s.hiitJours.length?`<p class="alerte">HIIT : ${s.hiitJours.length} placé(s) sur ${s.hiitDemandee} demandé(s), récupération requise.</p>`:""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}<div class="jours-semaine" id="jours-semaine-${i}">${s.jours.map(j => htmlJour(j, s)).join("")}</div></article>`;
+    ${s.ultra ? `<p class="aide-sport ultra-conseil">Progression ultra (heuristique, non une garantie) : volume visé ${s.ultra.cibleKm} km/semaine; plafond prudent affiché ${s.ultra.plafondKm} km${s.ultra.volumeDerive ? " (volume récent dérivé du journal)" : ""}. ${s.ultra.plafondKm < s.ultra.cibleKm ? "Objectif réduit : la charge récente ne soutient pas une hausse plus rapide; évite de rattraper les kilomètres." : ""} Sortie longue ${s.ultra.longMinutes ? Math.floor(s.ultra.longMinutes/60)+" h "+(s.ultra.longMinutes%60 ? (s.ultra.longMinutes%60)+" min" : "") : "repos avant course"}${s.ultra.secondMinutes ? ` + enchaînement samedi ${Math.floor(s.ultra.secondMinutes/60)} h ${s.ultra.secondMinutes%60 ? s.ultra.secondMinutes%60+" min" : ""}` : ""}. ${s.badmintonConseil ? "Conseil : en semaines de gros volume, limite le badminton à une séance si possible; ton choix hebdomadaire n’est pas modifié." : ""}${s.ultra.offset===-6 ? " Option facultative : un trail de préparation de 40–50 km entre fin janvier et mi-février, seulement si la récupération et la charge le permettent; ce n’est pas requis." : ""} ${s.ultra.secondMinutes && Number(s.frequenceCourseDemandee) > 0 && s.frequenceCourseObtenue > Number(s.frequenceCourseDemandee) ? `Pour conserver le week-end en deux sorties, ${s.frequenceCourseObtenue} séances course sont nécessaires cette semaine; cela dépasse la fréquence choisie (${s.frequenceCourseDemandee}).` : ""}${s.ultra.secondMinutes && s.frequenceCourseObtenue < 2 ? "Les jours verrouillés/contraintes empêchent de placer les deux sorties du week-end." : ""}</p>` : ""}${s.frequenceCourseDemandee !== "auto" && Number(s.frequenceCourseObtenue) !== Number(s.frequenceCourseDemandee) ? `<p class="alerte">Fréquence demandée : ${esc(s.frequenceCourseDemandee)} sorties; ${s.frequenceCourseObtenue} générée(s) en raison des séances verrouillées ou des contraintes de placement. Vérifie le plan avant de t’entraîner.</p>` : ""}${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${hiitActif()?htmlHiit(s):""}${hiitActif()&&s.hiitDemandee>s.hiitJours.length?`<p class="alerte">HIIT : ${s.hiitJours.length} placé(s) sur ${s.hiitDemandee} demandé(s), récupération requise.</p>`:""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}<div class="jours-semaine" id="jours-semaine-${i}">${s.jours.map(j => htmlJour(j, s)).join("")}</div></article>`;
 }
 
 function afficher() {
@@ -539,10 +541,11 @@ function allerAujourdhui() {
 }
 
 // ===== RÉGLAGES =====
-const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele", "frequenceCourse"];
+const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele", "frequenceCourse", "experienceKm", "weeklyKm"];
 function appliquerReglages(r) {
   CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = id === "distance" && r[id] === "" ? "general" : r[id]; });
   if ($("frequenceCourse")) $("frequenceCourse").value = r.frequenceCourse || "auto";
+  if ($("ultraExperience")) $("ultraExperience").checked = r.ultraExperience === true;
   majBadminton();
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
   $("hiitActive").checked=r.hiitActive===true||(r.hiitActive==null&&(Number(r.hiit)>0||Object.values(hiitSem).some(n=>Number(n)>0)));$("hiit-nb").value=String(r.hiit||0);majHiit();
@@ -561,6 +564,7 @@ function majRepos() {
 function generer() {
   try {
   const r = {}; CHAMPS.forEach(id => { r[id] = $(id).value; });
+  r.ultraExperience = $("ultraExperience").checked; r.experienceKm = Math.max(0, Math.min(300, Number(r.experienceKm) || 0)); r.weeklyKm = Math.max(0, Math.min(300, Number(r.weeklyKm) || 0));
   if (!r.distance || !["general", ...Object.keys(OBJECTIFS)].includes(r.distance) || !["debutant", "intermediaire", "avance"].includes(r.niveau) || (!r.course && !String(r.semaines).trim())) {
     $("message").textContent = "Choisis un objectif (y compris Forme générale), un niveau et une date de course ou une durée avant de générer.";
     return;
