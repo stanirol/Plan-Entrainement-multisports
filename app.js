@@ -160,7 +160,7 @@ function configSaine(source) {
     distRef: typeof source.distRef === "string" ? source.distRef : "5",
     chrono: typeof source.chrono === "string" ? source.chrono : "",
     denivele: source.denivele == null ? "" : String(source.denivele),
-    ultraExperience: source.ultraExperience === true, experienceKm: Number.isFinite(Number(source.experienceKm)) ? Number(source.experienceKm) : 0, weeklyKm: Number.isFinite(Number(source.weeklyKm)) ? Number(source.weeklyKm) : 0,
+    // Les anciens champs ultraExperience/experienceKm/weeklyKm sont ignorés; le volume est déduit du journal.
     debut: typeof source.debut === "string" && /^\d{4}-\d{2}-\d{2}$/.test(source.debut) ? source.debut : "",
     materiel: Array.isArray(source.materiel) ? source.materiel.filter(x => typeof x === "string") : ["velo", "rameur", "corde", "boite"],
     echanges: Array.isArray(source.echanges) ? source.echanges.filter(x => Array.isArray(x) && x.length === 2) : []
@@ -543,14 +543,13 @@ function allerAujourdhui() {
 }
 
 // ===== RÉGLAGES =====
-const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele", "frequenceCourse", "experienceKm", "weeklyKm"];
+const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele", "frequenceCourse"];
 function appliquerReglages(r) {
   CHAMPS.forEach(id => { if (r[id] !== undefined && $(id)) $(id).value = id === "distance" && r[id] === "" ? "general" : r[id]; });
   if ($("goalDistanceKm")) $("goalDistanceKm").value = Number(r.goalDistanceKm) > 0 ? String(r.goalDistanceKm) : "";
   if ($("raceType")) $("raceType").value = r.raceType === "trail" ? "trail" : "route";
   majDplusCourse();
   if ($("frequenceCourse")) $("frequenceCourse").value = r.frequenceCourse || "auto";
-  if ($("ultraExperience")) $("ultraExperience").checked = r.ultraExperience === true;
   majBadminton();
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
   $("hiitActive").checked=r.hiitActive===true||(r.hiitActive==null&&(Number(r.hiit)>0||Object.values(hiitSem).some(n=>Number(n)>0)));$("hiit-nb").value=String(r.hiit||0);majHiit();
@@ -575,8 +574,8 @@ function generer() {
   if (r.goalDistanceKm && (!Number.isFinite(r.goalDistanceKm) || r.goalDistanceKm < 1 || r.goalDistanceKm > 180)) { $("message").textContent = "La distance doit être comprise entre 1 et 180 km."; $("goalDistanceKm").focus(); return; }
   r.denivele = $("denivele").value === "" ? 0 : Number($("denivele").value);
   if (!Number.isInteger(r.denivele) || r.denivele < 0 || r.denivele > 30000) { $("message").textContent = "Le D+ doit être un entier de 0 à 30 000 m."; $("denivele").focus(); return; }
+  if (r.raceType === "trail" && r.goalDistanceKm && r.denivele > r.goalDistanceKm * 150) { $("message").textContent = `Pour un objectif de ${r.goalDistanceKm} km, le D+ ne peut dépasser ${Math.floor(r.goalDistanceKm * 150)} m (limite de 150 m/km). Réduis la valeur; elle n’a pas été enregistrée.`; $("denivele").focus(); return; }
   r.distance = r.goalDistanceKm ? String(r.goalDistanceKm) : "general";
-  r.ultraExperience = $("ultraExperience").checked; r.experienceKm = Math.max(0, Math.min(300, Number(r.experienceKm) || 0)); r.weeklyKm = Math.max(0, Math.min(300, Number(r.weeklyKm) || 0));
   if (!r.distance || !["debutant", "intermediaire", "avance"].includes(r.niveau) || (!r.course && !String(r.semaines).trim())) {
     $("message").textContent = "Choisis un objectif (y compris Forme générale), un niveau et une date de course ou une durée avant de générer.";
     return;
@@ -590,7 +589,7 @@ function generer() {
     avis.push(`Durée ajustée à ${cal.semaines} semaines : choisis un nombre entre 1 et 52.`);
   const obj = objectifPour({ distance:r.distance, goalDistanceKm:r.goalDistanceKm, raceType:r.raceType, denivele:r.denivele });
   if (obj && cal.semaines < obj.semaines) avis.push(`Pour cette distance et ce profil, environ ${obj.semaines} semaines sont conseillées. Avec moins, reste prudent et envisage de reporter l'objectif.`);
-  if (obj && obj.km > 90 && (cal.semaines < obj.semaines || r.niveau === "debutant" || Number(r.weeklyKm) < 30 || (r.ultraExperience && Number(r.experienceKm) < 90))) avis.push("Ultra >90 km : préparation potentiellement insuffisante (délai, volume récent ou expérience). N’augmente pas de plus de 10 % par semaine; priorité à la prudence et à l’avis d’un encadreur.");
+  if (obj && obj.km >= 80 && cal.semaines < obj.semaines) avis.push("Préparation courte pour cette distance : progression prudente recommandée; envisage de reporter l’objectif si la charge ou la récupération ne suivent pas.");
   if ((obj?.km >= 42 || obj?.trail) && r.niveau === "debutant") avis.push("Cette distance en niveau débutant est très exigeante : demande un avis médical et envisage d'abord un 10 km ou un semi.");
   if (obj?.trail) avis.push("Trail : le D+ ne sera utilisé que s’il est renseigné; prépare montées, descentes et marche active, avec un encadrement adapté pour les longues distances.");
   if (r.chrono.trim() && !allures(r.distRef, r.chrono, r.distance)) avis.push("Chrono non reconnu : écris par exemple 28:30 ou 1:02:00.");

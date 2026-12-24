@@ -1,0 +1,12 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const {genererPlan,TYPES_COURSE}=require("../plan.js");
+const root=path.resolve(__dirname,".."),html=fs.readFileSync(path.join(root,"index.html"),"utf8"),app=fs.readFileSync(path.join(root,"app.js"),"utf8"),planjs=fs.readFileSync(path.join(root,"plan.js"),"utf8"),sw=fs.readFileSync(path.join(root,"sw.js"),"utf8");
+assert.match(sw,/plan-entrainement-v88/);assert.match(html,/Content-Security-Policy/);assert.doesNotMatch(html,/\s(?:style|onclick)\s*=/i);assert.doesNotMatch(app,/function openLog\s*\(/);
+for(const id of ["ultraExperience","experienceKm","weeklyKm"])assert.doesNotMatch(html,new RegExp(`id="${id}"`));
+assert.match(html,/id="denivele" min="0"/);assert.match(app,/const CHAMPS = \[.*"denivele"/);assert.doesNotMatch(planjs,/ultraExperience|experienceKm|weeklyKm/);
+const today=new Date(2026,11,24,12),journal={"2026-12-04|endurance":{distanceReelleKm:6},"2026-12-08|seuil":{distanceReelleKm:6.6},"2026-12-09|endurance":{distanceReelleKm:6.4},"2026-12-13|sortie_longue":{distanceReelleKm:16.1,dureeReelleMinutes:90,fait:true},"2026-12-15|cotes":{distanceReelleKm:5.6},"2026-12-16|endurance":{distanceReelleKm:7.3},"2026-12-19|endurance":{distanceReelleKm:5.8},"2026-12-20|sortie_longue":{distanceReelleKm:16.6,dureeReelleMinutes:94,fait:true}};
+const cfg={niveau:"intermediaire",goalDistanceKm:80,distance:"80",raceType:"trail",denivele:3000,course:"2027-03-20",debut:"2026-11-30",semaines:16,frequenceCourse:"3",repos:4,materiel:[],badminton:"aucun",ultraExperience:true,experienceKm:90,weeklyKm:32};
+const p=genererPlan(cfg,journal,today);assert.equal(p.length,16);assert.ok(p.some(w=>w.allege));assert.ok(p.some(w=>w.affutage));assert.equal(p.at(-1).affutage,true);assert.ok(p.flatMap(w=>w.jours).some(j=>j.date.toISOString().slice(0,10)==="2026-12-20"&&j.type==="sortie_longue"));
+const longs=p.flatMap(w=>w.jours).filter(j=>j.type==="sortie_longue");assert.ok(Math.max(...longs.map(j=>j.exos.reduce((a,e)=>a+e.duree,0)))>94*60);assert.ok(longs.every(j=>j.exos.every(e=>Number.isFinite(e.duree))));assert.ok(p.every(w=>w.jours.some(j=>j.type==="repos")));
+console.log("PASS regression-v88 (settings removal, legacy tolerance, one progression, logged session preservation, taper, cache/CSP)");
