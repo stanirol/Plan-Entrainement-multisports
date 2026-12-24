@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {genererPlan,TYPES_COURSE,ecrireDate}=require("../plan.js");
 const root=path.resolve(__dirname,"..");const html=fs.readFileSync(path.join(root,"index.html"),"utf8"),app=fs.readFileSync(path.join(root,"app.js"),"utf8"),sw=fs.readFileSync(path.join(root,"sw.js"),"utf8");
-assert.match(html,/id="ultraExperience"/);assert.match(html,/id="experienceKm"/);assert.match(html,/id="weeklyKm"/);assert.match(html,/id="hiit-log-protocole"/);assert.match(html,/id="course-view-protocole"/);assert.doesNotMatch(html,/\s(?:style|onclick)\s*=/i);assert.match(html,/Arrête immédiatement l’exercice/);assert.match(sw,/plan-entrainement-v86/);assert.match(app,/function configSaine/);
+assert.match(html,/id="ultraExperience"/);assert.match(html,/id="experienceKm"/);assert.match(html,/id="weeklyKm"/);assert.match(html,/id="hiit-log-protocole"/);assert.match(html,/id="course-view-protocole"/);assert.doesNotMatch(html,/\s(?:style|onclick)\s*=/i);assert.match(html,/Arrête immédiatement l’exercice/);assert.match(sw,/plan-entrainement-v87/);assert.match(app,/function configSaine/);
 const cfg={niveau:"intermediaire",distance:"trail80",course:"2027-03-20",debut:"2026-11-30",semaines:17, repos:4,badminton:"aucun",materiel:[],frequenceCourse:"3",denivele:3000,ultraExperience:true,experienceKm:90,weeklyKm:32};
 const plan=genererPlan(cfg,{},new Date(2026,11,24,12));assert.equal(plan.length,17);
 const ultra=genererPlan({...cfg,debut:"2026-12-28",semaines:12}, {},new Date(2026,11,24,12));assert.ok(ultra.some(w=>w.ultra));

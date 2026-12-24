@@ -154,6 +154,8 @@ function configSaine(source) {
     badminton: ["aucun", "mardi", "jeudi", "deux"].indexOf(source.badminton) >= 0 ? source.badminton : "aucun",
     repos: Number.isInteger(Number(source.repos)) && Number(source.repos) >= 0 && Number(source.repos) <= 6 ? Number(source.repos) : 4,
     distance: typeof source.distance === "string" ? source.distance : "",
+    goalDistanceKm: Number.isFinite(Number(source.goalDistanceKm)) ? Number(source.goalDistanceKm) : ({"5":5,"10":10,"21.1":21.1,"42.195":42.195,trail60:60,trail80:80,trail100:100,trail130:130}[source.distance] || 0),
+    raceType: source.raceType === "trail" || String(source.distance).startsWith("trail") ? "trail" : "route",
     frequenceCourse: ["2", "3", "4"].includes(String(source.frequenceCourse)) ? String(source.frequenceCourse) : "auto",
     distRef: typeof source.distRef === "string" ? source.distRef : "5",
     chrono: typeof source.chrono === "string" ? source.chrono : "",
@@ -543,7 +545,10 @@ function allerAujourdhui() {
 // ===== RÉGLAGES =====
 const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele", "frequenceCourse", "experienceKm", "weeklyKm"];
 function appliquerReglages(r) {
-  CHAMPS.forEach(id => { if (r[id] !== undefined) $(id).value = id === "distance" && r[id] === "" ? "general" : r[id]; });
+  CHAMPS.forEach(id => { if (r[id] !== undefined && $(id)) $(id).value = id === "distance" && r[id] === "" ? "general" : r[id]; });
+  if ($("goalDistanceKm")) $("goalDistanceKm").value = Number(r.goalDistanceKm) > 0 ? String(r.goalDistanceKm) : "";
+  if ($("raceType")) $("raceType").value = r.raceType === "trail" ? "trail" : "route";
+  majDplusCourse();
   if ($("frequenceCourse")) $("frequenceCourse").value = r.frequenceCourse || "auto";
   if ($("ultraExperience")) $("ultraExperience").checked = r.ultraExperience === true;
   majBadminton();
@@ -555,6 +560,7 @@ function appliquerReglages(r) {
 function majBadminton() {
   majRepos();
 }
+function majDplusCourse() { const trail = $("raceType")?.value === "trail"; const wrap = $("goal-denivele-wrap"); if (wrap) wrap.hidden = !trail; }
 function majHiit(){const on=$("hiitActive").checked;$("hiit-nb").disabled=!on;$("hiit-wrap").hidden=!on;document.querySelectorAll(".hiit-semaine-wrap").forEach(w=>{w.hidden=!on;});const module=$("vue-hiit");if(module)module.hidden=false;document.querySelectorAll("[data-hiit-enable]").forEach(b=>b.hidden=on);window.HIITUI?.renderEntryCards?.();}
 function majRepos() {
   const pris = ({ mardi: [1], jeudi: [3], deux: [1, 3], aucun: [] }[$("badminton").value] || []);
@@ -563,28 +569,35 @@ function majRepos() {
 }
 function generer() {
   try {
-  const r = {}; CHAMPS.forEach(id => { r[id] = $(id).value; });
+  const r = {}; CHAMPS.forEach(id => { if ($(id)) r[id] = $(id).value; });
+  r.goalDistanceKm = Number($("goalDistanceKm").value.replace(",", ".")) || 0; r.raceType = $("raceType").value;
+  if (r.distance === "general" && !r.goalDistanceKm) r.goalDistanceKm = 0;
+  if (r.goalDistanceKm && (!Number.isFinite(r.goalDistanceKm) || r.goalDistanceKm < 1 || r.goalDistanceKm > 180)) { $("message").textContent = "La distance doit être comprise entre 1 et 180 km."; $("goalDistanceKm").focus(); return; }
+  r.denivele = $("denivele").value === "" ? 0 : Number($("denivele").value);
+  if (!Number.isInteger(r.denivele) || r.denivele < 0 || r.denivele > 30000) { $("message").textContent = "Le D+ doit être un entier de 0 à 30 000 m."; $("denivele").focus(); return; }
+  r.distance = r.goalDistanceKm ? String(r.goalDistanceKm) : "general";
   r.ultraExperience = $("ultraExperience").checked; r.experienceKm = Math.max(0, Math.min(300, Number(r.experienceKm) || 0)); r.weeklyKm = Math.max(0, Math.min(300, Number(r.weeklyKm) || 0));
-  if (!r.distance || !["general", ...Object.keys(OBJECTIFS)].includes(r.distance) || !["debutant", "intermediaire", "avance"].includes(r.niveau) || (!r.course && !String(r.semaines).trim())) {
+  if (!r.distance || !["debutant", "intermediaire", "avance"].includes(r.niveau) || (!r.course && !String(r.semaines).trim())) {
     $("message").textContent = "Choisis un objectif (y compris Forme générale), un niveau et une date de course ou une durée avant de générer.";
     return;
   }
-  if (r.distance === "general") r.distance = "";
+  if (r.distance === "general") { r.distance = ""; r.goalDistanceKm = 0; }
   r.natationActive = $("natationActive").checked; r.hiitActive=$("hiitActive").checked; r.hiit=r.hiitActive?Math.min(2,Number($("hiit-nb").value)||0):0;
   const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
   if (cal.erreur) { $("message").textContent = cal.erreur; return; }
   const avis = [];
   if (!r.course && String(cal.semaines) !== r.semaines.trim())
     avis.push(`Durée ajustée à ${cal.semaines} semaines : choisis un nombre entre 1 et 52.`);
-  const obj = OBJECTIFS[r.distance];
-  if (obj && cal.semaines < obj.semaines) avis.push(`Pour cette distance, ${obj.semaines} semaines au moins sont conseillées. Avec moins, vise surtout à finir sans te blesser, ou reporte l'objectif.`);
-  if ((r.distance === "42.195" || obj?.trail) && r.niveau === "debutant") avis.push("Cette distance en niveau débutant est très exigeante : demande un avis médical et envisage d'abord un 10 km ou un semi.");
-  if (obj?.trail) avis.push("Trail long : prévois du dénivelé et une base d'endurance solide. Le plan ne remplace pas un suivi médical et un entraîneur.");
+  const obj = objectifPour({ distance:r.distance, goalDistanceKm:r.goalDistanceKm, raceType:r.raceType, denivele:r.denivele });
+  if (obj && cal.semaines < obj.semaines) avis.push(`Pour cette distance et ce profil, environ ${obj.semaines} semaines sont conseillées. Avec moins, reste prudent et envisage de reporter l'objectif.`);
+  if (obj && obj.km > 90 && (cal.semaines < obj.semaines || r.niveau === "debutant" || Number(r.weeklyKm) < 30 || (r.ultraExperience && Number(r.experienceKm) < 90))) avis.push("Ultra >90 km : préparation potentiellement insuffisante (délai, volume récent ou expérience). N’augmente pas de plus de 10 % par semaine; priorité à la prudence et à l’avis d’un encadreur.");
+  if ((obj?.km >= 42 || obj?.trail) && r.niveau === "debutant") avis.push("Cette distance en niveau débutant est très exigeante : demande un avis médical et envisage d'abord un 10 km ou un semi.");
+  if (obj?.trail) avis.push("Trail : le D+ ne sera utilisé que s’il est renseigné; prépare montées, descentes et marche active, avec un encadrement adapté pour les longues distances.");
   if (r.chrono.trim() && !allures(r.distRef, r.chrono, r.distance)) avis.push("Chrono non reconnu : écris par exemple 28:30 ou 1:02:00.");
   $("message").textContent = avis.join(" ");
   $("semaines").value = cal.semaines;
   const debut = ecrireDate(cal.debut);
-  const memeRepartition = cfg && ["niveau", "badminton", "natationActive", "hiitActive", "hiit", "repos", "distance", "frequenceCourse"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
+  const memeRepartition = cfg && ["niveau", "badminton", "natationActive", "hiitActive", "hiit", "repos", "distance", "frequenceCourse", "goalDistanceKm", "raceType", "denivele"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
   cfg = { ...r, semaines: cal.semaines, repos: Number(r.repos), debut,
     materiel: [...document.querySelectorAll("[name=materiel]:checked")].map(c => c.value),
     echanges: memeRepartition ? cfg.echanges || [] : [] };
@@ -789,7 +802,7 @@ document.addEventListener("DOMContentLoaded", () => {
     $("onboarding-etape").textContent=`Étape ${index+1} sur 4 · ${["Choisis ton objectif.","Choisis ton niveau.","Indique ton échéance ou la durée.","Précautions de santé avant de commencer."][index]}`;
   }
   function fermerAide(markDone=true) { $("onboarding").hidden=true; if(markDone)ecrirePreferenceLocale("multisportOnboardingDone","true"); }
-  $("onboarding-suivant-1").addEventListener("click",()=>{const v=$("onboarding-objectif").value;if(!v){$("onboarding-objectif").focus();return;} $("distance").value=v==="general"?"general":v;allerEtapeAide(1);$("onboarding-niveau").focus();});
+  $("onboarding-suivant-1").addEventListener("click",()=>{const v=$("onboarding-objectif").value;if(!v){$("onboarding-objectif").focus();return;} $("distance").value=v==="general"?"general":v;$("goalDistanceKm").value=v==="general"?"":({"5":5,"10":10,"21.1":21.1,"42.195":42.195,trail60:60,trail80:80,trail100:100,trail130:130}[v]||"");$("raceType").value=String(v).startsWith("trail")?"trail":"route";majDplusCourse();allerEtapeAide(1);$("onboarding-niveau").focus();});
   $("onboarding-retour-2").addEventListener("click",()=>allerEtapeAide(0));
   $("onboarding-suivant-2").addEventListener("click",()=>{const v=$("onboarding-niveau").value;if(!v){$("onboarding-niveau").focus();return;} $("niveau").value=v;allerEtapeAide(2);$("onboarding-echeance").focus();});
   $("onboarding-retour-3").addEventListener("click",()=>allerEtapeAide(1));
@@ -798,7 +811,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("onboarding-generer").addEventListener("click",()=>{
     const obj=$("onboarding-objectif").value, lvl=$("onboarding-niveau").value, course=$("onboarding-echeance").value, sem=$("onboarding-semaines").value.trim();
     if(!obj||!lvl||(!course&&!sem)){ $("onboarding-etape").textContent="Complète les trois étapes, puis indique une date ou une durée avant la génération.";return; }
-    $("distance").value=obj==="general"?"general":obj; $("niveau").value=lvl; $("course").value=course;
+    $("distance").value=obj==="general"?"general":obj;$("goalDistanceKm").value=obj==="general"?"":({"5":5,"10":10,"21.1":21.1,"42.195":42.195,trail60:60,trail80:80,trail100:100,trail130:130}[obj]||"");$("raceType").value=String(obj).startsWith("trail")?"trail":"route";majDplusCourse(); $("niveau").value=lvl; $("course").value=course;
     if(sem)$("semaines").value=sem;
     allerEtapeAide(3); $("onboarding-generer-sante").focus();
   });
@@ -806,6 +819,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("onboarding-generer-sante").addEventListener("click",()=>{fermerAide();$("reglages").open=true;generer();});
   $("onboarding-fermer").addEventListener("click",()=>fermerAide());
   $("relancer-aide").addEventListener("click",()=>{fermerAide(false); supprimerPreferenceLocale("multisportOnboardingDone");$("onboarding").hidden=false;allerEtapeAide(0);$("onboarding-objectif").focus();});
+  $("raceType").addEventListener("change",majDplusCourse);
   document.addEventListener("keydown",e=>{
     const min=$("minuteur"), etire=$("minuteur-etirements");
     if(e.key==="Escape") {

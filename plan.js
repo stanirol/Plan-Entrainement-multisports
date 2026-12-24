@@ -40,6 +40,28 @@ const OBJECTIFS = {
   "trail130": { km: 130, trail: true, semaines: 28, longue: { debutant: [75, 270], intermediaire: [110, 330], avance: [130, 360] } }
 };
 
+// Objectif continu (1–180 km) : distance équivalente = km + D+/100.
+function objectifPour(cfg = {}) {
+  const legacy = { trail60:60, trail80:80, trail100:100, trail130:130 };
+  const km = Number(cfg.goalDistanceKm) || Number(legacy[cfg.distance]) || Number(cfg.distance);
+  if (!Number.isFinite(km) || km < 1 || km > 180) return OBJECTIFS[cfg.distance] || null;
+  const trail = cfg.raceType === "trail" || String(cfg.distance).startsWith("trail");
+  const denivele = Math.max(0, Math.min(30000, Number(cfg.denivele) || 0));
+  const effortKm = km + (trail ? denivele / 100 : 0);
+  const semaines = Math.min(52, Math.max(6, Math.ceil(6 + effortKm * 0.18)));
+  const echelle = Math.sqrt(Math.max(0.12, effortKm / 10));
+  const base = { debutant:35, intermediaire:55, avance:70 };
+  const plafonds = { debutant: 180, intermediaire: 240, avance: 300 };
+  const longue = {};
+  Object.keys(base).forEach(niveau => {
+    const depart = Math.max(20, Math.min(150, base[niveau] * Math.min(1.45, echelle)));
+    const max = Math.min(plafonds[niveau], Math.max(depart, depart + Math.min(180, effortKm * 1.2)));
+    longue[niveau] = [Math.round(depart), Math.round(max)];
+  });
+  return { km, trail, semaines, effortKm, denivele, longue };
+}
+function trailPour(cfg) { return !!objectifPour(cfg)?.trail; }
+
 // ===== DATES (à midi pour éviter les soucis de changement d'heure) =====
 function lireDate(str) { const [a, m, j] = str.split("-").map(Number); return new Date(a, m - 1, j, 12); }
 function ecrireDate(d) {
@@ -115,7 +137,7 @@ function hebdoRecentKm(journal, lundi, semaines = 6) {
   return totaux.size ? [...totaux.values()].reduce((a, b) => a + b, 0) / totaux.size : 0;
 }
 function cibleUltra(cfg, lundi, baseKm) {
-  if (!cfg.ultraExperience || Number(cfg.experienceKm) < 60 || cfg.distance !== "trail80" || !cfg.course) return null;
+  if (!cfg.ultraExperience || Number(cfg.experienceKm) < 60 || !(Number(cfg.goalDistanceKm) >= 80 || cfg.distance === "trail80") || !cfg.course) return null;
   const courseLundi = lundiDe(lireDate(cfg.course));
   const offset = Math.round(ecartJours(courseLundi, lundi) / 7);
   // Heuristique de progression vers une course le samedi : semaines relatives à la course.
@@ -131,6 +153,8 @@ function cibleUltra(cfg, lundi, baseKm) {
     low=a[1]+(b[1]-a[1])*t; high=a[2]+(b[2]-a[2])*t; long=a[3]+(b[3]-a[3])*t; second=a[4]+(b[4]-a[4])*t;
   }
   const deload = [-8,-4].includes(offset), taper = offset >= -2;
+  const scale = cfg.distance === "trail80" || Number(cfg.goalDistanceKm) <= 80 ? 1 : Math.min(1.35, Math.sqrt(Number(cfg.goalDistanceKm)/80));
+  low *= scale; high *= scale; long = Math.min(long, Number(cfg.goalDistanceKm)>90 ? (cfg.niveau === "debutant" ? 210 : cfg.niveau === "intermediaire" ? 270 : 300) : 300); second = Math.min(second, Number(cfg.goalDistanceKm)>90 ? 75 : 90);
   const target = (low+high)/2;
   // Progression prudente : hausse plafonnée à 10 % depuis le dernier pic admissible;
   // les semaines de récupération baissent à 75 % sans réinitialiser ce pic.
@@ -161,7 +185,7 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0, jour
   // Une seule séance de course intense, jamais à côté d'un jour de badminton.
   // Avec deux badmintons, l'intensité est déjà suffisante.
   if (niveau !== "debutant" && !allege && badmintonPlanifie !== "deux" && Number(nbNatation) < 2) {
-    placer([1, 3, 2, 4], numero % 2 ? (OBJECTIFS[cfg.distance]?.trail ? "cotes" : "fractionne") : "seuil",
+    placer([1, 3, 2, 4], numero % 2 ? (trailPour(cfg) ? "cotes" : "fractionne") : "seuil",
       i => j[i - 1] !== "badminton" && j[i + 1] !== "badminton");
   }
   const force = Object.values(joursFixes || {}).some(t => t === "renfo" || t === "pliometrie") ? undefined : placer(badmintonPlanifie === "aucun" ? [3, 2, 0, 4, 1] : [0, 2, 4, 3, 1, 5], "renfo");
@@ -181,7 +205,7 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0, jour
   // cardio, puis les séances secondaires; repos, sortie longue et séances intenses restent protégés.
   const natationJours = [];
   const preferes = [5, 0, 4, 2, 3, 1];
-  const candidatsNatation = preferes.filter(i => !(OBJECTIFS[cfg.distance]?.trail && numero % 2 === 1 && !allege && !affutage && i === 5) &&
+  const candidatsNatation = preferes.filter(i => !(trailPour(cfg) && numero % 2 === 1 && !allege && !affutage && i === 5) &&
     !["repos", "sortie_longue", "badminton", "fractionne", "seuil", "cotes", "course"].includes(j[i]));
   const remplaçables = ["velo", "rameur", "corde", "gainage", "endurance", "renfo", "pliometrie"];
   for (let k = 0; k < Math.max(0, Math.min(6, Number(nbNatation) || 0)); k++) {
@@ -195,7 +219,7 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0, jour
     natationJours.push(i);
   }
   // Deux sorties de suite une semaine de charge sur deux (trail, hors débutant)
-  if (OBJECTIFS[cfg.distance]?.trail && niveau !== "debutant" && !allege && !affutage && numero % 2 === 1 && repos !== 5 && !j[5]) j[5] = "enchainement";
+  if (trailPour(cfg) && niveau !== "debutant" && !allege && !affutage && numero % 2 === 1 && repos !== 5 && !j[5]) j[5] = "enchainement";
   return j.map(t => t || "repos");
 }
 
@@ -243,7 +267,7 @@ function exercices(type, cfg, o) {
     case "enchainement": return [etape("Footing trail très facile, marche dans les montées", min(o.longue * 0.5)),
       ...circuit(["planche", "planche_laterale"], 1, cfg, facteur, remplacements)];
     case "cotes": return [etape("Échauffement", 900),
-      ...repeter(Math.min(10, Math.max(4, Math.round(n.reps * facteur))), [etape("Montée soutenue", 90), etape("Descente souple", 120)]),
+      ...repeter(Math.min(10, Math.max(4, Math.round(n.reps * facteur))), [etape(Number(cfg.denivele)>0 ? "Montée soutenue : puissance régulière, marche si nécessaire" : "Montée soutenue", 90), etape("Descente contrôlée, technique et relâchée", 120)]),
       etape("Retour au calme", 600)];
     case "sortie_longue": {
       const total = min(o.longue);
@@ -254,11 +278,11 @@ function exercices(type, cfg, o) {
     }
     case "fractionne":
       return [etape("Échauffement", 600),
-        ...repeter(Math.min(10, Math.max(3, Math.round(n.reps * facteur))), [etape("Rapide", 60), etape("Récupération", 120)]),
+        ...repeter(Math.min(10, Math.max(3, Math.round(n.reps * facteur))), [etape(o.trail ? "Montée dynamique" : `Allure 5 km / vitesse contrôlée (${cfg.goalDistanceKm || OBJECTIFS[cfg.distance]?.km || "course"} km)`, 60), etape("Récupération", 120)]),
         etape("Retour au calme", 600)];
     case "seuil":
       return [etape("Échauffement", 600),
-        etape("Bloc à allure soutenue", min((cfg.niveau === "avance" ? 20 : 15) * facteur)),
+        etape(o.trail ? "Puissance régulière en terrain vallonné" : `Allure spécifique contrôlée (${cfg.goalDistanceKm || OBJECTIFS[cfg.distance]?.km || "course"} km)`, min((cfg.niveau === "avance" ? 20 : 15) * facteur)),
         etape("Retour au calme", 600)];
     case "renfo":
     case "pliometrie": {
@@ -361,10 +385,13 @@ const TYPES_COURSE = ["endurance", "fractionne", "seuil", "sortie_longue", "cote
 function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false, seancesPreservees = {}, douleurs = {}) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
   const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
-  cfg = { semaines: 8, badminton: "aucun", natation: 0, hiit: 0, hiitActive: null, repos: 4, distance: "", course: "", denivele: 0, echanges: [], ultraExperience: false, experienceKm: 0, weeklyKm: 0, ...cfg, materiel };
+  cfg = { semaines: 8, badminton: "aucun", natation: 0, hiit: 0, hiitActive: null, repos: 4, distance: "", course: "", denivele: 0, raceType: "route", goalDistanceKm: 0, echanges: [], ultraExperience: false, experienceKm: 0, weeklyKm: 0, ...cfg, materiel };
+  const obj = objectifPour(cfg);
+  if (obj) { cfg.goalDistanceKm = obj.km; cfg.raceType = obj.trail ? "trail" : "route"; }
+  cfg.denivele = Math.max(0, Math.min(30000, Number(cfg.denivele) || 0));
+  const ultraDistance = !!obj && obj.km > 90;
   const debut = cfg.debut ? lireDate(cfg.debut) : lundiDe(aujourdhui);
   const course = cfg.course ? lireDate(cfg.course) : null;
-  const obj = OBJECTIFS[cfg.distance];
   const n = NIVEAUX[cfg.niveau];
   const ajuste = ajustement(journal);
   const ajd = ecrireDate(aujourdhui);
@@ -391,9 +418,10 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
   let longue = obj ? obj.longue[cfg.niveau][0] : n.longue;
   const longueMax = obj ? obj.longue[cfg.niveau][1] : n.longue * 1.4;
 
+  if (ultraDistance) { const cap = cfg.niveau === "debutant" ? 210 : cfg.niveau === "intermediaire" ? 270 : 300; longue = Math.min(longue, cap); }
   for (let s = 1; s <= cfg.semaines; s++) {
     const lundi = ajouterJours(debut, (s - 1) * 7);
-    const semainesAffutage = obj?.trail ? 3 : cfg.distance === "42.195" ? 3 : cfg.distance === "21.1" ? 2 : 1;
+    const semainesAffutage = obj?.trail ? (obj.effortKm >= 60 ? 3 : 2) : obj && obj.km >= 40 ? 3 : obj && obj.km >= 18 ? 2 : 1;
     const resteAvantCourse = cfg.semaines - s;
     const affutage = course !== null && resteAvantCourse < semainesAffutage;
     const allege = !affutage && s % 4 === 0;
@@ -405,7 +433,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       const reduction = obj?.trail ? 0.7 : semainesAffutage === 1 ? 0.7 : 1 - (semainesAffutage - resteAvantCourse) * 0.15;
       facteur *= reduction; longueSemaine *= reduction;
     } else if (allege) { facteur *= 0.7; longueSemaine *= 0.7; }
-    else { montee++; longue = Math.min(longueMax, longue * 1.1); }
+    else { montee++; longue = Math.min(ultraDistance ? (cfg.niveau === "debutant" ? 210 : cfg.niveau === "intermediaire" ? 270 : 300) : longueMax, longue * 1.1); }
 
     // Chaque semaine dépend exclusivement de son choix explicite; à défaut, aucun badminton.
     const cleBadminton = ecrireDate(lundi);
@@ -428,6 +456,11 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       if (!fixesSemaine[5] && ultra.secondMinutes > 0) {
         if (["repos", "gainage", "renfo", "endurance", "sortie_longue", "enchainement"].includes(types[5])) types[5] = "enchainement";
       } else if (!fixesSemaine[5] && types[5] === "enchainement") types[5] = "gainage";
+    }
+    else if (ultraDistance && obj?.trail === false) {
+      // Pour les objectifs >90 km même sur route, préférer un week-end prudent en deux sorties faciles.
+      if (!fixesSemaine[6]) types[6] = "sortie_longue";
+      if (!fixesSemaine[5]) types[5] = "enchainement";
     }
     const hiitActive=cfg.hiitActive===true||(cfg.hiitActive==null&&(Number(cfg.hiit)>0||Object.values(hiitSem||{}).some(Number)||Object.keys(hiitJoursSem||{}).length>0));
     const hiitKey=ecrireDate(lundi), explicit=hiitActive&&Object.prototype.hasOwnProperty.call(hiitJoursSem||{},hiitKey)?(Array.isArray(hiitJoursSem[hiitKey])?hiitJoursSem[hiitKey]:[]):null;
@@ -489,12 +522,12 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
         exos[0].duree = Math.max(10*60, ultra.secondMinutes*60-repos);
       }
       // Repère de dénivelé : monte avec la durée, jusqu'à 40 % de celui de la course
-      const dplus = obj?.trail && type === "sortie_longue" && Number(cfg.denivele) > 0
-        ? Math.round(Number(cfg.denivele) * 0.4 * Math.min(1, (ultra ? ultra.longMinutes : longueSemaine * a) / (longueMax || 1)) / 50) * 50 : 0;
-      if (ultra && type === "sortie_longue" && exos.length) exos[0].nom += ". Marche active en montée; ravitaillement : commencer vers 30 g glucides/h, augmenter progressivement selon tolérance, eau/électrolytes à tester.";
+      const dplus = obj?.trail && type === "sortie_longue" && obj.denivele > 0
+        ? Math.round(obj.denivele * 0.4 * Math.min(1, (ultra ? ultra.longMinutes : longueSemaine * a) / (longueMax || 1)) / 50) * 50 : 0;
+      if (type === "sortie_longue" && exos.length && (obj?.km >= 21 || (obj?.trail && obj.denivele > 0))) exos[0].nom += obj?.trail ? ". Marche active en montée, descente contrôlée et puissance en côte; ravitaillement à tester sur les efforts longs (commencer vers 30 g glucides/h, adapter à la tolérance)." : ". Pour les efforts longs, teste progressivement le ravitaillement (environ 30 g glucides/h au départ, selon tolérance).";
       if (ultra && type === "enchainement" && exos.length) exos[0].nom += ". Marche active en côte, très facile; tester le matériel et le ravitaillement.";
       const original = seanceVerrouillee?.exos ? seanceVerrouillee : null;
-      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, seanceVerrouillee: !!fixesSemaine[i], exos: douleurAdapter ? exos : (original?.exos || exos), dplus: original?.dplus ?? dplus, dplusHeuristique: !!(obj?.trail && Number(cfg.denivele) > 0 && type === "sortie_longue"), douleurSignalee: douleur, douleurAdapter, douleurRepetee };
+      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, seanceVerrouillee: !!fixesSemaine[i], exos: douleurAdapter ? exos : (original?.exos || exos), dplus: original?.dplus ?? dplus, dplusHeuristique: !!(obj?.trail && obj.denivele > 0 && type === "sortie_longue"), douleurSignalee: douleur, douleurAdapter, douleurRepetee };
     });
     const coursesBase = typesBase.map((type, i) => TYPES_COURSE.includes(type) ? i : -1).filter(i => i >= 0);
     const coursesAjoutees = types.map((type, i) => TYPES_COURSE.includes(type) && !coursesBase.includes(i) ? i : -1).filter(i => i >= 0);
@@ -563,5 +596,5 @@ function dernierePerf(journal, idExo, avant) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, hebdoRecentKm, cibleUltra, ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
+  TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, objectifPour, hebdoRecentKm, cibleUltra, ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine, allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
 };

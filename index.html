@@ -93,13 +93,9 @@
       <summary>⚙️ Mes réglages</summary>
       <p class="alerte-douleur alerte" role="alert"><strong>Arrête immédiatement l’exercice et demande une aide médicale urgente</strong> en cas de douleur thoracique, malaise ou sensation de faiblesse/évanouissement, palpitations ou essoufflement anormal.</p>
       <label>Objectif
-        <select id="distance">
-          <option value="">Choisir un objectif…</option><option value="general">Forme générale (sans distance)</option>
-          <option value="5">5 km</option><option value="10">10 km</option>
-          <option value="21.1">Semi-marathon</option><option value="42.195">Marathon</option>
-          <option value="trail60">Trail 60 km</option><option value="trail80">Trail 80 km</option>
-          <option value="trail100">Trail 100 km</option><option value="trail130">Trail 130 km</option>
-        </select>
+        <input type="number" id="goalDistanceKm" min="1" max="180" step="0.1" inputmode="decimal" placeholder="ex. 21,1" aria-label="Distance de course en kilomètres">
+        <label for="raceType">Type de course</label><select id="raceType"><option value="route">Route</option><option value="trail">Trail</option></select>
+        <select id="distance" hidden aria-hidden="true" tabindex="-1"><option value="general">Forme générale (sans distance)</option><option value="5">5</option><option value="10">10</option><option value="21.1">21.1</option><option value="42.195">42.195</option><option value="trail60">trail60</option><option value="trail80">trail80</option><option value="trail100">trail100</option><option value="trail130">trail130</option></select>
       </label>
       <label>Date de course (facultatif, remplace la durée)<input type="date" id="course"></label>
       <label>Durée du plan (semaines)<input type="number" id="semaines" value="8" min="1" max="52"></label>
@@ -111,7 +107,7 @@
         </select>
       </label>
       <label>Dénivelé positif de la course en mètres (trail, facultatif)
-        <input type="number" id="denivele" min="0" max="15000" inputmode="numeric" placeholder="ex. 3000">
+        <input type="number" id="denivele" min="0" max="30000" step="1" inputmode="numeric" placeholder="ex. 3000">
       </label>
       <fieldset><legend>Expérience ultra (facultatif)</legend>
         <label class="ligne sport-option"><input type="checkbox" id="ultraExperience"> J’ai déjà terminé un ultra-trail (60 km ou plus)</label>
