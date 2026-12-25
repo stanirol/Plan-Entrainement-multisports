@@ -353,6 +353,12 @@ function ajusterFrequenceCourse(types, frequence = "auto", repos = 4, fixes = {}
   const cible = Number(frequence), bloque = new Set(Object.keys(fixes || {}).map(Number));
   const course = t => TYPES_COURSE.includes(t);
   let indices = resultat.map((t, i) => course(t) ? i : -1).filter(i => i >= 0);
+  // Pour la cible 4, éviter deux sorties rapprochées en semaine : on décale une
+  // endurance non verrouillée du mercredi vers le jeudi si l’intensité est mardi.
+  if (cible === 4 && resultat[1] && course(resultat[1]) && resultat[2] && course(resultat[2]) && !bloque.has(2) && resultat[3] !== "sortie_longue" && !course(resultat[3]) && resultat[3] !== "repos") {
+    resultat[2] = "gainage"; resultat[3] = "endurance";
+    indices = resultat.map((t, i) => course(t) ? i : -1).filter(i => i >= 0);
+  }
   while (indices.length > cible) {
     const i = [...indices].reverse().find(k => !bloque.has(k) && ["fractionne", "seuil", "cotes"].includes(resultat[k]))
       ?? [...indices].reverse().find(k => !bloque.has(k) && resultat[k] !== "sortie_longue");
@@ -367,10 +373,18 @@ function ajusterFrequenceCourse(types, frequence = "auto", repos = 4, fixes = {}
     // écarté car la séance du dimanche précédent peut ne pas être dans cette semaine.
     // Si aucun créneau prudent n’existe, la fréquence reste inférieure à la demande;
     // l’UI l’indique au lieu de forcer deux jours de course consécutifs.
-    const i = ordre.find(k => {
+    let i = ordre.find(k => {
       if (k === 0 || k === Number(repos) || bloque.has(k) || !remplaçables.has(resultat[k])) return false;
-      return ![k - 1, k + 1].some(v => v >= 0 && v < 7 && course(resultat[v]));
+      const voisinCourse = [k - 1, k + 1].some(v => v >= 0 && v < 7 && course(resultat[v]));
+      // Le samedi peut accueillir un footing facile avant la longue dominicale,
+      // seulement comme quatrième sortie et en absence de verrouillage.
+      const footingVeilleLongue = cible === 4 && k === 5 && resultat[6] === "sortie_longue";
+      return footingVeilleLongue ? true : !voisinCourse;
     });
+    // Si la fréquence 4 reste inaccessible, un jour de repos configuré peut
+    // devenir un footing facile, uniquement si aucun voisin n'est une sortie.
+    // Les séances consignées/verrouillées et la longue du dimanche restent intactes.
+    if (i === undefined && cible === 4) i = ordre.find(k => k !== 0 && k !== 6 && k !== Number(repos) && !bloque.has(k) && resultat[k] === "repos" && ![k - 1, k + 1].some(v => v >= 0 && v < 7 && course(resultat[v])));
     if (i === undefined) break;
     resultat[i] = "endurance";
     indices.push(i);
@@ -421,6 +435,8 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     const minutes = Number(v?.dureeReelleMinutes);
     return key.split("|")[1] === "sortie_longue" && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(minutes) && minutes > 0 && ecartJours(lireDate(date), aujourdhui) >= 0 && ecartJours(lireDate(date), aujourdhui) <= 42 ? Math.max(m, minutes) : m;
   }, 0);
+  // Ancrage à la sortie réellement tolérée, pas au départ théorique souvent trop élevé
+  // pour un coureur dont le journal récent est modeste. Hausse initiale plafonnée à 10 %.
   if (recentLongMinutes) longue = Math.min(longueMax, Math.max(longue, Math.round(recentLongMinutes * 1.1)));
   for (let s = 1; s <= cfg.semaines; s++) {
     const lundi = ajouterJours(debut, (s - 1) * 7);
@@ -482,6 +498,12 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       if(explicit!==null && !fixesSemaine[i]) type=hiitDays.includes(i)?"hiit":(type==="hiit"?"repos":type);
       const dateKey = ecrireDate(date);
       const douleur = douleurSignaleePourJour(douleurs, dateKey);
+      const manqueRecent = Object.entries(journal || {}).some(([key, v]) => {
+        if (!v?.manquee || v.fait || !TYPES_COURSE.includes(key.split("|")[1])) return false;
+        const d = String(v.date || key.slice(0,10)).slice(0,10);
+        const delta = ecartJours(lireDate(d), lireDate(dateKey));
+        return d < dateKey && delta >= 0 && delta <= 14;
+      });
       const douleurAdapter = douleur && dateKey >= ajd && !fixesSemaine[i];
       const douleurRepetee = douleurConsecutive(douleurs, dateKey) || (douleur && douleurSignaleePourJour(douleurs, ecrireDate(ajouterJours(date, 1))));
       if (douleurAdapter && ["fractionne", "seuil", "cotes"].includes(type)) type = "endurance";
@@ -501,8 +523,9 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       // Le ressenti n'ajuste que les séances à venir
       const a = ecrireDate(date) > ajd && !journal[cle]?.fait && !douleurAdapter ? ajuste : 1;
       const reductionDouleur = douleurAdapter ? (douleurRepetee ? 0.5 : 0.7) : 1;
+      const adaptationManquee = manqueRecent && dateKey >= ajd && !fixesSemaine[i] ? 0.85 : 1;
       const exos = exercices(type, cfg, {
-        facteur: Math.min(1, (special ? 0.6 : facteur) * a * reductionDouleur), leger: leger || a < 1 || douleurAdapter, longue: Math.min(longueSemaine * a * reductionDouleur, longueSemaine), trail: obj?.trail,
+        facteur: Math.min(1, (special ? 0.6 : facteur) * a * reductionDouleur * adaptationManquee), leger: leger || a < 1 || douleurAdapter, longue: Math.min(longueSemaine * a * reductionDouleur * adaptationManquee, longueSemaine), trail: obj?.trail,
         finCourse: obj && !obj.trail && cfg.niveau !== "debutant" && !leger && !affutage && s % 2 === 1,
         remplacements: journal[cle]?.remplacements
       });
@@ -511,7 +534,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
         ? Math.round(obj.denivele * 0.4 * Math.min(1, (longueSemaine * a) / (longueMax || 1)) / 50) * 50 : 0;
       if (type === "sortie_longue" && exos.length && (obj?.km >= 21 || (obj?.trail && obj.denivele > 0))) exos[0].nom += obj?.trail ? ". Marche active en montée, descente contrôlée et puissance en côte; ravitaillement à tester sur les efforts longs (commencer vers 30 g glucides/h, adapter à la tolérance)." : ". Pour les efforts longs, teste progressivement le ravitaillement (environ 30 g glucides/h au départ, selon tolérance).";
       const original = seanceVerrouillee?.exos ? seanceVerrouillee : null;
-      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, seanceVerrouillee: !!fixesSemaine[i], exos: douleurAdapter ? exos : (original?.exos || exos), dplus: original?.dplus ?? dplus, dplusHeuristique: !!(obj?.trail && obj.denivele > 0 && type === "sortie_longue"), douleurSignalee: douleur, douleurAdapter, douleurRepetee };
+      return { jour: JOURS[i], date, cle: original?.cle || cle, type: original?.type || type, seanceVerrouillee: !!fixesSemaine[i], exos: douleurAdapter ? exos : (original?.exos || exos), dplus: original?.dplus ?? dplus, dplusHeuristique: !!(obj?.trail && obj.denivele > 0 && type === "sortie_longue"), douleurSignalee: douleur, douleurAdapter, douleurRepetee, adaptationManquee };
     });
     const coursesBase = typesBase.map((type, i) => TYPES_COURSE.includes(type) ? i : -1).filter(i => i >= 0);
     const coursesAjoutees = types.map((type, i) => TYPES_COURSE.includes(type) && !coursesBase.includes(i) ? i : -1).filter(i => i >= 0);

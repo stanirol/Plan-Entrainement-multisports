@@ -163,7 +163,7 @@ function configSaine(source) {
     distance: typeof source.distance === "string" ? source.distance : "",
     goalDistanceKm: Number.isFinite(Number(source.goalDistanceKm)) ? Number(source.goalDistanceKm) : ({"5":5,"10":10,"21.1":21.1,"42.195":42.195,trail60:60,trail80:80,trail100:100,trail130:130}[source.distance] || 0),
     raceType: source.raceType === "trail" || String(source.distance).startsWith("trail") ? "trail" : "route",
-    frequenceCourse: ["2", "3", "4"].includes(String(source.frequenceCourse)) ? String(source.frequenceCourse) : "auto",
+    frequenceCourse: ["2", "3", "4"].includes(String(source.frequenceCourse)) ? String(source.frequenceCourse) : "4",
     // Champs historiques conservés en mémoire pour importer les anciens plans et sauvegardes.
     distRef: typeof source.distRef === "string" ? source.distRef : "5",
     chrono: typeof source.chrono === "string" ? source.chrono : "",
@@ -552,7 +552,7 @@ function appliquerReglages(r) {
   if ($("goalDistanceKm")) $("goalDistanceKm").value = Number(r.goalDistanceKm) > 0 ? String(r.goalDistanceKm) : "";
   if ($("raceType")) $("raceType").value = r.raceType === "trail" ? "trail" : "route";
   majDplusCourse();
-  if ($("frequenceCourse")) $("frequenceCourse").value = r.frequenceCourse || "auto";
+  if ($("frequenceCourse")) $("frequenceCourse").value = r.frequenceCourse || "4";
   majBadminton();
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
   $("hiitActive").checked=r.hiitActive===true||(r.hiitActive==null&&(Number(r.hiit)>0||Object.values(hiitSem).some(n=>Number(n)>0)));$("hiit-nb").value=String(r.hiit||0);majHiit();
@@ -570,7 +570,9 @@ function majRepos() {
   if (pris.includes(Number($("repos").value))) $("repos").value = "4";
 }
 function generer() {
+  const boutonGenerer = $("generer");
   try {
+  boutonGenerer?.setAttribute("aria-busy", "true");
   const r = {}; CHAMPS.forEach(id => { if ($(id)) r[id] = $(id).value; });
   r.goalDistanceKm = Number($("goalDistanceKm").value.replace(",", ".")) || 0; r.raceType = $("raceType").value;
   if (r.distance === "general" && !r.goalDistanceKm) r.goalDistanceKm = 0;
@@ -601,7 +603,7 @@ function generer() {
   if (obj && obj.km >= 80 && cal.semaines < obj.semaines) avis.push("Préparation courte pour cette distance : progression prudente recommandée; envisage de reporter l’objectif si la charge ou la récupération ne suivent pas.");
   if ((obj?.km >= 42 || obj?.trail) && r.niveau === "debutant") avis.push("Cette distance en niveau débutant est très exigeante : demande un avis médical et envisage d'abord un 10 km ou un semi.");
   if (obj?.trail) avis.push("Trail : le D+ ne sera utilisé que s’il est renseigné; prépare montées, descentes et marche active, avec un encadrement adapté pour les longues distances.");
-  $("message").textContent = avis.join(" ");
+  $("message").textContent = avis.length ? `${avis.join(" ")} Plan généré; consulte la semaine affichée ci-dessous.` : "Plan généré avec succès. Consulte la semaine affichée ci-dessous.";
   $("semaines").value = cal.semaines;
   const debut = ecrireDate(cal.debut);
   const memeRepartition = cfg && ["niveau", "badminton", "natationActive", "hiitActive", "hiit", "repos", "distance", "frequenceCourse", "goalDistanceKm", "raceType", "denivele"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
@@ -614,11 +616,20 @@ function generer() {
   allerAujourdhui();
   afficher();
   window.dispatchEvent(new Event("plan-data-changed"));
+  const message = $("message");
+  if (message) { message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch { message.focus(); } }
   $("reglages").open = false;
-  if ($("zone-progression").scrollIntoView) $("zone-progression").scrollIntoView({ behavior: "smooth" });
+  requestAnimationFrame(() => {
+    const planVisible = $("plan");
+    if (planVisible?.scrollIntoView) planVisible.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   } catch (err) {
     console.error("Erreur lors de la génération du plan :", err);
-    $("message").textContent = "Impossible de générer le plan : " + (err && err.message ? err.message : "erreur inattendue.");
+    const code = "GEN-91";
+    const message = $("message");
+    if (message) { message.textContent = `Erreur ${code} · v91 — Génération impossible : ${err && err.message ? err.message : "erreur inattendue"}. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+  } finally {
+    boutonGenerer?.removeAttribute("aria-busy");
   }
 }
 
@@ -1203,6 +1214,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     window.location.href = url;
   });
+  window.addEventListener("error", event => {
+    const out = $("message");
+    if (out && !out.textContent.includes("GEN-91")) { out.textContent = `Erreur APP-91 · v91 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("APP-91", event.error || event.message);
+  });
+  window.addEventListener("unhandledrejection", event => {
+    const out = $("message");
+    if (out) { out.textContent = `Erreur ASYNC-91 · v91 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("ASYNC-91", event.reason);
+  });
+  document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele").forEach(field => field.addEventListener("change", () => { if (cfg) generer(); }));
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
   }
