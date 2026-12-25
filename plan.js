@@ -2,10 +2,10 @@
 if (typeof require !== "undefined") Object.assign(globalThis, require("./exercices.js"));
 
 const TYPES = {
-  endurance:     { nom: "🏃 Endurance",          desc: "Allure facile, conversation possible. Alterne avec de la marche si besoin.", effort: "3-4/10" },
+  endurance:     { nom: "🏃 Endurance",          desc: "Effort facile, conversation possible. Alterne avec de la marche si besoin.", effort: "3-4/10" },
   fractionne:    { nom: "⚡ Fractionné",          desc: "Alternance rapide / récupération", effort: "8/10 sur les parties rapides" },
-  seuil:         { nom: "🔥 Seuil",              desc: "Allure soutenue mais contrôlée", effort: "7/10" },
-  sortie_longue: { nom: "🌲 Sortie longue",      desc: "Long effort à allure aisée", effort: "3-4/10" },
+  seuil:         { nom: "🔥 Seuil",              desc: "Effort soutenu mais contrôlé", effort: "7/10" },
+  sortie_longue: { nom: "🌲 Sortie longue",      desc: "Long effort à intensité facile", effort: "3-4/10" },
   renfo:         { nom: "💪 Renforcement",       desc: "Circuit complet, mouvements contrôlés", effort: "6-7/10" },
   pliometrie:    { nom: "📦 Renfo + pliométrie", desc: "Quelques sauts sur boîte, puis le circuit", effort: "7/10" },
   gainage:       { nom: "🧘 Gainage",            desc: "Gainage et stabilité", effort: "4-5/10" },
@@ -99,32 +99,52 @@ function calendrier(semaines, courseStr, aujourdhui, debutActuel) {
   return { debut, semaines: n };
 }
 
-// ===== ALLURES (estimation par la formule de Riegel) =====
-function lireChrono(texte) {
+// Conversion de compatibilité utilisée uniquement pour figer les consignes déjà
+// présentes dans les plans sauvegardés avant v89. La génération courante ne l'appelle plus.
+function lireChronoLegacy(texte) {
   const p = String(texte).trim().split(/[:h']/).map(Number);
   if (p.length < 2 || p.length > 3 || p.some(x => !Number.isInteger(x) || x < 0) || p.slice(1).some(x => x > 59)) return null;
   return p.reduce((t, x) => t * 60 + x, 0);
 }
-function allures(distRef, texte, objectif) {
-  let t = lireChrono(texte);
+function legacyAlluresForSavedPlan(distRef, texte, objectif) {
+  let t = lireChronoLegacy(texte);
   const d = Number(distRef);
-  // Sur semi et marathon, "4:15" signifie 4 h 15
   if (t && d > 20 && String(texte).trim().split(/[:h']/).length === 2 && t < 600) t *= 60;
   if (!t || !d || t / d < 150 || t / d > 720) return null;
   const temps = km => t * Math.pow(km / d, 1.06);
-  const cinq = temps(5) / 5;
   const heure = d * Math.pow(3600 / t, 1 / 1.06);
   return {
     facile: [temps(10) / 10 * 1.2, temps(10) / 10 * 1.35],
     seuil: 3600 / heure,
-    rapide: cinq,
+    rapide: temps(5) / 5,
     course: OBJECTIFS[objectif] && !OBJECTIFS[objectif].trail ? temps(OBJECTIFS[objectif].km) / OBJECTIFS[objectif].km : null
   };
 }
-function formatAllure(s) {
+function formatLegacyAllure(s) {
   const r = Math.round(s);
   return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")} /km`;
 }
+function snapshotLegacyPaces(source, savedPlan) {
+  const out = Object.create(null);
+  (savedPlan || []).flatMap(week => Array.isArray(week?.jours) ? week.jours : []).forEach(day => {
+    const date = typeof day?.date === "string" ? day.date.slice(0, 10) : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof day.type !== "string") return;
+    const p = legacyAlluresForSavedPlan(source?.distRef, source?.chrono, source?.distance);
+    if (!p) return;
+    const easy = `${formatLegacyAllure(p.facile[0])} à ${formatLegacyAllure(p.facile[1])}`;
+    let text = "";
+    if (day.type === "endurance") text = `Allure repère : ${easy}`;
+    else if (day.type === "sortie_longue" && OBJECTIFS[source.distance]?.trail) text = "Trail : fie-toi à l'effort plutôt qu'à l'allure, et teste ton eau et ton alimentation.";
+    else if (day.type === "sortie_longue") text = `Allure repère : ${easy}` + (p.course ? ` · allure de course estimée : ${formatLegacyAllure(p.course)}` : "");
+    else if (day.type === "fractionne") text = `Parties rapides : environ ${formatLegacyAllure(p.rapide)}`;
+    else if (day.type === "seuil") text = `Bloc soutenu : environ ${formatLegacyAllure(p.seuil)}`;
+    else if (day.type === "course" && p.course) text = `Allure de course estimée : ${formatLegacyAllure(p.course)}`;
+    if (text) (out[date] ||= {})[day.type] = text;
+  });
+  return Object.keys(out).length ? out : null;
+}
+// Disponibles à l'interface uniquement pour la migration d'anciens instantanés.
+if (typeof globalThis !== "undefined") globalThis.snapshotLegacyPaces = snapshotLegacyPaces;
 
 // ===== RÉPARTITION D'UNE SEMAINE =====
 function hebdoRecentKm(journal, lundi, semaines = 6) {
@@ -250,17 +270,17 @@ function exercices(type, cfg, o) {
     case "sortie_longue": {
       const total = min(o.longue);
       if (o.trail) return [etape("Sortie longue trail : terrain vallonné, marche dans les montées", total)];
-      if (o.finCourse && total > 1800) return [etape("Course longue à allure aisée", total - 900),
-        etape("Fin à l'allure de course", 600), etape("Retour au calme", 300)];
-      return [etape("Course longue à allure aisée", total)];
+      if (o.finCourse && total > 1800) return [etape("Course longue à intensité facile", total - 900),
+        etape("Retour au calme", 900)];
+      return [etape("Course longue à intensité facile", total)];
     }
     case "fractionne":
       return [etape("Échauffement", 600),
-        ...repeter(Math.min(10, Math.max(3, Math.round(n.reps * facteur))), [etape(o.trail ? "Montée dynamique" : `Allure 5 km / vitesse contrôlée (${cfg.goalDistanceKm || OBJECTIFS[cfg.distance]?.km || "course"} km)`, 60), etape("Récupération", 120)]),
+        ...repeter(Math.min(10, Math.max(3, Math.round(n.reps * facteur))), [etape(o.trail ? "Montée dynamique" : "Effort rapide et contrôlé", 60), etape("Récupération", 120)]),
         etape("Retour au calme", 600)];
     case "seuil":
       return [etape("Échauffement", 600),
-        etape(o.trail ? "Puissance régulière en terrain vallonné" : `Allure spécifique contrôlée (${cfg.goalDistanceKm || OBJECTIFS[cfg.distance]?.km || "course"} km)`, min((cfg.niveau === "avance" ? 20 : 15) * facteur)),
+        etape(o.trail ? "Puissance régulière en terrain vallonné" : "Effort soutenu et contrôlé", min((cfg.niveau === "avance" ? 20 : 15) * facteur)),
         etape("Retour au calme", 600)];
     case "renfo":
     case "pliometrie": {
@@ -540,6 +560,6 @@ function dernierePerf(journal, idExo, avant) {
 if (typeof module !== "undefined") module.exports = {
   TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, objectifPour, hebdoRecentKm,
   ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine,
-  allures, formatAllure, ajustement, dernierePerf, ecrireDate, lireDate, ecartJours,
+  ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, snapshotLegacyPaces,
   ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
 };

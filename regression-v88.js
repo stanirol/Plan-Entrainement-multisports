@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {genererPlan,TYPES_COURSE}=require("../plan.js");
 const root=path.resolve(__dirname,".."),html=fs.readFileSync(path.join(root,"index.html"),"utf8"),app=fs.readFileSync(path.join(root,"app.js"),"utf8"),planjs=fs.readFileSync(path.join(root,"plan.js"),"utf8"),sw=fs.readFileSync(path.join(root,"sw.js"),"utf8");
-assert.match(sw,/plan-entrainement-v88/);assert.match(html,/Content-Security-Policy/);assert.doesNotMatch(html,/\s(?:style|onclick)\s*=/i);assert.doesNotMatch(app,/function openLog\s*\(/);
+assert.match(sw,/plan-entrainement-v89/);assert.match(html,/Content-Security-Policy/);assert.doesNotMatch(html,/\s(?:style|onclick)\s*=/i);assert.doesNotMatch(app,/function openLog\s*\(/);
 for(const id of ["ultraExperience","experienceKm","weeklyKm"])assert.doesNotMatch(html,new RegExp(`id="${id}"`));
 assert.match(html,/id="denivele" min="0"/);assert.match(app,/const CHAMPS = \[.*"denivele"/);assert.doesNotMatch(planjs,/ultraExperience|experienceKm|weeklyKm/);
 const today=new Date(2026,11,24,12),journal={"2026-12-04|endurance":{distanceReelleKm:6},"2026-12-08|seuil":{distanceReelleKm:6.6},"2026-12-09|endurance":{distanceReelleKm:6.4},"2026-12-13|sortie_longue":{distanceReelleKm:16.1,dureeReelleMinutes:90,fait:true},"2026-12-15|cotes":{distanceReelleKm:5.6},"2026-12-16|endurance":{distanceReelleKm:7.3},"2026-12-19|endurance":{distanceReelleKm:5.8},"2026-12-20|sortie_longue":{distanceReelleKm:16.6,dureeReelleMinutes:94,fait:true}};

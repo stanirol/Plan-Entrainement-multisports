@@ -36,6 +36,12 @@ window.planApp = {
     const d = copieSaine(data || {});
     hiitData = d.hiitData && typeof d.hiitData === "object" ? {reglages:{},historique:[],custom:[],...d.hiitData} : {reglages:{},historique:[],custom:[]};
     cfg = d.cfg ? configSaine(d.cfg) : null;
+    // Migration ponctuelle : figer les repères déjà visibles dans un plan sauvegardé.
+    // Le snapshot ne couvre que ses séances enregistrées; aucun repère n’est calculé pour l’avenir.
+    if (cfg && !cfg.paceArchiveDone && Array.isArray(d.plan) && d.plan.length && cfg.chrono) {
+      cfg.paceSnapshot = cfg.paceSnapshot || window.snapshotLegacyPaces?.(cfg, d.plan) || null;
+      cfg.paceArchiveDone = true;
+    }
     journal = lireJournalDepuis(d.journal);
     badSem = objetSain(d.badSem);
     natSem = objetSain(d.natSem);
@@ -66,6 +72,7 @@ function copieSaine(value) {
   });
   return out;
 }
+
 function lireJournalDepuis(source) {
   source = objetSain(source); const resultat=Object.create(null);
   Object.keys(source).forEach(k=>{if(["__proto__","constructor","prototype"].includes(k))return;const v=source[k]; resultat[k]=v&&typeof v==="object"&&!Array.isArray(v)?copieSaine(v):Object.create(null);});
@@ -157,8 +164,11 @@ function configSaine(source) {
     goalDistanceKm: Number.isFinite(Number(source.goalDistanceKm)) ? Number(source.goalDistanceKm) : ({"5":5,"10":10,"21.1":21.1,"42.195":42.195,trail60:60,trail80:80,trail100:100,trail130:130}[source.distance] || 0),
     raceType: source.raceType === "trail" || String(source.distance).startsWith("trail") ? "trail" : "route",
     frequenceCourse: ["2", "3", "4"].includes(String(source.frequenceCourse)) ? String(source.frequenceCourse) : "auto",
+    // Champs historiques conservés en mémoire pour importer les anciens plans et sauvegardes.
     distRef: typeof source.distRef === "string" ? source.distRef : "5",
     chrono: typeof source.chrono === "string" ? source.chrono : "",
+    paceSnapshot: source.paceSnapshot && typeof source.paceSnapshot === "object" && !Array.isArray(source.paceSnapshot) ? source.paceSnapshot : null,
+    paceArchiveDone: source.paceArchiveDone === true,
     denivele: source.denivele == null ? "" : String(source.denivele),
     // Les anciens champs ultraExperience/experienceKm/weeklyKm sont ignorés; le volume est déduit du journal.
     debut: typeof source.debut === "string" && /^\d{4}-\d{2}-\d{2}$/.test(source.debut) ? source.debut : "",
@@ -246,17 +256,10 @@ function majProgression() {
     (a < 1 ? " · Séances à venir allégées selon ton ressenti" : a > 1 ? " · Séances à venir un peu renforcées" : "");
 }
 
-function conseilAllure(type) {
-  const a = allures(cfg.distRef, cfg.chrono, cfg.distance);
-  if (!a) return "";
-  const facile = `${formatAllure(a.facile[0])} à ${formatAllure(a.facile[1])}`;
-  if (type === "endurance") return `Allure repère : ${facile}`;
-  if (type === "sortie_longue" && OBJECTIFS[cfg.distance]?.trail) return "Trail : fie-toi à l'effort plutôt qu'à l'allure, et teste ton eau et ton alimentation.";
-  if (type === "sortie_longue") return `Allure repère : ${facile}` + (a.course ? ` · allure de course estimée : ${formatAllure(a.course)}` : "");
-  if (type === "fractionne") return `Parties rapides : environ ${formatAllure(a.rapide)}`;
-  if (type === "seuil") return `Bloc soutenu : environ ${formatAllure(a.seuil)}`;
-  if (type === "course" && a.course) return `Allure de course estimée : ${formatAllure(a.course)}`;
-  return "";
+function conseilAllure(type, date) {
+  // Afficher uniquement les repères figés des séances d'un ancien plan sauvegardé.
+  // Les séances futures et les nouveaux plans ne reçoivent plus de calcul d'allure.
+  return cfg?.paceSnapshot?.[date]?.[type] || "";
 }
 
 // Liste des exercices : un bloc par exercice, avec une ligne de saisie par tour
@@ -310,11 +313,11 @@ function htmlJour(j, semaine) {
   const info = TYPES[j.type], data = statutJour(j);
   const total = j.exos.reduce((t, e) => t + e.duree, 0);
   const date = ecrireDate(j.date), aujourdhui = date === ecrireDate(new Date());
-  const allure = conseilAllure(j.type);
+  const allure = conseilAllure(j.type, date);
   let d = avertissementDouleurHTML(date, j.douleurAdapter || j.douleurRepetee) + `<p><em>${info.desc}</em>${info.effort ? `<br><span class="gris">Effort : ${info.effort}</span>` : ""}</p>`;
   if (j.douleurSignalee && j.seanceVerrouillee) d += `<p class="alerte-douleur vigilance"><strong>Séance conservée (verrouillée) : le signalement de douleur ne la reprogramme ni ne l’allège automatiquement.</strong> Ne poursuis pas l’effort si tu as mal; adapte ou arrête et demande conseil si nécessaire. L’adaptation automatique des séances futures est une règle logicielle heuristique, pas une validation médicale.</p>`;
   if (j.type === "hiit") d += window.HIIT?.plannedCardHtml?.(hiitData,j) || `<article class="hiit-card"><strong>⚡ Séance HIIT validée</strong><p>Durée et cibles visibles dans le catalogue HIIT.</p></article>`;
-  if (allure) d += `<p class="perf">${allure}</p>`;
+  if (allure) d += `<p class="perf">${esc(allure)}</p>`;
   if (TYPES_COURSE_A_PIED.has(j.type) && Number.isInteger(Number(j.dplus)) && Number(j.dplus) > 0)
     d += `<p class="perf">D+ prévu : ${Number(j.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr> <small>(heuristique progressive, pas un objectif validé)</small></p>`;
   if (j.type === "sortie_longue" && OBJECTIFS[cfg.distance]?.trail && !Number(cfg.denivele)) d += `<p class="aide-sport">D+ non renseigné : saisis le dénivelé de la course dans Mes réglages pour afficher un repère progressif. Aucun dénivelé n’est inventé.</p>`;
@@ -543,7 +546,7 @@ function allerAujourdhui() {
 }
 
 // ===== RÉGLAGES =====
-const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "distRef", "chrono", "denivele", "frequenceCourse"];
+const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "denivele", "frequenceCourse"];
 function appliquerReglages(r) {
   CHAMPS.forEach(id => { if (r[id] !== undefined && $(id)) $(id).value = id === "distance" && r[id] === "" ? "general" : r[id]; });
   if ($("goalDistanceKm")) $("goalDistanceKm").value = Number(r.goalDistanceKm) > 0 ? String(r.goalDistanceKm) : "";
@@ -582,6 +585,12 @@ function generer() {
   }
   if (r.distance === "general") { r.distance = ""; r.goalDistanceKm = 0; }
   r.natationActive = $("natationActive").checked; r.hiitActive=$("hiitActive").checked; r.hiit=r.hiitActive?Math.min(2,Number($("hiit-nb").value)||0):0;
+  // Le nouveau plan n’hérite jamais de repères d’allure archivés.
+  r.paceSnapshot = null;
+  r.paceArchiveDone = true;
+  // Garder les clés historiques sans les exposer ni les utiliser (tolérance aux sauvegardes).
+  r.chrono = typeof cfg?.chrono === "string" ? cfg.chrono : "";
+  r.distRef = typeof cfg?.distRef === "string" ? cfg.distRef : "5";
   const cal = calendrier(parseInt(r.semaines, 10), r.course, new Date(), $("recommencer").checked ? null : cfg?.debut);
   if (cal.erreur) { $("message").textContent = cal.erreur; return; }
   const avis = [];
@@ -592,7 +601,6 @@ function generer() {
   if (obj && obj.km >= 80 && cal.semaines < obj.semaines) avis.push("Préparation courte pour cette distance : progression prudente recommandée; envisage de reporter l’objectif si la charge ou la récupération ne suivent pas.");
   if ((obj?.km >= 42 || obj?.trail) && r.niveau === "debutant") avis.push("Cette distance en niveau débutant est très exigeante : demande un avis médical et envisage d'abord un 10 km ou un semi.");
   if (obj?.trail) avis.push("Trail : le D+ ne sera utilisé que s’il est renseigné; prépare montées, descentes et marche active, avec un encadrement adapté pour les longues distances.");
-  if (r.chrono.trim() && !allures(r.distRef, r.chrono, r.distance)) avis.push("Chrono non reconnu : écris par exemple 28:30 ou 1:02:00.");
   $("message").textContent = avis.join(" ");
   $("semaines").value = cal.semaines;
   const debut = ecrireDate(cal.debut);
