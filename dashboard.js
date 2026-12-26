@@ -124,6 +124,7 @@
     return { count, minutes: count ? Math.round(finished.reduce((sum, week) => sum + week.minutes, 0) / count) : 0 };
   }
   window.DashboardAverage = { calculate: moyenneParSemainePassees };
+  window.DashboardKm = { distanceStats, targetProgression, formatKm: fmtKm, htmlTarget: htmlKmTarget };
 
   function distanceStats(journal, today = new Date()) {
     const now = toDate(today);
@@ -145,8 +146,29 @@
     return { total, current, previous, change: previous === 0 ? null : (current - previous) / previous * 100 };
   }
 
-  function htmlProgressionGauge(change) {
-    if (change == null || !Number.isFinite(Number(change))) return `<section class="km-gauge km-gauge-indisponible" aria-label="Progression semaine sur semaine non calculable"><p class="kpi-titre km-gauge-titre">Progression semaine sur semaine</p><p class="kpi-valeur km-gauge-valeur">non calculable</p><p class="kpi-sous">Aucun kilométrage saisi la semaine précédente.</p></section>`;
+  function targetProgression(current, previous) {
+    if (!Number.isFinite(current) || !Number.isFinite(previous) || previous <= 0) return { status:"reference-absente" };
+    const target = previous * 1.10;
+    const remaining = Math.max(0, target - current);
+    const atteint = current >= target - 1e-9;
+    return { status:atteint ? (current > target + 1e-9 ? "depasse" : "atteint") : "reste", target, remaining:atteint ? 0 : remaining, excess:Math.max(0, current - target) };
+  }
+  function fmtKm(value) { return value.toFixed(1).replace(".", ","); }
+  function htmlKmTarget(km) {
+    const t = targetProgression(km.current, km.previous);
+    if (t.status === "reference-absente") return `<div class="km-target" role="group" aria-label="Kilomètres restants : pas de référence. Aucun kilométrage la semaine précédente."><strong>—</strong><small>Pas de référence : aucun kilométrage la semaine précédente.</small></div>`;
+    if (t.status === "reste") return `<div class="km-target" role="group" aria-label="Reste ${fmtKm(t.remaining)} kilomètres pour une hausse de 10 pour cent. Objectif +10 % : ${fmtKm(t.target)} kilomètres"><strong>Reste ${fmtKm(t.remaining)} km</strong><small>Objectif +10 % : ${fmtKm(t.target)} km</small></div>`;
+    return `<div class="km-target" role="group" aria-label="Objectif +10 pour cent atteint${t.status === "depasse" ? `, dépassement ${fmtKm(t.excess)} kilomètres, ne pas augmenter davantage` : ""}. Objectif +10 % : ${fmtKm(t.target)} kilomètres"><strong>✓ Atteint</strong><small>Objectif +10 % : ${fmtKm(t.target)} km${t.status === "depasse" ? ` · Dépassement ${fmtKm(t.excess)} km` : ""}</small></div>`;
+  }
+  const htmlLegendeKm = () => `<ul class="km-gauge-legende" aria-label="Seuils de progression">
+        <li><span class="km-gauge-pastille km-gauge-pastille-jaune" aria-hidden="true"></span><span>Jaune <strong>&lt; 7,5 %</strong></span></li>
+        <li><span class="km-gauge-pastille km-gauge-pastille-verte" aria-hidden="true"></span><span>Vert <strong>7,5–12,5 %</strong></span></li>
+        <li><span class="km-gauge-pastille km-gauge-pastille-rouge" aria-hidden="true"></span><span>Rouge <strong>&gt; 12,5 %</strong></span></li>
+      </ul>`;
+
+  function htmlProgressionGauge(km) {
+    const change = km.change;
+    if (change == null || !Number.isFinite(Number(change))) return `<section class="km-gauge km-gauge-indisponible" aria-label="Progression semaine sur semaine non calculable"><p class="kpi-titre km-gauge-titre">Progression semaine sur semaine</p><p class="kpi-valeur km-gauge-valeur">non calculable</p><p class="kpi-sous">Aucun kilométrage saisi la semaine précédente.</p><div class="km-gauge-bottom">${htmlLegendeKm()}${htmlKmTarget(km)}</div></section>`;
     const valeur = Number(change);
     // Échelle linéaire : -100 % à gauche, 0 % en haut, +100 % à droite.
     // Seule l'aiguille est bornée ; l'étiquette conserve la valeur réelle.
@@ -177,11 +199,7 @@
         <circle class="km-gauge-pivot-anneau" cx="140" cy="130" r="7" fill="var(--km-pivot-anneau, #ffffff)" stroke="var(--km-pivot-contour, #172d3e)" stroke-width="2"/><circle class="km-gauge-pivot" cx="140" cy="130" r="2.5" fill="var(--km-pivot, #172d3e)"/>
       </svg>
       <p class="km-gauge-valeur">${label}</p>
-      <ul class="km-gauge-legende" aria-label="Seuils de progression">
-        <li><span class="km-gauge-pastille km-gauge-pastille-jaune" aria-hidden="true"></span><span>Jaune <strong>&lt; 7,5 %</strong></span></li>
-        <li><span class="km-gauge-pastille km-gauge-pastille-verte" aria-hidden="true"></span><span>Vert <strong>7,5–12,5 %</strong></span></li>
-        <li><span class="km-gauge-pastille km-gauge-pastille-rouge" aria-hidden="true"></span><span>Rouge <strong>&gt; 12,5 %</strong></span></li>
-      </ul>
+      <div class="km-gauge-bottom">${htmlLegendeKm()}${htmlKmTarget(km)}</div>
     </section>`;
   }
 
@@ -210,7 +228,7 @@
       ${carteKpi("Séances manquées", t.manquees, t.manquees ? "pense aux reports" : "aucune, bravo")}
       ${carteKpi("Kilométrage total", `${km.total.toFixed(1).replace(".", ",")} km`, "somme des distances réelles saisies")}
       ${carteKpi("Kilométrage de la semaine", `${km.current.toFixed(1).replace(".", ",")} km`, "du lundi au dimanche")}
-      ${htmlProgressionGauge(km.change)}
+      ${htmlProgressionGauge(km)}
       ${carteKpi("Dénivelé cumulé", `${t.dplus} m`, "D+ réel saisi sur les sorties course à pied")}
       ${carteKpi("Étirements", `${t.etirementsFaits} j`, "jours validés")}
       ${carteKpi("Natation libre", `${t.nagesLibres} · ${fmtMin(t.dureeNages)}`, "séances hors plan")}
@@ -278,8 +296,19 @@
     });
   }
 
+  let rolloverTimer;
+  function programmerRollover() {
+    clearTimeout(rolloverTimer);
+    const now = new Date(), days = (8 - now.getDay()) % 7 || 7;
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 0, 0, 0, 50);
+    rolloverTimer = setTimeout(() => { rendre(); programmerRollover(); }, Math.max(1000, next.getTime() - now.getTime()));
+  }
+  function actualiserAuRetour() { rendre(); programmerRollover(); }
   document.addEventListener("DOMContentLoaded", () => {
-    rendre();
+    rendre(); programmerRollover();
+    window.addEventListener("pageshow", actualiserAuRetour);
+    window.addEventListener("focus", actualiserAuRetour);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) actualiserAuRetour(); });
     window.addEventListener("plan-data-changed", () => {
       clearTimeout(window.__dashT);
       window.__dashT = setTimeout(rendre, 250);

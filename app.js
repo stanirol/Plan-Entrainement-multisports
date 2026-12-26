@@ -44,6 +44,7 @@ window.planApp = {
       cfg.paceArchiveDone = true;
     }
     journal = lireJournalDepuis(d.journal);
+    window.dispatchEvent(new Event("dashboard-data-changed"));
     badSem = objetSain(d.badSem);
     natSem = objetSain(d.natSem);
     natJoursSem = objetSain(d.natJoursSem); hiitSem=objetSain(d.hiitSem); hiitJoursSem=objetSain(d.hiitJoursSem);
@@ -246,7 +247,7 @@ const entreeJour = j => {
   const cleExistante = Object.keys(journal).find(k => k.startsWith(`${date}|`) && (journal[k]?.fait || journal[k]?.manquee));
   return entree(cleExistante || j.cle);
 };
-const sauverJournal = () => ecrire(CLE_JOURNAL, journal);
+const sauverJournal = () => { ecrire(CLE_JOURNAL, journal); window.dispatchEvent(new Event("dashboard-data-changed")); };
 
 function majProgression() {
   const seances = []; plan.forEach(s => s.jours.forEach(j => { if (j.type !== "repos") seances.push(j); }));
@@ -621,9 +622,9 @@ function generer() {
   recalculEnAttente={cfg:proposedCfg,avis,reason:raisonRecalcul||(cfg?"Réglages modifiés : vérifie avant remplacement.":"Premier plan : vérifie séances et repères.")}; afficherApercuRecalcul();
   } catch (err) {
     console.error("Erreur lors de la génération du plan :", err);
-    const code = "GEN-92";
+    const code = "GEN-93";
     const message = $("message");
-    if (message) { message.textContent = `Erreur ${code} · v92 — Génération impossible : ${err && err.message ? err.message : "erreur inattendue"}. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+    if (message) { message.textContent = `Erreur ${code} · v93 — Génération impossible : ${err && err.message ? err.message : "erreur inattendue"}. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
   } finally {
     boutonGenerer?.removeAttribute("aria-busy");
   }
@@ -1213,13 +1214,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("error", event => {
     const out = $("message");
-    if (out && !out.textContent.includes("GEN-92")) { out.textContent = `Erreur APP-92 · v92 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("APP-92", event.error || event.message);
+    if (out && !out.textContent.includes("GEN-93")) { out.textContent = `Erreur APP-93 · v93 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("APP-93", event.error || event.message);
   });
   window.addEventListener("unhandledrejection", event => {
     const out = $("message");
-    if (out) { out.textContent = `Erreur ASYNC-92 · v92 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("ASYNC-92", event.reason);
+    if (out) { out.textContent = `Erreur ASYNC-93 · v93 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("ASYNC-93", event.reason);
   });
   document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));
   if ("serviceWorker" in navigator) {
