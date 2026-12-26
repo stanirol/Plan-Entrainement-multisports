@@ -1224,6 +1224,18 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
+    navigator.serviceWorker.register("./sw.js").then(reg => {
+      // Vérifie le script du worker à l’ouverture et au retour au premier plan.
+      const verifier = () => reg.update().catch(() => {});
+      verifier();
+      window.addEventListener("pageshow", verifier);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) verifier(); });
+      let rechargementEnCours = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (rechargementEnCours) return;
+        rechargementEnCours = true;
+        window.location.reload();
+      });
+    }).catch(err => console.warn("Échec SW :", err));
   }
 });

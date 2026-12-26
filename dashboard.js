@@ -156,9 +156,9 @@
   function fmtKm(value) { return value.toFixed(1).replace(".", ","); }
   function htmlKmTarget(km) {
     const t = targetProgression(km.current, km.previous);
-    if (t.status === "reference-absente") return `<div class="km-target" role="group" aria-label="Kilomètres restants : pas de référence. Aucun kilométrage la semaine précédente."><strong>—</strong><small>Pas de référence : aucun kilométrage la semaine précédente.</small></div>`;
-    if (t.status === "reste") return `<div class="km-target" role="group" aria-label="Reste ${fmtKm(t.remaining)} kilomètres pour une hausse de 10 pour cent. Objectif +10 % : ${fmtKm(t.target)} kilomètres"><strong>Reste ${fmtKm(t.remaining)} km</strong><small>Objectif +10 % : ${fmtKm(t.target)} km</small></div>`;
-    return `<div class="km-target" role="group" aria-label="Objectif +10 pour cent atteint${t.status === "depasse" ? `, dépassement ${fmtKm(t.excess)} kilomètres, ne pas augmenter davantage` : ""}. Objectif +10 % : ${fmtKm(t.target)} kilomètres"><strong>✓ Atteint</strong><small>Objectif +10 % : ${fmtKm(t.target)} km${t.status === "depasse" ? ` · Dépassement ${fmtKm(t.excess)} km` : ""}</small></div>`;
+    if (t.status === "reference-absente") return `<div class="km-target" role="group" aria-label="Pas de référence : aucun kilométrage saisi la semaine précédente."><strong>—</strong></div>`;
+    if (t.status === "reste") return `<div class="km-target" role="group" aria-label="Reste ${fmtKm(t.remaining)} kilomètres. Objectif de hausse de 10 pour cent : ${fmtKm(t.target)} kilomètres."><strong>Reste ${fmtKm(t.remaining)} km</strong><small class="km-target-objectif">Objectif +10 % : ${fmtKm(t.target)} km</small></div>`;
+    return `<div class="km-target" role="group" aria-label="Objectif +10 pour cent atteint${t.status === "depasse" ? `, dépassement ${fmtKm(t.excess)} kilomètres, ne pas augmenter davantage` : ""}. Objectif : ${fmtKm(t.target)} kilomètres."><strong>✓ Atteint</strong></div>`;
   }
   const htmlLegendeKm = () => `<ul class="km-gauge-legende" aria-label="Seuils de progression">
         <li><span class="km-gauge-pastille km-gauge-pastille-jaune" aria-hidden="true"></span><span>Jaune <strong>&lt; 7,5 %</strong></span></li>
