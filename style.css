@@ -1028,3 +1028,8 @@ main { scroll-padding-bottom:100px; }
 .bouton-chiffre { background: #12633a; color: #fff; padding: 12px 16px; font-weight: 700; border-radius: 8px; }
 
 .notification-erreur-globale { position: fixed; z-index: 10000; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); margin: auto; max-width: 640px; padding: 14px 18px; color: #fff; background: #7a271a; border-radius: 10px; box-shadow: 0 4px 18px #0004; }
+
+.trail-limits{margin-top:12px;padding:10px 12px 14px;border:1px solid #b8cec0;border-radius:10px}.trail-limits legend{font-weight:750}.trail-limits small{display:block;margin-top:8px;color:#53675c}.dialog-recalcul{width:min(94vw,700px);max-height:85dvh;overflow:auto}.recalcul-table{width:100%;border-collapse:collapse;font-size:.88rem}.recalcul-table th,.recalcul-table td{border-bottom:1px solid #d7e1d8;padding:7px 5px;text-align:left;vertical-align:top}.recalcul-table th{position:sticky;top:0;background:#edf4ed}.recalcul-note{color:#8a4a13;font-size:.86rem}
+@media(max-width:560px){.dialog-recalcul{width:calc(100vw - 16px);padding:14px}.recalcul-table{font-size:.75rem}.recalcul-table th,.recalcul-table td{padding:6px 3px}}
+
+.recalcul-table-wrap{overflow:auto}

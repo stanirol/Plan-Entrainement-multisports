@@ -98,6 +98,7 @@
         <select id="distance" hidden aria-hidden="true" tabindex="-1"><option value="general">Forme générale (sans distance)</option><option value="5">5</option><option value="10">10</option><option value="21.1">21.1</option><option value="42.195">42.195</option><option value="trail60">trail60</option><option value="trail80">trail80</option><option value="trail100">trail100</option><option value="trail130">trail130</option></select>
       </label>
       <label>Date de course (facultatif, remplace la durée)<input type="date" id="course"></label>
+      <label>Récupération (facultatif)<select id="trailRecovery"><option value="normal">Aucun signal particulier</option><option value="fatigue">Fatigue inhabituelle</option><option value="sommeil">Sommeil très perturbé</option><option value="courbatures">Courbatures inhabituelles</option></select><small>Si un signal est choisi, le recalcul proposera une semaine allégée; adapte l’effort et consulte un professionnel qualifié si la douleur persiste, s’aggrave ou s’accompagne de signes inhabituels.</small></label><fieldset class="trail-limits"><legend>Limites trail (ajustables)</legend><label>Durée maximale sortie longue (min)<input type="number" id="trailMaxLongMinutes" min="60" max="600" step="5" value="240"></label><label>Plafond par footing en semaine (min)<input type="number" id="trailWeekdayCapMinutes" min="30" max="90" step="5" value="60"></label><small>Hypothèse de départ : 4 h max le dimanche, footings semaine ≤ 1 h (exception possible jusqu’à 1 h 30 en modifiant le plafond). Ces limites ne sont pas des objectifs.</small></fieldset>
       <label>Durée du plan (semaines)<input type="number" id="semaines" value="8" min="1" max="52"></label>
       <label>Niveau
         <select id="niveau">
@@ -220,7 +221,7 @@
       <button type="button" class="petit" id="ajouter-nage-libre">＋ Ajouter une nage libre</button>
       <div id="nage-libre-liste" aria-live="polite"></div>
     </section>
-    <footer><small>Version de l’application : v91. Les données, y compris celles de santé, restent sur cet appareil. Protège-le par un code de verrouillage. Le chiffrement local est optionnel ; sans activation, le stockage est en clair. Les exports JSON restent en clair.</small></footer>
+    <footer><small>Version de l’application : v92. Les données, y compris celles de santé, restent sur cet appareil. Protège-le par un code de verrouillage. Le chiffrement local est optionnel ; sans activation, le stockage est en clair. Les exports JSON restent en clair.</small></footer>
   </main>
   <nav id="tabs" class="tabs" aria-label="Navigation principale">
     <button type="button" data-tab="auj" class="actif" aria-current="page">📅<span>Aujourd'hui</span></button>
@@ -237,6 +238,7 @@
     <div class="actions-dialog"><button value="ok" id="dialog-prompt-ok" type="submit">Valider</button><button value="annuler" class="petit" type="submit">Annuler</button></div>
   </form></dialog>
   <dialog id="dialog-secret" class="dialog-nage" aria-labelledby="dialog-secret-titre"><form id="dialog-secret-form"><h2 id="dialog-secret-titre">Mot de passe</h2><p id="dialog-secret-message"></p><label>Mot de passe<input type="password" id="dialog-secret-valeur" autocomplete="new-password" minlength="12"></label><div class="actions-dialog"><button type="submit">Continuer</button><button type="button" class="petit" id="dialog-secret-annuler">Annuler</button></div></form></dialog>
+  <dialog id="dialog-recalcul" class="dialog-nage dialog-recalcul" aria-labelledby="recalcul-titre"><h2 id="recalcul-titre">Aperçu du recalcul</h2><p id="recalcul-raison" role="status"></p><div id="recalcul-diff"></div><div class="actions-dialog"><button type="button" id="recalcul-accepter">Accepter le nouveau plan</button><button type="button" class="petit" id="recalcul-refuser">Refuser · garder le plan actuel</button></div></dialog>
   <dialog id="dialog-confirm" class="dialog-nage" aria-labelledby="dialog-confirm-titre"><form method="dialog">
     <h2 id="dialog-confirm-titre">Confirmer</h2><p id="dialog-confirm-message"></p>
     <div class="actions-dialog"><button value="ok" class="danger" type="submit">Confirmer</button><button value="annuler" class="petit" type="submit">Annuler</button></div>

@@ -182,7 +182,7 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0, jour
   };
   // Une seule séance de course intense, jamais à côté d'un jour de badminton.
   // Avec deux badmintons, l'intensité est déjà suffisante.
-  if (niveau !== "debutant" && !allege && badmintonPlanifie !== "deux" && Number(nbNatation) < 2) {
+  if (niveau !== "debutant" && !allege && badmintonPlanifie !== "deux" && !joursBad.includes(1) && !joursBad.includes(3) && Number(nbNatation) < 2) {
     placer([1, 3, 2, 4], numero % 2 ? (trailPour(cfg) ? "cotes" : "fractionne") : "seuil",
       i => j[i - 1] !== "badminton" && j[i + 1] !== "badminton");
   }
@@ -216,8 +216,12 @@ function planSemaine(cfg, numero, allege, affutage = false, nbNatation = 0, jour
     else continue;
     natationJours.push(i);
   }
+  // Compléter à quatre courses visées sans ajouter de charge sur les jours avant/après badminton :
+  // placer un footing facile le mardi si la séance intense a été écartée par le badminton du jeudi.
+  if (trailPour(cfg) && niveau !== "debutant" && Number(cfg.frequenceCourse) >= 4 &&
+      j.filter(t => TYPES_COURSE.includes(t)).length < 4 && j[1] == null && !fixes.has(1)) j[1] = "endurance";
   // Deux sorties de suite une semaine de charge sur deux (trail, hors débutant)
-  if (trailPour(cfg) && niveau !== "debutant" && !allege && !affutage && numero % 2 === 1 && repos !== 5 && !j[5]) j[5] = "enchainement";
+  if (trailPour(cfg) && niveau !== "debutant" && !allege && !affutage && numero % 2 === 1 && repos !== 5 && [null, "endurance"].includes(j[5])) j[5] = "enchainement";
   return j.map(t => t || "repos");
 }
 
@@ -265,7 +269,7 @@ function exercices(type, cfg, o) {
     case "enchainement": return [etape("Footing trail très facile, marche dans les montées", min(o.longue * 0.5)),
       ...circuit(["planche", "planche_laterale"], 1, cfg, facteur, remplacements)];
     case "cotes": return [etape("Échauffement", 900),
-      ...repeter(Math.min(10, Math.max(4, Math.round(n.reps * facteur))), [etape(Number(cfg.denivele)>0 ? "Montée soutenue : puissance régulière, marche si nécessaire" : "Montée soutenue", 90), etape("Descente contrôlée, technique et relâchée", 120)]),
+      ...repeter(Math.min(10, Math.max(4, Math.round(n.reps * facteur))), [etape(Number(cfg.denivele)>0 ? "Montée sur pente régulière (300 m à 2 km) : puissance régulière, marche active si nécessaire" : "Montée sur pente régulière (300 m à 2 km), effort contrôlé", 90), etape("Descente progressive, relâchée et contrôlée; pas d’accélération tant que la technique n’est pas stable", 120)]),
       etape("Retour au calme", 600)];
     case "sortie_longue": {
       const total = min(o.longue);
@@ -301,8 +305,8 @@ function exercices(type, cfg, o) {
       : [etape("Échauffement nage facile", 600), etape("Technique : éducatifs (rattrapé, respiration, jambes)", 600),
         ...repeter(4, [etape("Série endurance soutenue", 240), etape("Repos / nage très lente", 60)]), etape("Retour au calme", 300)];
     case "badminton": return leger
-      ? [etape("Échauffement et mobilité", 600), etape("Jeu tranquille", 1800)]
-      : [etape("Échauffement et mobilité", 600), etape("Déplacements au filet", 900), etape("Matchs ou entraînement", 2100)];
+      ? [etape("Échauffement et mobilité", 600), etape("Jeu tranquille, charge réduite", 8400)]
+      : [etape("Échauffement et mobilité", 600), etape("Déplacements au filet", 1800), etape("Matchs ou entraînement", 6600)];
     default: return [];
   }
 }
@@ -394,10 +398,36 @@ function ajusterFrequenceCourse(types, frequence = "auto", repos = 4, fixes = {}
 const TYPES_COURSE = ["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"];
 
 
+// Repères de charge trail calculés par position dans le cycle (sans dates codées en dur).
+// Ces réglages ne s’appliquent qu’aux objectifs trail >= 50 km.
+function progressionTrail(semaine, total, cfg) {
+  // Profil de charge de référence, indexé par position dans le cycle (pas par date).
+  // Il alterne charge / récupération, construit une pointe et réduit progressivement avant l’épreuve.
+  const reference = [
+    [180,100,500], [195,120,650], [210,135,800], [180,105,600],
+    [225,150,950], [240,165,1100], [255,180,1250], [210,135,850],
+    [285,200,1450], [170,145,950], [140,110,650], [60,0,0]
+  ];
+  const pos = total <= 1 ? 11 : (semaine - 1) * 11 / (total - 1);
+  const lo = Math.floor(pos), hi = Math.min(11, lo + 1), f = pos - lo;
+  const valeur = k => reference[lo][k] + (reference[hi][k] - reference[lo][k]) * f;
+  const recovery = ["fatigue","sommeil","courbatures"].includes(cfg.trailRecovery);
+  const recoveryScale = recovery && semaine === 1 ? 0.8 : 1;
+  const weeklyMinutes = Math.round(valeur(0) * recoveryScale / 5) * 5;
+  const maxLong = Math.max(60, Number(cfg.trailMaxLongMinutes) || 240);
+  const longMinutes = Math.min(maxLong, Math.round(valeur(1) * recoveryScale / 5) * 5);
+  const saisieDplus = Number(cfg.denivele) || 0;
+  const scaleDplus = saisieDplus > 0 ? Math.min(1.5, saisieDplus / 2800) : 0;
+  const dplus = Math.round(valeur(2) * scaleDplus * recoveryScale / 50) * 50;
+  const weekdayCap = Math.max(30, Math.min(90, Number(cfg.trailWeekdayCapMinutes) || 60));
+  return { weeklyMinutes: Math.min(weeklyMinutes, longMinutes + weekdayCap * 3), longMinutes, dplus, weekdayCap, deload: semaine === 4 || semaine === 8 || (recovery && semaine === 1) };
+}
+
 function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false, seancesPreservees = {}, douleurs = {}) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
   const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
   cfg = { semaines: 8, badminton: "aucun", natation: 0, hiit: 0, hiitActive: null, repos: 4, distance: "", course: "", denivele: 0, raceType: "route", goalDistanceKm: 0, echanges: [], ...cfg, materiel };
+  cfg = { trailBaseMinutes: 180, trailPeakMinutes: 285, trailBaseLongMinutes: 105, trailMaxLongMinutes: 240, trailBaseDplus: 400, trailPeakDplus: 1300, trailWeekdayCapMinutes: 60, ...cfg };
   const obj = objectifPour(cfg);
   if (obj) { cfg.goalDistanceKm = obj.km; cfg.raceType = obj.trail ? "trail" : "route"; }
   cfg.denivele = Math.max(0, Math.min(30000, Number(cfg.denivele) || 0));
@@ -513,7 +543,8 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
         else if (reste < 0 || reste === 1) type = "repos";
         else if (reste <= 6) {
           leger = special = true;
-          if (["fractionne", "seuil", "sortie_longue", "cotes", "enchainement"].includes(type) && true) type = "endurance";
+          if (obj?.trail && type === "sortie_longue" && new Date(date).getDay() === 0 && reste > 2) { /* longue d’affûtage déjà réduite par le profil trail */ }
+          else if (["fractionne", "seuil", "sortie_longue", "cotes", "enchainement"].includes(type)) type = "endurance";
           else if (["renfo", "pliometrie", "corde", "rameur", "natation"].includes(type)) type = "gainage";
           if (type === "badminton" && reste < 3) type = "repos";
         }
@@ -546,7 +577,39 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
       const ratio = minutesBase > 0 && minutesAjoutees > 0 ? minutesBase / (minutesBase + minutesAjoutees) : 1;
       jours = jours.map(j => TYPES_COURSE.includes(j.type) && !j.seanceVerrouillee && true ? { ...j, exos: j.exos.map(e => ({ ...e, duree: Math.floor((Number(e.duree) || 0) * ratio / 60) * 60 })) } : j);
     }
-    plan.push({ numero: s, date: lundi, allege: allege, affutage, badmintonConseil: false, frequenceCourseDemandee: cfg.frequenceCourse || "auto", frequenceCourseObtenue: jours.filter(j => TYPES_COURSE.includes(j.type)).length, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, hiitJours: hiitDays, hiitDemandee: explicit===null?requested:explicit.length, hiitDisponibles:eligible.map((v,i)=>v?i:-1).filter(i=>i>=0), jours });
+    const trailCharge = obj?.trail && obj.km >= 50 ? progressionTrail(s, cfg.semaines, cfg) : null;
+    if (trailCharge) {
+      // Back-to-back modeste sur certaines semaines chargées : un footing facile du samedi devient un enchaînement facile, sans ajouter de durée.
+      if (obj?.trail && cfg.niveau !== "debutant" && !allege && !affutage && s % 2 === 1 && jours[5] && !jours[5].seanceVerrouillee && jours[5].type === "endurance") jours[5].type = "enchainement";
+      if (cfg.badminton === "deux") jours.forEach(j => { if (["cotes","seuil","fractionne"].includes(j.type) && !j.seanceVerrouillee) { j.type = "endurance"; j.exos = [etape("Course facile, allure conversationnelle; badminton compte comme séance intense", j.exos.reduce((a,e)=>a+(Number(e.duree)||0),0))]; } });
+      const longues = jours.filter(j => j.type === "sortie_longue");
+      const longueJour = longues.find(j => new Date(j.date).getDay() === 0) || longues[0];
+      const candidates = jours.filter(j => TYPES_COURSE.includes(j.type) && !j.seanceVerrouillee && j.type !== "course");
+      const freeLong = longueJour && !longueJour.seanceVerrouillee ? longueJour : null;
+      if (longueJour && longueJour.type === "sortie_longue") {
+        if (freeLong) {
+          longueJour.exos = [etape("Sortie longue trail : terrain technique si disponible, marche active en montée, descente progressive/contrôlée; tester progressivement gels/pâtes de fruits ou compote (repère de départ ~30 g glucides/h), boire régulièrement et adapter les apports salés à la chaleur, durée et tolérance", trailCharge.longMinutes * 60)];
+          longueJour.dplus = trailCharge.dplus;
+          longueJour.dplusHeuristique = true;
+        }
+      }
+      const runFree = candidates.filter(j => j !== freeLong);
+      const left = Math.max(0, trailCharge.weeklyMinutes - (freeLong ? trailCharge.longMinutes : 0));
+      const sessions = runFree.length;
+      if (sessions) {
+        const durations = Array(sessions).fill(Math.floor(left / sessions));
+        let rem = left - durations.reduce((a,b)=>a+b,0);
+        durations.forEach((v,i) => { if (rem > 0) { durations[i]++; rem--; } });
+        runFree.forEach((j,i) => {
+          const mins = Math.max(0, Math.min(trailCharge.weekdayCap, durations[i]));
+          const first = j.exos.find(e => Number(e.duree) > 0);
+          if (first) j.exos = [{...first, nom: j.type === "cotes" ? "Échauffement, répétitions de côtes (300 m à 2 km) à effort contrôlé, descentes progressives; rester facile si badminton intense" : "Course facile vallonnée, marche active en montée; durée plafond configurable", duree: mins * 60}];
+        });
+      }
+      if (longueJour && trailCharge.longMinutes === 0 && !longueJour.seanceVerrouillee) { longueJour.type = "repos"; longueJour.exos = []; longueJour.dplus = 0; }
+      jours.forEach(j => { if (j.type === "repos") j.dplus = 0; });
+    }
+    plan.push({ numero: s, date: lundi, allege: allege, affutage, badmintonConseil: false, frequenceCourseDemandee: cfg.frequenceCourse || "auto", frequenceCourseObtenue: jours.filter(j => TYPES_COURSE.includes(j.type)).length, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, hiitJours: hiitDays, hiitDemandee: explicit===null?requested:explicit.length, hiitDisponibles:eligible.map((v,i)=>v?i:-1).filter(i=>i>=0), trailCharge, jours });
   }
   // Vérification finale de voisinage, notamment entre dimanche et lundi de deux semaines.
   const intensePourHIIT = new Set([...INTENSES, "sortie_longue", "enchainement", "pliometrie", "corde"]);
@@ -581,7 +644,7 @@ function dernierePerf(journal, idExo, avant) {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, objectifPour, hebdoRecentKm,
+  TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, objectifPour, hebdoRecentKm, progressionTrail,
   ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine,
   ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, snapshotLegacyPaces,
   ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive

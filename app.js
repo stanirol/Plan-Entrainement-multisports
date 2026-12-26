@@ -25,6 +25,7 @@ let plan = [];
 let planHistorique = {};
 let hiitData = { reglages:{}, historique:[], custom:[] };
 let semaineVue = 0;
+let recalculEnAttente=null, raisonRecalcul="";
 const ouverts = new Set();
 const TYPES_COURSE_A_PIED = new Set(["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"]);
 window.planApp = {
@@ -172,6 +173,7 @@ function configSaine(source) {
     denivele: source.denivele == null ? "" : String(source.denivele),
     // Les anciens champs ultraExperience/experienceKm/weeklyKm sont ignorés; le volume est déduit du journal.
     debut: typeof source.debut === "string" && /^\d{4}-\d{2}-\d{2}$/.test(source.debut) ? source.debut : "",
+    trailMaxLongMinutes: Math.min(600,Math.max(60,Number(source.trailMaxLongMinutes)||240)), trailWeekdayCapMinutes:Math.min(90,Math.max(30,Number(source.trailWeekdayCapMinutes)||60)), trailRecovery:["normal","fatigue","sommeil","courbatures"].includes(source.trailRecovery)?source.trailRecovery:"normal",
     materiel: Array.isArray(source.materiel) ? source.materiel.filter(x => typeof x === "string") : ["velo", "rameur", "corde", "boite"],
     echanges: Array.isArray(source.echanges) ? source.echanges.filter(x => Array.isArray(x) && x.length === 2) : []
   };
@@ -452,7 +454,7 @@ function htmlSemaine(s, i) {
     <h3>${titre} <span class="gris">Dès le ${formatDate(s.date)}</span></h3>
     <button type="button" class="petit tout-deplier" aria-controls="jours-semaine-${i}" aria-expanded="${toutOuvert}">${toutOuvert ? "Tout replier" : "Tout déplier"}</button>
     <div class="legende-sports"><span class="leg-badminton">🏸 Badminton · intense</span>${natationActive() ? '<span class="leg-natation">🏊 Natation · cardio</span>' : ""}${hiitActif()?'<span class="leg-hiit">⚡ HIIT · intense</span>':""}</div>
-    ${s.ultra ? `<p class="aide-sport ultra-conseil">Progression ultra (heuristique, non une garantie) : volume visé ${s.ultra.cibleKm} km/semaine; plafond prudent affiché ${s.ultra.plafondKm} km${s.ultra.volumeDerive ? " (volume récent dérivé du journal)" : ""}. ${s.ultra.plafondKm < s.ultra.cibleKm ? "Objectif réduit : la charge récente ne soutient pas une hausse plus rapide; évite de rattraper les kilomètres." : ""} Sortie longue ${s.ultra.longMinutes ? Math.floor(s.ultra.longMinutes/60)+" h "+(s.ultra.longMinutes%60 ? (s.ultra.longMinutes%60)+" min" : "") : "repos avant course"}${s.ultra.secondMinutes ? ` + enchaînement samedi ${Math.floor(s.ultra.secondMinutes/60)} h ${s.ultra.secondMinutes%60 ? s.ultra.secondMinutes%60+" min" : ""}` : ""}. ${s.badmintonConseil ? "Conseil : en semaines de gros volume, limite le badminton à une séance si possible; ton choix hebdomadaire n’est pas modifié." : ""}${s.ultra.offset===-6 ? " Option facultative : un trail de préparation de 40–50 km entre fin janvier et mi-février, seulement si la récupération et la charge le permettent; ce n’est pas requis." : ""} ${s.ultra.secondMinutes && Number(s.frequenceCourseDemandee) > 0 && s.frequenceCourseObtenue > Number(s.frequenceCourseDemandee) ? `Pour conserver le week-end en deux sorties, ${s.frequenceCourseObtenue} séances course sont nécessaires cette semaine; cela dépasse la fréquence choisie (${s.frequenceCourseDemandee}).` : ""}${s.ultra.secondMinutes && s.frequenceCourseObtenue < 2 ? "Les jours verrouillés/contraintes empêchent de placer les deux sorties du week-end." : ""}</p>` : ""}${s.frequenceCourseDemandee !== "auto" && Number(s.frequenceCourseObtenue) !== Number(s.frequenceCourseDemandee) ? `<p class="alerte">Fréquence demandée : ${esc(s.frequenceCourseDemandee)} sorties; ${s.frequenceCourseObtenue} générée(s) en raison des séances verrouillées ou des contraintes de placement. Vérifie le plan avant de t’entraîner.</p>` : ""}${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${hiitActif()?htmlHiit(s):""}${hiitActif()&&s.hiitDemandee>s.hiitJours.length?`<p class="alerte">HIIT : ${s.hiitJours.length} placé(s) sur ${s.hiitDemandee} demandé(s), récupération requise.</p>`:""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}<div class="jours-semaine" id="jours-semaine-${i}">${s.jours.map(j => htmlJour(j, s)).join("")}</div></article>`;
+    ${s.trailCharge ? `<p class="aide-sport">Trail · course ${Math.round(dureeSemaine(s)/60)} min · longue ${tempsTxt(dureeLongue(s))} · D+ ${dplusSemaine(s)} m. Enchaînement samedi-dimanche possible. Après très mauvaise nuit ou courbatures inhabituelles, réduire/supprimer intensité et valider une réduction; douleur croissante/persistante : arrêt et consulter un professionnel qualifié si cela persiste, s’aggrave ou s’accompagne de signes inhabituels.</p>` : ""}${s.ultra ? `<p class="aide-sport ultra-conseil">Progression ultra (heuristique, non une garantie) : volume visé ${s.ultra.cibleKm} km/semaine; plafond prudent affiché ${s.ultra.plafondKm} km${s.ultra.volumeDerive ? " (volume récent dérivé du journal)" : ""}. ${s.ultra.plafondKm < s.ultra.cibleKm ? "Objectif réduit : la charge récente ne soutient pas une hausse plus rapide; évite de rattraper les kilomètres." : ""} Sortie longue ${s.ultra.longMinutes ? Math.floor(s.ultra.longMinutes/60)+" h "+(s.ultra.longMinutes%60 ? (s.ultra.longMinutes%60)+" min" : "") : "repos avant course"}${s.ultra.secondMinutes ? ` + enchaînement samedi ${Math.floor(s.ultra.secondMinutes/60)} h ${s.ultra.secondMinutes%60 ? s.ultra.secondMinutes%60+" min" : ""}` : ""}. ${s.badmintonConseil ? "Conseil : en semaines de gros volume, limite le badminton à une séance si possible; ton choix hebdomadaire n’est pas modifié." : ""}${s.ultra.offset===-6 ? " Option facultative : un trail de préparation de 40–50 km entre fin janvier et mi-février, seulement si la récupération et la charge le permettent; ce n’est pas requis." : ""} ${s.ultra.secondMinutes && Number(s.frequenceCourseDemandee) > 0 && s.frequenceCourseObtenue > Number(s.frequenceCourseDemandee) ? `Pour conserver le week-end en deux sorties, ${s.frequenceCourseObtenue} séances course sont nécessaires cette semaine; cela dépasse la fréquence choisie (${s.frequenceCourseDemandee}).` : ""}${s.ultra.secondMinutes && s.frequenceCourseObtenue < 2 ? "Les jours verrouillés/contraintes empêchent de placer les deux sorties du week-end." : ""}</p>` : ""}${s.frequenceCourseDemandee !== "auto" && Number(s.frequenceCourseObtenue) !== Number(s.frequenceCourseDemandee) ? `<p class="alerte">Fréquence demandée : ${esc(s.frequenceCourseDemandee)} sorties; ${s.frequenceCourseObtenue} générée(s) en raison des séances verrouillées ou des contraintes de placement. Vérifie le plan avant de t’entraîner.</p>` : ""}${htmlBadminton(s)}${natationActive() ? htmlNatation(s) : ""}${hiitActif()?htmlHiit(s):""}${hiitActif()&&s.hiitDemandee>s.hiitJours.length?`<p class="alerte">HIIT : ${s.hiitJours.length} placé(s) sur ${s.hiitDemandee} demandé(s), récupération requise.</p>`:""}${natationActive() && s.natationDemandee > s.jours.filter(j => j.type === "natation").length ? `<p class="alerte">Natation : ${s.jours.filter(j => j.type === "natation").length} séance(s) placée(s) sur ${s.natationDemandee} demandée(s), faute de jours libres respectant repos et espacement des efforts.</p>` : ""}${alerteIntensite(s)}${bilan(s)}<div class="jours-semaine" id="jours-semaine-${i}">${s.jours.map(j => htmlJour(j, s)).join("")}</div></article>`;
 }
 
 function afficher() {
@@ -546,10 +548,11 @@ function allerAujourdhui() {
 }
 
 // ===== RÉGLAGES =====
-const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "denivele", "frequenceCourse"];
+const CHAMPS = ["semaines", "niveau", "course", "badminton", "repos", "distance", "denivele", "frequenceCourse", "trailMaxLongMinutes", "trailWeekdayCapMinutes", "trailRecovery"];
 function appliquerReglages(r) {
   CHAMPS.forEach(id => { if (r[id] !== undefined && $(id)) $(id).value = id === "distance" && r[id] === "" ? "general" : r[id]; });
   if ($("goalDistanceKm")) $("goalDistanceKm").value = Number(r.goalDistanceKm) > 0 ? String(r.goalDistanceKm) : "";
+  $("trailMaxLongMinutes").value=String(r.trailMaxLongMinutes||240);$("trailWeekdayCapMinutes").value=String(r.trailWeekdayCapMinutes||60);if($("trailRecovery"))$("trailRecovery").value=r.trailRecovery||"normal";
   if ($("raceType")) $("raceType").value = r.raceType === "trail" ? "trail" : "route";
   majDplusCourse();
   if ($("frequenceCourse")) $("frequenceCourse").value = r.frequenceCourse || "4";
@@ -569,6 +572,14 @@ function majRepos() {
   [...$("repos").options].forEach(o => o.disabled = pris.includes(Number(o.value)));
   if (pris.includes(Number($("repos").value))) $("repos").value = "4";
 }
+function dureeSemaine(s){return(s?.jours||[]).filter(j=>TYPES_COURSE_A_PIED.has(j.type)&&j.type!=="course").reduce((a,j)=>a+(j.exos||[]).reduce((b,e)=>b+(Number(e.duree)||0),0),0)}
+function dureeLongue(s){const j=(s?.jours||[]).find(x=>x.type==="sortie_longue");return(j?.exos||[]).reduce((a,e)=>a+(Number(e.duree)||0),0)}
+function dplusSemaine(s){return(s?.jours||[]).filter(j=>TYPES_COURSE_A_PIED.has(j.type)).reduce((a,j)=>a+(Number(j.dplus)||0),0)}
+function tempsTxt(sec){let m=Math.round((Number(sec)||0)/60);return m?`${Math.floor(m/60)} h ${String(m%60).padStart(2,"0")}`:"—"}
+function avertissementLongueTrail(planPropose){const longs=Object.entries(journal||{}).filter(([k,v])=>k.split("|")[1]==="sortie_longue"&&Number(v?.distanceReelleKm)>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(v.date||k.slice(0,10)).slice(0,10))&&((new Date().getTime()-new Date(String(v.date||k.slice(0,10)).slice(0,10)+"T12:00:00").getTime())/86400000)<=30).map(([,v])=>Number(v.distanceReelleKm));const recent=longs.length?Math.max(...longs):0;const first=planPropose?.flatMap(w=>w.jours||[]).find(j=>j.type==="sortie_longue"&&!j.seanceVerrouillee);if(!recent||!first)return "";const mins=(first.exos||[]).reduce((a,e)=>a+(Number(e.duree)||0),0)/60;const allRuns=Object.entries(journal||{}).filter(([k,v])=>k.split("|")[1]==="sortie_longue"&&Number(v?.distanceReelleKm)>0&&Number(v?.dureeReelleMinutes)>0&&((new Date().getTime()-new Date(String(v.date||k.slice(0,10)).slice(0,10)+"T12:00:00").getTime())/86400000)<=30);const pace=allRuns.length?allRuns.reduce((a,[,v])=>a+Number(v.distanceReelleKm)/Number(v.dureeReelleMinutes),0)/allRuns.length:0;const projected=mins*pace;if(projected>recent*1.1)return `Alerte de départ : longue proposée estimée à ${projected.toFixed(1)} km contre ${recent.toFixed(1)} km, soit plus de 10 % au-dessus du plus long journalisé sur 30 jours. Vérifie l’ajustement avant d’accepter; rien n’est appliqué sans ton accord.`;return ""}
+function afficherApercuRecalcul(){const c=recalculEnAttente;if(!c)return;const next=genererPlan(c.cfg,journal,new Date(),badSem,natSem,natJoursSem,hiitSem,hiitJoursSem,hiitData.historique,true,planHistorique,douleurs);c.plan=next;const hausseLongue=avertissementLongueTrail(next);const recovery=c.cfg.trailRecovery&&c.cfg.trailRecovery!=="normal"?"Signal de récupération sélectionné : la proposition de semaine allégée est un repère logiciel, pas un avis médical.":"";$("recalcul-raison").textContent=c.reason+" "+c.avis.join(" ")+(recovery?" "+recovery:"")+(hausseLongue?" "+hausseLongue:"");$("recalcul-diff").innerHTML=`<p>Avant → proposé · minutes course / longue / D+ hebdomadaire</p><div class="recalcul-table-wrap"><table class="recalcul-table"><thead><tr><th>Semaine</th><th>Course</th><th>Longue</th><th>D+</th></tr></thead><tbody>${next.map((n,i)=>`<tr><td>${esc(formatDate(n.date))}</td><td>${plan[i]?tempsTxt(dureeSemaine(plan[i])):"—"} → ${tempsTxt(dureeSemaine(n))}</td><td>${plan[i]?tempsTxt(dureeLongue(plan[i])):"—"} → ${tempsTxt(dureeLongue(n))}</td><td>${plan[i]?dplusSemaine(plan[i]):"—"} → ${dplusSemaine(n)} m</td></tr>`).join("")}</tbody></table></div><p>Les séances consignées sont préservées. Refuser conserve l’ancien plan.</p>`;$("dialog-recalcul").showModal()}
+function accepterRecalcul(){if(!recalculEnAttente)return;cfg=recalculEnAttente.cfg;ecrire(CLE_REGLAGES,cfg);flush();appliquerReglages(cfg);$("dialog-recalcul").close();recalculEnAttente=null;raisonRecalcul="";allerAujourdhui();afficher();$("message").textContent="Plan accepté; séances consignées conservées.";$("reglages").open=false;requestAnimationFrame(()=>$("plan").scrollIntoView?.({behavior:"smooth",block:"start"}))}
+function refuserRecalcul(){if($("dialog-recalcul").open)$("dialog-recalcul").close();recalculEnAttente=null;raisonRecalcul="";if(cfg)appliquerReglages(cfg);$("message").textContent="Recalcul refusé : ancien plan conservé."}
 function generer() {
   const boutonGenerer = $("generer");
   try {
@@ -578,6 +589,7 @@ function generer() {
   if (r.distance === "general" && !r.goalDistanceKm) r.goalDistanceKm = 0;
   if (r.goalDistanceKm && (!Number.isFinite(r.goalDistanceKm) || r.goalDistanceKm < 1 || r.goalDistanceKm > 180)) { $("message").textContent = "La distance doit être comprise entre 1 et 180 km."; $("goalDistanceKm").focus(); return; }
   r.denivele = $("denivele").value === "" ? 0 : Number($("denivele").value);
+  r.trailMaxLongMinutes=Number($("trailMaxLongMinutes").value)||240;r.trailWeekdayCapMinutes=Number($("trailWeekdayCapMinutes").value)||60;r.trailRecovery=$("trailRecovery").value||"normal";
   if (!Number.isInteger(r.denivele) || r.denivele < 0 || r.denivele > 30000) { $("message").textContent = "Le D+ doit être un entier de 0 à 30 000 m."; $("denivele").focus(); return; }
   if (r.raceType === "trail" && r.goalDistanceKm && r.denivele > r.goalDistanceKm * 150) { $("message").textContent = `Pour un objectif de ${r.goalDistanceKm} km, le D+ ne peut dépasser ${Math.floor(r.goalDistanceKm * 150)} m (limite de 150 m/km). Réduis la valeur; elle n’a pas été enregistrée.`; $("denivele").focus(); return; }
   r.distance = r.goalDistanceKm ? String(r.goalDistanceKm) : "general";
@@ -602,32 +614,16 @@ function generer() {
   if (obj && cal.semaines < obj.semaines) avis.push(`Pour cette distance et ce profil, environ ${obj.semaines} semaines sont conseillées. Avec moins, reste prudent et envisage de reporter l'objectif.`);
   if (obj && obj.km >= 80 && cal.semaines < obj.semaines) avis.push("Préparation courte pour cette distance : progression prudente recommandée; envisage de reporter l’objectif si la charge ou la récupération ne suivent pas.");
   if ((obj?.km >= 42 || obj?.trail) && r.niveau === "debutant") avis.push("Cette distance en niveau débutant est très exigeante : demande un avis médical et envisage d'abord un 10 km ou un semi.");
-  if (obj?.trail) avis.push("Trail : le D+ ne sera utilisé que s’il est renseigné; prépare montées, descentes et marche active, avec un encadrement adapté pour les longues distances.");
-  $("message").textContent = avis.length ? `${avis.join(" ")} Plan généré; consulte la semaine affichée ci-dessous.` : "Plan généré avec succès. Consulte la semaine affichée ci-dessous.";
-  $("semaines").value = cal.semaines;
-  const debut = ecrireDate(cal.debut);
-  const memeRepartition = cfg && ["niveau", "badminton", "natationActive", "hiitActive", "hiit", "repos", "distance", "frequenceCourse", "goalDistanceKm", "raceType", "denivele"].every(k => String(cfg[k]) === r[k]) && cfg.debut === debut;
-  cfg = { ...r, semaines: cal.semaines, repos: Number(r.repos), debut,
-    materiel: [...document.querySelectorAll("[name=materiel]:checked")].map(c => c.value),
-    echanges: memeRepartition ? cfg.echanges || [] : [] };
-  $("recommencer").checked = false;
-  ecrire(CLE_REGLAGES, cfg);
-  const hiitModule=$("vue-hiit"); if(hiitModule) hiitModule.hidden=false;
-  allerAujourdhui();
-  afficher();
-  window.dispatchEvent(new Event("plan-data-changed"));
-  const message = $("message");
-  if (message) { message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch { message.focus(); } }
-  $("reglages").open = false;
-  requestAnimationFrame(() => {
-    const planVisible = $("plan");
-    if (planVisible?.scrollIntoView) planVisible.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
+  if (obj?.trail) avis.push(r.denivele > 0 ? "Trail : le D+ saisi sera utilisé comme repère de progression. Prépare montées, descentes et marche active; ce repère est un choix de coaching, pas une norme scientifique." : "D+ non renseigné : aucune cible de dénivelé ne sera prescrite. Saisis le D+ de course pour obtenir des repères de montée; ce sont des choix de coaching, pas une norme scientifique.");
+  $("semaines").value=cal.semaines; const debut=ecrireDate(cal.debut);
+  const memeRepartition=cfg&&["niveau","badminton","natationActive","hiitActive","hiit","repos","distance","frequenceCourse","goalDistanceKm","raceType","denivele","trailMaxLongMinutes","trailWeekdayCapMinutes","trailRecovery"].every(k=>String(cfg[k])===r[k])&&cfg.debut===debut;
+  const proposedCfg={...r,semaines:cal.semaines,repos:Number(r.repos),debut,materiel:[...document.querySelectorAll("[name=materiel]:checked")].map(c=>c.value),echanges:memeRepartition?cfg.echanges||[]:[]};
+  recalculEnAttente={cfg:proposedCfg,avis,reason:raisonRecalcul||(cfg?"Réglages modifiés : vérifie avant remplacement.":"Premier plan : vérifie séances et repères.")}; afficherApercuRecalcul();
   } catch (err) {
     console.error("Erreur lors de la génération du plan :", err);
-    const code = "GEN-91";
+    const code = "GEN-92";
     const message = $("message");
-    if (message) { message.textContent = `Erreur ${code} · v91 — Génération impossible : ${err && err.message ? err.message : "erreur inattendue"}. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+    if (message) { message.textContent = `Erreur ${code} · v92 — Génération impossible : ${err && err.message ? err.message : "erreur inattendue"}. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
   } finally {
     boutonGenerer?.removeAttribute("aria-busy");
   }
@@ -858,7 +854,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("badminton").addEventListener("change", majRepos);
   configEtirementsUI();
   $("douleur-annuler").addEventListener("click",()=>$("dialog-douleur").close());
-  $("dialog-douleur-form").addEventListener("submit",e=>{e.preventDefault();const dlg=$("dialog-douleur"),cle=$("douleur-cle").value,date=$("douleur-date").value,zone=$("douleur-zone").value,intensite=Number($("douleur-intensite").value),note=$("douleur-note").value.trim();if(!zone||!Number.isInteger(intensite)||intensite<1||intensite>10||note.length>200)return; (douleurs[cle]??=[]).push({date,zone,intensite,note});sauverFormeDouleurs();dlg.close();afficher();afficherAujourdhui();});
+  $("dialog-douleur-form").addEventListener("submit",e=>{e.preventDefault();const dlg=$("dialog-douleur"),cle=$("douleur-cle").value,date=$("douleur-date").value,zone=$("douleur-zone").value,intensite=Number($("douleur-intensite").value),note=$("douleur-note").value.trim();if(!zone||!Number.isInteger(intensite)||intensite<1||intensite>10||note.length>200)return; (douleurs[cle]??=[]).push({date,zone,intensite,note});sauverFormeDouleurs();dlg.close();raisonRecalcul="Douleur déclarée : adaptations proposées à valider.";if(cfg)generer();else{afficher();afficherAujourdhui();}});
   [$("plan"),$("auj-contenu")].filter(Boolean).forEach(zone=>zone.addEventListener("change",e=>{if(!e.target.matches(".saisie-rpe"))return;const j=plan.flatMap(s=>s.jours).find(x=>ecrireDate(x.date)===e.target.dataset.date);if(!j)return;const n=Number(e.target.value);if(e.target.value==="")delete entreeJour(j).rpe;else if(Number.isInteger(n)&&n>=1&&n<=10)entreeJour(j).rpe=n;sauverJournal();window.dispatchEvent(new Event("plan-data-changed"));}));
   configTabs(); configEtirementsNavigation(); afficherAujourdhui(); document.querySelectorAll('[data-hiit-enable]').forEach(b=>b.hidden=cfg?.hiitActive===true);
   window.addEventListener("plan-data-changed",()=>{clearTimeout(window.__aujT);window.__aujT=setTimeout(afficherAujourdhui,200);});
@@ -872,7 +868,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("hiitActive").addEventListener("change",majHiit);
   document.querySelectorAll("[data-hiit-log]").forEach(b=>b.addEventListener("click",()=>ouvrirHiitForm(ecrireDate(new Date()))));
   document.querySelectorAll("[data-hiit-enable]").forEach(b=>b.addEventListener("click",()=>{if(!$('hiitActive'))return;$('hiitActive').checked=true;majHiit();if(cfg){cfg.hiitActive=true;ecrire(CLE_REGLAGES,cfg);}else{$('reglages').open=true;$('reglages').scrollIntoView({behavior:'smooth'});}document.querySelectorAll('[data-hiit-enable]').forEach(x=>x.hidden=true);window.dispatchEvent(new Event('plan-data-changed'));}));
-  $("generer").addEventListener("click", generer);
+  $("generer").addEventListener("click",()=>{raisonRecalcul=cfg?"Nouveau calcul demandé.":"Premier calcul.";generer()}); $("recalcul-accepter").addEventListener("click",accepterRecalcul); $("recalcul-refuser").addEventListener("click",refuserRecalcul);
   $("prec").addEventListener("click", () => { semaineVue--; afficher(); });
   $("suiv").addEventListener("click", () => { semaineVue++; afficher(); });
   $("auj").addEventListener("click", () => { allerAujourdhui(); afficher(); });
@@ -1032,6 +1028,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (e.target.checked) data.fait = false;
       }
       sauverJournal();
+      if(e.target.matches(".seance-manquee")&&e.target.checked){raisonRecalcul="Séance manquée : pas de rattrapage, adaptations à vérifier.";generer();}
       // Le remplacement du DOM pendant l'activation native d'un label peut faire
       // perdre l'état visuel du contrôle sur Safari iOS. Enregistrer d'abord, repeindre
       // à la frame suivante, après la fin de l'activation native.
@@ -1216,15 +1213,15 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("error", event => {
     const out = $("message");
-    if (out && !out.textContent.includes("GEN-91")) { out.textContent = `Erreur APP-91 · v91 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("APP-91", event.error || event.message);
+    if (out && !out.textContent.includes("GEN-92")) { out.textContent = `Erreur APP-92 · v92 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("APP-92", event.error || event.message);
   });
   window.addEventListener("unhandledrejection", event => {
     const out = $("message");
-    if (out) { out.textContent = `Erreur ASYNC-91 · v91 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("ASYNC-91", event.reason);
+    if (out) { out.textContent = `Erreur ASYNC-92 · v92 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("ASYNC-92", event.reason);
   });
-  document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele").forEach(field => field.addEventListener("change", () => { if (cfg) generer(); }));
+  document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Échec SW :", err));
   }
