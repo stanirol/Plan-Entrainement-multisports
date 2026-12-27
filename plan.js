@@ -329,10 +329,12 @@ function appliquerTournois(plan, choixSem={}) {
   const result=plan;
   for(const semaine of result||[]){
     const cle=ecrireDate(semaine.date), choix=choixSem?.[cle]; if(!choix||typeof choix!=="object")continue;
-    for(const [jour,idx,type,label] of [["samedi",5,"tournoi_simple","Tournoi de badminton en simple"],["dimanche",6,"tournoi_double","Tournoi de badminton en double"]]){
-      if(!["simple","double"].includes(choix[jour]))continue;
+    for(const [jour,idx,format] of [["samedi",5,"simple"],["dimanche",6,"double"]]){
+      if(choix[jour]!==format)continue;
       const j=semaine.jours?.[idx]; if(!j)continue;
-      const duree=dureeTournoiMinutes(choix.durees?.[jour]); j.type=jour==="samedi"?"tournoi_simple":"tournoi_double";
+      const type=choix[jour]==="simple"?"tournoi_simple":"tournoi_double";
+      const label=choix[jour]==="simple"?"Tournoi de badminton en simple":"Tournoi de badminton en double";
+      const duree=dureeTournoiMinutes(choix.durees?.[jour]); j.type=type;
       j.exos=[etape(label,duree*60)]; j.dplus=0; j.tournoi=true; j.dureeTournoi=duree;
       j.cle=`${ecrireDate(j.date)}|${j.type}`;
     }
@@ -345,8 +347,8 @@ function compterIntensesSur7Jours(plan, dateCible, choixSem={}) {
   let compte=0;
   for(let n=0;n<7;n++){const d=ecrireDate(ajouterJours(debut,n));const j=jours.find(x=>ecrireDate(x.date)===d);if(!j)continue;
     const lundi=ecrireDate(ajouterJours(lireDate(d),-((lireDate(d).getDay()+6)%7))),o=choixSem?.[lundi]||{};
-    const index=(lireDate(d).getDay()+6)%7, tournoi=index===5?o.samedi:index===6?o.dimanche:null;
-    const type=tournoi? (index===5?"tournoi_simple":"tournoi_double"):j.type;
+    const index=(lireDate(d).getDay()+6)%7, tournoi=index===5&&o.samedi==="simple"?"simple":index===6&&o.dimanche==="double"?"double":null;
+    const type=tournoi? (tournoi==="simple"?"tournoi_simple":"tournoi_double"):j.type;
     if(INTENSES.includes(type)||["sortie_longue","enchainement","pliometrie","corde"].includes(type))compte++;
   }
   return compte;
