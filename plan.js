@@ -15,13 +15,15 @@ const TYPES = {
   cotes:         { nom: "⛰️ Côtes",             desc: "Montées répétées sur une pente régulière, retour en descente souple", effort: "7-8/10 en montée" },
   enchainement:  { nom: "🥾 Enchaînement trail", desc: "Veille de la sortie longue : habituer les jambes à courir fatiguées. Reste très facile.", effort: "3/10" },
   badminton:     { nom: "🏸 Badminton",          desc: "Match ou entraînement, échauffement inclus", effort: "compte comme une séance intense" },
+  tournoi_simple: { nom: "🏸 Tournoi de badminton — simple", desc: "Tournoi de badminton en simple. Adapte l’effort à ton état.", effort: "compte comme une séance très intense" },
+  tournoi_double: { nom: "🏸 Tournoi de badminton — double", desc: "Tournoi de badminton en double. Adapte l’effort à ton état.", effort: "compte comme une séance très intense" },
   natation:      { nom: "🏊 Natation",           desc: "Nage, technique et endurance", effort: "charge cardio modérée à soutenue" },
   hiit:          { nom: "⚡ HIIT",                desc: "Intervalles à haute intensité, en gardant une récupération suffisante.", effort: "HIIT · récupération nécessaire" },
   course:        { nom: "🎯 Jour de course",     desc: "C'est le grand jour, pars tranquillement !", effort: "" },
   repos:         { nom: "🛌 Repos",              desc: "Journée de récupération complète", effort: "" }
 };
 const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
-const INTENSES = ["badminton", "natation", "hiit", "fractionne", "seuil", "cotes", "course"];
+const INTENSES = ["badminton", "tournoi_simple", "tournoi_double", "natation", "hiit", "fractionne", "seuil", "cotes", "course"];
 
 const NIVEAUX = {
   debutant:      { endurance: 25, longue: 35, reps: 4, tours: 2, base: 8,  max: 1 },
@@ -321,6 +323,37 @@ function ajustement(journal) {
   return 1;
 }
 
+// Tournois : remplacement explicite des séances prévues, durée par défaut éditable.
+function dureeTournoiMinutes(valeur) { const n=Number(valeur); return Number.isInteger(n)&&n>=15&&n<=600?n:90; }
+function appliquerTournois(plan, choixSem={}) {
+  const result=plan;
+  for(const semaine of result||[]){
+    const cle=ecrireDate(semaine.date), choix=choixSem?.[cle]; if(!choix||typeof choix!=="object")continue;
+    for(const [jour,idx,type,label] of [["samedi",5,"tournoi_simple","Tournoi de badminton en simple"],["dimanche",6,"tournoi_double","Tournoi de badminton en double"]]){
+      if(!["simple","double"].includes(choix[jour]))continue;
+      const j=semaine.jours?.[idx]; if(!j)continue;
+      const duree=dureeTournoiMinutes(choix.durees?.[jour]); j.type=jour==="samedi"?"tournoi_simple":"tournoi_double";
+      j.exos=[etape(label,duree*60)]; j.dplus=0; j.tournoi=true; j.dureeTournoi=duree;
+      j.cle=`${ecrireDate(j.date)}|${j.type}`;
+    }
+  }
+  return result;
+}
+function compterIntensesSur7Jours(plan, dateCible, choixSem={}) {
+  const cible=String(dateCible).slice(0,10), fin=lireDate(cible), debut=ajouterJours(fin,-6);
+  const jours=(plan||[]).flatMap(s=>s.jours||[]);
+  let compte=0;
+  for(let n=0;n<7;n++){const d=ecrireDate(ajouterJours(debut,n));const j=jours.find(x=>ecrireDate(x.date)===d);if(!j)continue;
+    const lundi=ecrireDate(ajouterJours(lireDate(d),-((lireDate(d).getDay()+6)%7))),o=choixSem?.[lundi]||{};
+    const index=(lireDate(d).getDay()+6)%7, tournoi=index===5?o.samedi:index===6?o.dimanche:null;
+    const type=tournoi? (index===5?"tournoi_simple":"tournoi_double"):j.type;
+    if(INTENSES.includes(type)||["sortie_longue","enchainement","pliometrie","corde"].includes(type))compte++;
+  }
+  return compte;
+}
+function tournoiDepasseLimite(plan,date,choixSem={}) { return compterIntensesSur7Jours(plan,date,choixSem)>2; }
+function autoriserTournoi(plan,date,choixSem,confirmer=()=>false) { return !tournoiDepasseLimite(plan,date,choixSem)||confirmer(); }
+
 // ===== GÉNÉRATION DU PLAN =====
 // Les enregistrements sont conservés au format historique {date, zone, intensite, note}.
 function douleurSignaleePourJour(douleurs, date) {
@@ -423,7 +456,7 @@ function progressionTrail(semaine, total, cfg) {
   return { weeklyMinutes: Math.min(weeklyMinutes, longMinutes + weekdayCap * 3), longMinutes, dplus, weekdayCap, deload: semaine === 4 || semaine === 8 || (recovery && semaine === 1) };
 }
 
-function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false, seancesPreservees = {}, douleurs = {}) {
+function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, natSem = {}, natJoursSem = {}, hiitSem = {}, hiitJoursSem = {}, hiitHistorique = [], hiitProposalOnly = false, seancesPreservees = {}, douleurs = {}, tournoisSem = {}) {
   if (!cfg || !NIVEAUX[cfg.niveau]) throw new Error("Niveau de plan inconnu.");
   const materiel = Array.isArray(cfg.materiel) ? cfg.materiel : [];
   cfg = { semaines: 8, badminton: "aucun", natation: 0, hiit: 0, hiitActive: null, repos: 4, distance: "", course: "", denivele: 0, raceType: "route", goalDistanceKm: 0, echanges: [], ...cfg, materiel };
@@ -611,6 +644,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     }
     plan.push({ numero: s, date: lundi, allege: allege, affutage, badmintonConseil: false, frequenceCourseDemandee: cfg.frequenceCourse || "auto", frequenceCourseObtenue: jours.filter(j => TYPES_COURSE.includes(j.type)).length, estCourse: jours.some(j => j.type === "course"), badminton: badmintonPlanifie, natation, natationDemandee: natJoursExplicites === null ? natation : natJoursExplicites.length, hiitJours: hiitDays, hiitDemandee: explicit===null?requested:explicit.length, hiitDisponibles:eligible.map((v,i)=>v?i:-1).filter(i=>i>=0), trailCharge, jours });
   }
+  appliquerTournois(plan, tournoisSem);
   // Vérification finale de voisinage, notamment entre dimanche et lundi de deux semaines.
   const intensePourHIIT = new Set([...INTENSES, "sortie_longue", "enchainement", "pliometrie", "corde"]);
   const parDate = new Map();
@@ -643,9 +677,11 @@ function dernierePerf(journal, idExo, avant) {
   return null;
 }
 
+if (typeof globalThis !== "undefined") Object.assign(globalThis, { appliquerTournois, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi });
+
 if (typeof module !== "undefined") module.exports = {
   TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, objectifPour, hebdoRecentKm, progressionTrail,
   ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine,
   ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, snapshotLegacyPaces,
-  ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive
+  ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive, appliquerTournois, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi
 };
