@@ -179,6 +179,7 @@ function configSaine(source) {
     debut: typeof source.debut === "string" && /^\d{4}-\d{2}-\d{2}$/.test(source.debut) ? source.debut : "",
     trailMaxLongMinutes: Math.min(600,Math.max(60,Number(source.trailMaxLongMinutes)||240)), trailWeekdayCapMinutes:Math.min(90,Math.max(30,Number(source.trailWeekdayCapMinutes)||60)), trailRecovery:["normal","fatigue","sommeil","courbatures"].includes(source.trailRecovery)?source.trailRecovery:"normal",
     materiel: Array.isArray(source.materiel) ? source.materiel.filter(x => typeof x === "string") : ["velo", "rameur", "corde", "boite"],
+    fcMax: validerFCMax(source.fcMax),
     echanges: Array.isArray(source.echanges) ? source.echanges.filter(x => Array.isArray(x) && x.length === 2) : []
   };
 }
@@ -315,6 +316,7 @@ function htmlDureeReelle(j, data, prefix = "") {
   const prevu = courseAPied && Number.isInteger(Number(j.dplus)) && Number(j.dplus) > 0 ? Number(j.dplus) : null;
   return `<div class="duree-reelle"><label for="${prefix}duree-reelle-${date}">Durée réelle (min)</label><input id="${prefix}duree-reelle-${date}" class="duree-reelle-input" type="number" min="0" max="999" step="1" inputmode="numeric" data-date="${date}" value="${reelle == null ? "" : reelle}" placeholder="${estimee}" aria-label="Durée réelle en minutes">${reelle == null ? "" : `<span class="duree-reelle-affichee">Durée réelle : ${reelle} min</span>`}<button type="button" class="petit effacer-duree" data-date="${date}" ${reelle == null ? "disabled" : ""}>Effacer</button><label for="${prefix}distance-reelle-${date}">Kilométrage réalisé (km)</label><input id="${prefix}distance-reelle-${date}" class="distance-reelle-input" type="number" min="0" max="999.9" step="0.1" inputmode="decimal" data-date="${date}" value="${distance == null ? "" : distance}" aria-label="Kilométrage réalisé en kilomètres">${distance == null ? "" : `<span class="distance-reelle-affichee">${distance.toFixed(1).replace(".", ",")} km</span>`}<button type="button" class="petit effacer-distance" data-date="${date}" ${distance == null ? "disabled" : ""}>Effacer</button>${courseAPied ? `<label for="${prefix}dplus-reel-${date}">Dénivelé positif réel (m)</label><input id="${prefix}dplus-reel-${date}" class="dplus dplus-reel-input" type="number" min="0" max="9999" step="1" inputmode="numeric" data-date="${date}" value="${dplus == null ? "" : dplus}" aria-label="Dénivelé positif réel en mètres" aria-describedby="${prefix}aide-dplus-${date}">${prevu == null ? "" : `<span class="dplus-prevu">D+ prévu : ${prevu} m</span>`}${dplus == null ? "" : `<span class="dplus-affiche">D+ réel : ${dplus} m</span>`}<small class="aide-dplus" id="${prefix}aide-dplus-${date}">D+ : dénivelé positif cumulé, soit la somme des montées. Valeur réelle optionnelle, entière, de 0 à 9 999 m.</small><button type="button" class="petit effacer-dplus" data-date="${date}" ${dplus == null ? "disabled" : ""}>Effacer</button>` : ""}</div>`;
 }
+function htmlZonesFC() { const fc=validerFCMax(cfg?.fcMax); if(!fc)return `<p class="aide-sport fc-zones">Zones d’effort indisponibles : saisis une FC max mesurée dans « Mes réglages ». Aucune valeur n’est estimée. Adapte l’effort et consulte un professionnel qualifié en cas de douleur persistante, aggravée ou inhabituelle.</p>`; return `<details class="fc-zones"><summary>Zones d’effort indicatives · FC max ${fc} bpm</summary><p>Repères en pourcentage de la FC max saisie; ce ne sont pas des objectifs obligatoires. Adapte l’effort à tes sensations.</p><ul>${zonesFCMax(fc).map(z=>`<li><strong>${z.nom} (${z.pourcentage})</strong> : ${z.minBpm}–${z.maxBpm} bpm</li>`).join("")}</ul><small>Ces repères ne constituent pas un avis médical. Consulte un professionnel qualifié en cas de douleur persistante, aggravée ou inhabituelle.</small></details>`; }
 function htmlJour(j, semaine) {
   const info = TYPES[j.type], data = statutJour(j);
   const total = j.exos.reduce((t, e) => t + e.duree, 0);
@@ -322,6 +324,7 @@ function htmlJour(j, semaine) {
   const allure = conseilAllure(j.type, date);
   let d = avertissementDouleurHTML(date, j.douleurAdapter || j.douleurRepetee) + `<p><em>${info.desc}</em>${info.effort ? `<br><span class="gris">Effort : ${info.effort}</span>` : ""}</p>`;
   if (j.douleurSignalee && j.seanceVerrouillee) d += `<p class="alerte-douleur vigilance"><strong>Séance conservée (verrouillée) : le signalement de douleur ne la reprogramme ni ne l’allège automatiquement.</strong> Adapte l’effort selon ton état; demande conseil à un professionnel qualifié si la douleur persiste, s’aggrave ou si des signes inhabituels apparaissent. L’adaptation automatique des séances futures est une règle logicielle heuristique, pas une validation médicale.</p>`;
+  if (["endurance","fractionne","seuil","sortie_longue","cotes","enchainement","badminton","tournoi_simple","tournoi_double","natation","velo","rameur"].includes(j.type)) d += htmlZonesFC();
   if (j.type === "hiit") d += window.HIIT?.plannedCardHtml?.(hiitData,j) || `<article class="hiit-card"><strong>⚡ Séance HIIT validée</strong><p>Durée et cibles visibles dans le catalogue HIIT.</p></article>`;
   if (allure) d += `<p class="perf">${esc(allure)}</p>`;
   if (TYPES_COURSE_A_PIED.has(j.type) && Number.isInteger(Number(j.dplus)) && Number(j.dplus) > 0)
@@ -402,8 +405,8 @@ function bilan(s) {
 function htmlBadminton(s) {
   const cle=ecrireDate(s.date),actuel=s.badminton,o=tournoisSem[cle]||{};
   const opt=(v,t,sel)=>`<option value="${v}" ${sel===v?"selected":""}>${t}</option>`;
-  const jour=(nom,label,choix,format)=>`<div class="tournoi-jour"><label>${label}<select class="tournoi-choix" data-lundi="${cle}" data-jour="${nom}">${opt("aucun","Séance planifiée",choix)}${format==="simple"?opt("simple","Tournoi simple",choix):opt("double","Tournoi double",choix)}</select></label><label>Durée du tournoi (min)<input class="tournoi-duree" data-lundi="${cle}" data-jour="${nom}" type="number" min="15" max="600" step="5" value="${Number.isInteger(Number(o.durees?.[nom]))?o.durees[nom]:90}" aria-label="Durée du tournoi ${label.toLowerCase()} en minutes"></label></div>`;
-  return `<label class="bad-semaine-wrap">🏸 Badminton cette semaine<select class="bad-semaine" data-lundi="${cle}">${opt("aucun","Aucun",actuel)}${opt("mardi","Mardi",actuel)}${opt("jeudi","Jeudi",actuel)}${opt("deux","Mardi et jeudi",actuel)}</select></label><fieldset class="tournois-weekend"><legend>Tournois de badminton — remplacent la séance du jour</legend>${jour("samedi","Samedi",o.samedi||"aucun","simple")}${jour("dimanche","Dimanche",o.dimanche||"aucun","double")}<small>Choix indépendants. Un tournoi remplace toute séance prévue ce jour-là, y compris la sortie longue du dimanche. Durée initiale : 90 min, modifiable.</small></fieldset>`;
+  const jour=(nom,label,choix)=>{const date=validerDateTournoi(o.dates?.[nom],nom,cle)?o.dates[nom]:dateTournoiDefaut(cle,nom);return `<div class="tournoi-jour"><label>${label}<select class="tournoi-choix" data-lundi="${cle}" data-jour="${nom}">${opt("aucun","Séance planifiée",choix)}${nom==="samedi"?opt("simple","Tournoi simple",choix):opt("double","Tournoi double",choix)}</select></label><label>Date réelle<input class="tournoi-date" data-lundi="${cle}" data-jour="${nom}" type="date" value="${date}" aria-label="Date réelle du tournoi ${label.toLowerCase()}"></label><label>Durée du tournoi (min)<input class="tournoi-duree" data-lundi="${cle}" data-jour="${nom}" type="number" min="15" max="600" step="5" value="${Number.isInteger(Number(o.durees?.[nom]))?o.durees[nom]:90}" aria-label="Durée du tournoi ${label.toLowerCase()} en minutes"></label></div>`;};
+  return `<label class="bad-semaine-wrap">🏸 Badminton cette semaine<select class="bad-semaine" data-lundi="${cle}">${opt("aucun","Aucun",actuel)}${opt("mardi","Mardi",actuel)}${opt("jeudi","Jeudi",actuel)}${opt("deux","Mardi et jeudi",actuel)}</select></label><fieldset class="tournois-weekend"><legend>Tournois de badminton — remplacent la séance du jour</legend>${jour("samedi","Samedi · simple",o.samedi||"aucun")}${jour("dimanche","Dimanche · double",o.dimanche||"aucun")}<small>Choix indépendants. Un tournoi remplace toute séance prévue ce jour-là, y compris la sortie longue du dimanche. Durée initiale : 90 min, modifiable.</small></fieldset>`;
 }
 
 function htmlNatation(s) {
@@ -557,6 +560,7 @@ function appliquerReglages(r) {
   $("trailMaxLongMinutes").value=String(r.trailMaxLongMinutes||240);$("trailWeekdayCapMinutes").value=String(r.trailWeekdayCapMinutes||60);if($("trailRecovery"))$("trailRecovery").value=r.trailRecovery||"normal";
   if ($("raceType")) $("raceType").value = r.raceType === "trail" ? "trail" : "route";
   majDplusCourse();
+  if ($("fcMax")) $("fcMax").value = validerFCMax(r.fcMax) ?? "";
   if ($("frequenceCourse")) $("frequenceCourse").value = r.frequenceCourse || "4";
   majBadminton();
   $("natationActive").checked = r.natationActive === true || (r.natationActive == null && (Number(r.natation) > 0 || Object.values(natSem).some(n => Number(n) > 0)));
@@ -619,13 +623,14 @@ function generer() {
   if (obj?.trail) avis.push(r.denivele > 0 ? "Trail : le D+ saisi sera utilisé comme repère de progression. Prépare montées, descentes et marche active; ce repère est un choix de coaching, pas une norme scientifique." : "D+ non renseigné : aucune cible de dénivelé ne sera prescrite. Saisis le D+ de course pour obtenir des repères de montée; ce sont des choix de coaching, pas une norme scientifique.");
   $("semaines").value=cal.semaines; const debut=ecrireDate(cal.debut);
   const memeRepartition=cfg&&["niveau","badminton","natationActive","hiitActive","hiit","repos","distance","frequenceCourse","goalDistanceKm","raceType","denivele","trailMaxLongMinutes","trailWeekdayCapMinutes","trailRecovery"].every(k=>String(cfg[k])===r[k])&&cfg.debut===debut;
+  r.fcMax = $("fcMax").value===""?null:validerFCMax(Number($("fcMax").value)); if($("fcMax").value!==""&&r.fcMax===null){$("message").textContent="Saisis une FC max entière comprise entre 80 et 240 bpm, ou laisse le champ vide.";$("fcMax").focus();return;}
   const proposedCfg={...r,semaines:cal.semaines,repos:Number(r.repos),debut,materiel:[...document.querySelectorAll("[name=materiel]:checked")].map(c=>c.value),echanges:memeRepartition?cfg.echanges||[]:[]};
   recalculEnAttente={cfg:proposedCfg,avis,reason:raisonRecalcul||(cfg?"Réglages modifiés : vérifie avant remplacement.":"Premier plan : vérifie séances et repères.")}; afficherApercuRecalcul();
   } catch (err) {
     console.error("Erreur lors de la génération du plan.");
     const code = "GEN-99";
     const message = $("message");
-    if (message) { message.textContent = `Erreur ${code} · v99 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+    if (message) { message.textContent = `Erreur ${code} · v100 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
   } finally {
     boutonGenerer?.removeAttribute("aria-busy");
   }
@@ -1053,6 +1058,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       tournoisSem[cle]=proposee;ecrire(CLE_TOURNOIS,tournoisSem);afficher();
     }
+    if(e.target.matches(".tournoi-date")){const cle=e.target.dataset.lundi,jour=e.target.dataset.jour,date=e.target.value;if(!validerDateTournoi(date,jour,cle)){afficher();return;}const o=tournoisSem[cle]||{};tournoisSem[cle]={...o,dates:{...(o.dates||{}),[jour]:date}};ecrire(CLE_TOURNOIS,tournoisSem);afficher();return;}
     if (e.target.matches(".tournoi-duree")) {
       const cle=e.target.dataset.lundi,jour=e.target.dataset.jour,n=Number(e.target.value);
       if(Number.isInteger(n)&&n>=15&&n<=600){const o=tournoisSem[cle]||{};tournoisSem[cle]={...o,durees:{...(o.durees||{}),[jour]:n}};ecrire(CLE_TOURNOIS,tournoisSem);afficher();}
@@ -1230,15 +1236,16 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("error", event => {
     const out = $("message");
-    if (out && !out.textContent.includes("GEN-99")) { out.textContent = `Erreur APP-99 · v99 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    if (out && !out.textContent.includes("GEN-99")) { out.textContent = `Erreur APP-99 · v100 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
     console.error("APP-99");
   });
   window.addEventListener("unhandledrejection", event => {
     const out = $("message");
-    if (out) { out.textContent = `Erreur ASYNC-99 · v99 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    if (out) { out.textContent = `Erreur ASYNC-99 · v100 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
     console.error("ASYNC-99");
   });
   document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));
+  $("fcMax")?.addEventListener("change",()=>{const v=$("fcMax").value===""?null:validerFCMax(Number($("fcMax").value));if($("fcMax").value!==""&&v===null){$("message").textContent="Saisis une FC max entière comprise entre 80 et 240 bpm, ou laisse le champ vide.";$("fcMax").focus();return;}if(cfg){cfg={...cfg,fcMax:v};ecrire(CLE_REGLAGES,cfg);flush();afficher();}window.dispatchEvent(new Event("plan-data-changed"));});
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").then(reg => {
       // Vérifie le script du worker à l’ouverture et au retour au premier plan.

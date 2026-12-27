@@ -1,0 +1,16 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),P=require("../plan.js"),root=path.resolve(__dirname,"..");
+const monday="2026-01-05";
+assert.equal(P.validerDateTournoi("2026-01-10","samedi",monday),true);
+assert.equal(P.validerDateTournoi("2026-01-11","dimanche",monday),true);
+assert.equal(P.validerDateTournoi("2026-01-09","samedi",monday),false);
+assert.equal(P.validerDateTournoi("2026-01-17","samedi",monday),false);
+assert.equal(P.validerDateTournoi("2026-02-30","samedi",monday),false);
+const week={date:P.lireDate(monday),jours:Array.from({length:7},(_,i)=>({date:P.ajouterJours(P.lireDate(monday),i),type:"repos",exos:[]}))};
+P.appliquerTournois([week],{[monday]:{samedi:"simple",dimanche:"double",dates:{samedi:"2026-01-10",dimanche:"2026-01-11"}}});
+assert.equal(week.jours[5].type,"tournoi_simple");assert.equal(week.jours[6].type,"tournoi_double");
+assert.equal(P.validerFCMax(80),80);assert.equal(P.validerFCMax(240),240);for(const x of [79,241,100.5,"",null,"xyz"])assert.equal(P.validerFCMax(x),null);
+const zones=P.zonesFCMax(200);assert.equal(zones.length,5);assert.deepEqual(zones.map(z=>[z.minBpm,z.maxBpm]),[[100,120],[120,140],[140,160],[160,180],[180,200]]);assert.deepEqual(P.zonesFCMax(null),[]);
+const app=fs.readFileSync(path.join(root,"app.js"),"utf8"),html=fs.readFileSync(path.join(root,"index.html"),"utf8"),headers=fs.readFileSync(path.join(root,"_headers"),"utf8");
+assert.match(html,/id="fcMax"/);assert.match(app,/CLE_REGLAGES,cfg/);assert.match(app,/tournoi-date/);assert.match(app,/htmlZonesFC/);assert.match(html,/données de santé|données, y compris celles de santé/i);assert.match(headers,/connect-src 'self'/);assert.match(html,/connect-src 'self'/);
+console.log("PASS regression-v100: dates réelles bornées au samedi/dimanche et à la semaine, rendu tournoi, FC max bornée/localisée, calcul des 5 zones et précautions d’usage.");

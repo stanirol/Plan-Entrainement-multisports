@@ -323,6 +323,24 @@ function ajustement(journal) {
   return 1;
 }
 
+// Dates de tournoi : date réelle valide, dans la semaine lundi-dimanche et le bon jour.
+function validerDateTournoi(valeur, jour, lundi) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(valeur||"")) || !["samedi","dimanche"].includes(jour)) return false;
+  const d=lireDate(valeur), attendu=jour==="samedi"?5:6;
+  if (ecrireDate(d)!==valeur || indexJour(d)!==attendu) return false;
+  return ecrireDate(lundiDe(d))===String(lundi).slice(0,10);
+}
+function dateTournoiDefaut(lundi, jour) { return ecrireDate(ajouterJours(lireDate(lundi),jour==="samedi"?5:6)); }
+// Repères indicatifs par bandes de pourcentage de FC max (arrondis au bpm).
+function validerFCMax(v) { const n=Number(v); return Number.isInteger(n)&&n>=80&&n<=240?n:null; }
+function zonesFCMax(fc) { const n=validerFCMax(fc); if(!n)return []; return [
+  {nom:"Très facile",pourcentage:"50–60 %",minBpm:Math.round(n*.50),maxBpm:Math.round(n*.60)},
+  {nom:"Facile",pourcentage:"60–70 %",minBpm:Math.round(n*.60),maxBpm:Math.round(n*.70)},
+  {nom:"Modérée",pourcentage:"70–80 %",minBpm:Math.round(n*.70),maxBpm:Math.round(n*.80)},
+  {nom:"Soutenue",pourcentage:"80–90 %",minBpm:Math.round(n*.80),maxBpm:Math.round(n*.90)},
+  {nom:"Très soutenue",pourcentage:"90–100 %",minBpm:Math.round(n*.90),maxBpm:n}
+]; }
+
 // Tournois : remplacement explicite des séances prévues, durée par défaut éditable.
 function dureeTournoiMinutes(valeur) { const n=Number(valeur); return Number.isInteger(n)&&n>=15&&n<=600?n:90; }
 function appliquerTournois(plan, choixSem={}) {
@@ -331,9 +349,10 @@ function appliquerTournois(plan, choixSem={}) {
     const cle=ecrireDate(semaine.date), choix=choixSem?.[cle]; if(!choix||typeof choix!=="object")continue;
     for(const [jour,idx,format] of [["samedi",5,"simple"],["dimanche",6,"double"]]){
       if(choix[jour]!==format)continue;
-      const j=semaine.jours?.[idx]; if(!j)continue;
-      const type=choix[jour]==="simple"?"tournoi_simple":"tournoi_double";
-      const label=choix[jour]==="simple"?"Tournoi de badminton en simple":"Tournoi de badminton en double";
+      const date=validerDateTournoi(choix.dates?.[jour],jour,cle)?choix.dates[jour]:dateTournoiDefaut(cle,jour);
+      const j=semaine.jours?.find(x=>ecrireDate(x.date)===date) || semaine.jours?.[idx]; if(!j)continue;
+      const type=jour==="samedi"?"tournoi_simple":"tournoi_double";
+      const label=format==="simple"?"Tournoi de badminton en simple":"Tournoi de badminton en double";
       const duree=dureeTournoiMinutes(choix.durees?.[jour]); j.type=type;
       j.exos=[etape(label,duree*60)]; j.dplus=0; j.tournoi=true; j.dureeTournoi=duree;
       j.cle=`${ecrireDate(j.date)}|${j.type}`;
@@ -347,7 +366,7 @@ function compterIntensesSur7Jours(plan, dateCible, choixSem={}) {
   let compte=0;
   for(let n=0;n<7;n++){const d=ecrireDate(ajouterJours(debut,n));const j=jours.find(x=>ecrireDate(x.date)===d);if(!j)continue;
     const lundi=ecrireDate(ajouterJours(lireDate(d),-((lireDate(d).getDay()+6)%7))),o=choixSem?.[lundi]||{};
-    const index=(lireDate(d).getDay()+6)%7, tournoi=index===5&&o.samedi==="simple"?"simple":index===6&&o.dimanche==="double"?"double":null;
+    const index=(lireDate(d).getDay()+6)%7, jour=index===5?"samedi":index===6?"dimanche":null, format=jour==="samedi"?"simple":"double", tournoi=jour&&o[jour]===format&&validerDateTournoi(o.dates?.[jour]||dateTournoiDefaut(lundi,jour),jour,lundi)?format:null;
     const type=tournoi? (tournoi==="simple"?"tournoi_simple":"tournoi_double"):j.type;
     if(INTENSES.includes(type)||["sortie_longue","enchainement","pliometrie","corde"].includes(type))compte++;
   }
@@ -679,11 +698,11 @@ function dernierePerf(journal, idExo, avant) {
   return null;
 }
 
-if (typeof globalThis !== "undefined") Object.assign(globalThis, { appliquerTournois, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi });
+if (typeof globalThis !== "undefined") Object.assign(globalThis, { validerDateTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi });
 
 if (typeof module !== "undefined") module.exports = {
   TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, objectifPour, hebdoRecentKm, progressionTrail,
   ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine,
   ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, snapshotLegacyPaces,
-  ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive, appliquerTournois, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi
+  ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive, validerDateTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi
 };
