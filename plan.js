@@ -352,6 +352,14 @@ function zonesFCMax(fc) { const n=validerFCMax(fc); if(!n)return []; return [
   {nom:"Très soutenue",pourcentage:"90–100 %",minBpm:Math.round(n*.90),maxBpm:n}
 ]; }
 
+// Annulation d’un tournoi : même transformation pour le réglage hebdomadaire et la carte Aujourd’hui.
+function sansTournoi(choix={}, jour) {
+  if (!choix || typeof choix !== "object" || !["samedi", "dimanche"].includes(jour)) return choix;
+  const dates = { ...(choix.dates || {}) };
+  delete dates[jour];
+  return { ...choix, [jour]: "aucun", dates };
+}
+
 // Tournois : remplacement explicite des séances prévues, durée par défaut éditable.
 function dureeTournoiMinutes(valeur) { const n=Number(valeur); return Number.isInteger(n)&&n>=15&&n<=600?n:90; }
 function appliquerTournois(plan, choixSem={}) {
@@ -709,11 +717,11 @@ function dernierePerf(journal, idExo, avant) {
   return null;
 }
 
-if (typeof globalThis !== "undefined") Object.assign(globalThis, { validerDateTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi });
+if (typeof globalThis !== "undefined") Object.assign(globalThis, { validerDateTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, sansTournoi, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi });
 
 if (typeof module !== "undefined") module.exports = {
   TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, objectifPour, hebdoRecentKm, progressionTrail,
   ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine,
   ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, snapshotLegacyPaces,
-  ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive, validerDateTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi
+  ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive, validerDateTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, sansTournoi, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi
 };
