@@ -407,7 +407,7 @@ function bilan(s) {
 function htmlBadminton(s) {
   const cle=ecrireDate(s.date),actuel=s.badminton,o=tournoisSem[cle]||{};
   const opt=(v,t,sel)=>`<option value="${v}" ${sel===v?"selected":""}>${t}</option>`;
-  const jour=(nom,label,choix)=>{const date=datesTournoisBrouillon[cle]?.[nom]??(validerDateTournoi(o.dates?.[nom],nom,cle)?o.dates[nom]:dateTournoiDefaut(cle,nom));return `<div class="tournoi-jour"><label>${label}<select class="tournoi-choix" data-lundi="${cle}" data-jour="${nom}">${opt("aucun","Séance planifiée",choix)}${nom==="samedi"?opt("simple","Tournoi simple",choix):opt("double","Tournoi double",choix)}</select></label><label>Date réelle<input class="tournoi-date" data-lundi="${cle}" data-jour="${nom}" type="date" value="${date}" aria-label="Date réelle du tournoi ${label.toLowerCase()}"></label><label>Durée du tournoi (min)<input class="tournoi-duree" data-lundi="${cle}" data-jour="${nom}" type="number" min="15" max="600" step="5" value="${Number.isInteger(Number(o.durees?.[nom]))?o.durees[nom]:90}" aria-label="Durée du tournoi ${label.toLowerCase()} en minutes"></label></div>`;};
+  const jour=(nom,label,choix)=>{const date=datesTournoisBrouillon[cle]?.[nom]??(validerDateTournoi(o.dates?.[nom],nom,cle)?o.dates[nom]:dateTournoiDefaut(cle,nom));return `<div class="tournoi-jour"><label>${label}<select class="tournoi-choix" data-lundi="${cle}" data-jour="${nom}">${opt("aucun","Aucun — séance planifiée",choix)}${nom==="samedi"?opt("simple","Tournoi simple",choix):opt("double","Tournoi double",choix)}</select></label><label>Date réelle<input class="tournoi-date" data-lundi="${cle}" data-jour="${nom}" type="date" value="${date}" aria-label="Date réelle du tournoi ${label.toLowerCase()}"></label><label>Durée du tournoi (min)<input class="tournoi-duree" data-lundi="${cle}" data-jour="${nom}" type="number" min="15" max="600" step="5" value="${Number.isInteger(Number(o.durees?.[nom]))?o.durees[nom]:90}" aria-label="Durée du tournoi ${label.toLowerCase()} en minutes"></label></div>`;};
   return `<label class="bad-semaine-wrap">🏸 Badminton cette semaine<select class="bad-semaine" data-lundi="${cle}">${opt("aucun","Aucun",actuel)}${opt("mardi","Mardi",actuel)}${opt("jeudi","Jeudi",actuel)}${opt("deux","Mardi et jeudi",actuel)}</select></label><fieldset class="tournois-weekend"><legend>Tournois de badminton — remplacent la séance du jour</legend>${jour("samedi","Samedi · simple",o.samedi||"aucun")}${jour("dimanche","Dimanche · double",o.dimanche||"aucun")}<small>Choix indépendants. Un tournoi remplace toute séance prévue ce jour-là, y compris la sortie longue du dimanche. Durée initiale : 90 min, modifiable. Les dates modifiées s’appliquent après enregistrement.</small><button type="button" class="petit enregistrer-tournois" data-lundi="${cle}">Enregistrer</button><small class="tournoi-date-retour" role="status" aria-live="polite">${retoursDatesTournois.has(cle)?"Dates des tournois enregistrées.":""}</small></fieldset>`;
 }
 
@@ -632,7 +632,7 @@ function generer() {
     console.error("Erreur lors de la génération du plan.");
     const code = "GEN-99";
     const message = $("message");
-    if (message) { message.textContent = `Erreur ${code} · v101 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+    if (message) { message.textContent = `Erreur ${code} · v102 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
   } finally {
     boutonGenerer?.removeAttribute("aria-busy");
   }
@@ -1018,15 +1018,16 @@ document.addEventListener("DOMContentLoaded", () => {
     for(const jour of ["samedi","dimanche"]){
       const choix=tournoisSem[cle]?.[jour]||"aucun",input=fieldset.querySelector(`.tournoi-date[data-jour="${jour}"]`),date=input?.value||"";
       if(choix!=="aucun"&&!validerDateTournoi(date,jour,cle)){
-        input?.setCustomValidity(`Choisis une date de ${jour} dans la semaine du tournoi.`); input?.reportValidity();
-        const retour=fieldset.querySelector(".tournoi-date-retour");if(retour)retour.textContent="Date invalide : vérifie le jour et la semaine avant d’enregistrer.";
+        input?.setCustomValidity(`La date choisie doit être un ${jour} compris dans la semaine sélectionnée.`); input?.reportValidity();
+        const retour=fieldset.querySelector(".tournoi-date-retour");if(retour)retour.textContent="Date invalide : choisis un samedi ou un dimanche compris dans la semaine affichée.";
         return;
       }
       input?.setCustomValidity("");
       if(validerDateTournoi(date,jour,cle))valeurs[jour]=date;
     }
-    const ancien=tournoisSem[cle]||{};
-    tournoisSem[cle]={...ancien,dates:{...(ancien.dates||{}),...valeurs}};
+    const ancien=tournoisSem[cle]||{},dates={...(ancien.dates||{})};
+    for(const jour of ["samedi","dimanche"]){if((tournoisSem[cle]?.[jour]||"aucun")==="aucun")delete dates[jour];else if(valeurs[jour])dates[jour]=valeurs[jour];}
+    tournoisSem[cle]={...ancien,dates};
     delete datesTournoisBrouillon[cle];ecrire(CLE_TOURNOIS,tournoisSem);retoursDatesTournois.add(cle);afficher();
   });
 
@@ -1077,6 +1078,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const aTester={...tournoisSem,[cle]:proposee};
         if(!autoriserTournoi(plan,ecrireDate(ajouterJours(lireDate(cle),jour==="samedi"?5:6)),aTester,()=>window.confirm("Cette semaine glissante dépasserait deux séances très intenses (tournois inclus). Veux-tu quand même ajouter ce tournoi ?"))){afficher();return;}
       }
+      if(e.target.value==="aucun"){const dates={...(proposee.dates||{})};delete dates[jour];proposee.dates=dates;if(datesTournoisBrouillon[cle])delete datesTournoisBrouillon[cle][jour];}
       tournoisSem[cle]=proposee;ecrire(CLE_TOURNOIS,tournoisSem);afficher();
     }
     if(e.target.matches(".tournoi-date")){const cle=e.target.dataset.lundi,jour=e.target.dataset.jour;((datesTournoisBrouillon[cle]??={})[jour]=e.target.value);retoursDatesTournois.delete(cle);const retour=e.target.closest(".tournois-weekend")?.querySelector(".tournoi-date-retour");if(retour)retour.textContent="Modifications non enregistrées.";return;}
@@ -1257,12 +1259,12 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("error", event => {
     const out = $("message");
-    if (out && !out.textContent.includes("GEN-99")) { out.textContent = `Erreur APP-99 · v101 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    if (out && !out.textContent.includes("GEN-99")) { out.textContent = `Erreur APP-99 · v102 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
     console.error("APP-99");
   });
   window.addEventListener("unhandledrejection", event => {
     const out = $("message");
-    if (out) { out.textContent = `Erreur ASYNC-99 · v101 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    if (out) { out.textContent = `Erreur ASYNC-99 · v102 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
     console.error("ASYNC-99");
   });
   document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));

@@ -323,12 +323,23 @@ function ajustement(journal) {
   return 1;
 }
 
+// Les champs type=date fournissent YYYY-MM-DD sans fuseau horaire. Construire
+// la date avec les composants locaux (jamais new Date("YYYY-MM-DD"), interprété UTC).
+function dateLocaleISO(valeur) {
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(valeur||""));
+  if(!m)return null;
+  const annee=Number(m[1]),mois=Number(m[2]),jour=Number(m[3]);
+  const d=new Date(annee,mois-1,jour,12,0,0,0);
+  return d.getFullYear()===annee&&d.getMonth()===mois-1&&d.getDate()===jour?d:null;
+}
 // Dates de tournoi : date réelle valide, dans la semaine lundi-dimanche et le bon jour.
 function validerDateTournoi(valeur, jour, lundi) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(valeur||"")) || !["samedi","dimanche"].includes(jour)) return false;
-  const d=lireDate(valeur), attendu=jour==="samedi"?5:6;
-  if (ecrireDate(d)!==valeur || indexJour(d)!==attendu) return false;
-  return ecrireDate(lundiDe(d))===String(lundi).slice(0,10);
+  if(!["samedi","dimanche"].includes(jour))return false;
+  const d=dateLocaleISO(valeur),debut=dateLocaleISO(String(lundi||"").slice(0,10));
+  if(!d||!debut)return false;
+  const jourAttendu=jour==="samedi"?6:0;
+  if(d.getDay()!==jourAttendu)return false;
+  return ecrireDate(lundiDe(d))===ecrireDate(debut);
 }
 function dateTournoiDefaut(lundi, jour) { return ecrireDate(ajouterJours(lireDate(lundi),jour==="samedi"?5:6)); }
 // Repères indicatifs par bandes de pourcentage de FC max (arrondis au bpm).
