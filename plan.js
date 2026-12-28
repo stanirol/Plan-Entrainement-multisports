@@ -332,17 +332,10 @@ function dateLocaleISO(valeur) {
   const d=new Date(annee,mois-1,jour,12,0,0,0);
   return d.getFullYear()===annee&&d.getMonth()===mois-1&&d.getDate()===jour?d:null;
 }
-// Dates et options de tournoi : date réelle valide, dans la semaine lundi-dimanche et le bon jour.
-function validerChoixTournoi(jour, choix) { return ["samedi","dimanche"].includes(jour) && [jour==="samedi"?"simple":"double","forfait"].includes(choix); }
-function validerDateTournoi(valeur, jour, lundi) {
-  if(!["samedi","dimanche"].includes(jour))return false;
-  const d=dateLocaleISO(valeur),debut=dateLocaleISO(String(lundi||"").slice(0,10));
-  if(!d||!debut)return false;
-  const jourAttendu=jour==="samedi"?6:0;
-  if(d.getDay()!==jourAttendu)return false;
-  return ecrireDate(lundiDe(d))===ecrireDate(debut);
-}
-function dateTournoiDefaut(lundi, jour) { return ecrireDate(ajouterJours(lireDate(lundi),jour==="samedi"?5:6)); }
+// Un tournoi est enregistré par date réelle, quel que soit le jour de semaine.
+function validerDateTournoi(valeur) { return !!dateLocaleISO(valeur); }
+function validerChoixTournoi(choix) { return ["simple", "double"].includes(choix); }
+function dateTournoiDefaut(lundi) { return ecrireDate(dateLocaleISO(String(lundi||"").slice(0,10)) || lireDate(lundi)); }
 // Repères indicatifs par bandes de pourcentage de FC max (arrondis au bpm).
 function validerFCMax(v) { const n=Number(v); return Number.isInteger(n)&&n>=80&&n<=240?n:null; }
 function zonesFCMax(fc) { const n=validerFCMax(fc); if(!n)return []; return [
@@ -353,47 +346,23 @@ function zonesFCMax(fc) { const n=validerFCMax(fc); if(!n)return []; return [
   {nom:"Très soutenue",pourcentage:"90–100 %",minBpm:Math.round(n*.90),maxBpm:n}
 ]; }
 
-// Annulation d’un tournoi : même transformation pour le réglage hebdomadaire et la carte Aujourd’hui.
-function sansTournoi(choix={}, jour) {
-  if (!choix || typeof choix !== "object" || !["samedi", "dimanche"].includes(jour)) return choix;
-  const dates = { ...(choix.dates || {}) };
-  delete dates[jour];
-  return { ...choix, [jour]: "forfait", dates };
-}
-
-// Tournois : remplacement explicite des séances prévues, durée par défaut éditable.
-function dureeTournoiMinutes(valeur) { const n=Number(valeur); return Number.isInteger(n)&&n>=15&&n<=600?n:150; }
+// Annuler retire l'enregistrement daté et permet au générateur de rétablir la séance prévue.
+function sansTournoi(choix={}, date) { const resultat={...(choix||{})};if(typeof date==="string")delete resultat[date];return resultat; }
+function dureeTournoiMinutes(valeur) { const n=Number(valeur);return Number.isInteger(n)&&n>=15&&n<=600?n:150; }
 function appliquerTournois(plan, choixSem={}) {
-  const result=plan;
-  for(const semaine of result||[]){
-    const cle=ecrireDate(semaine.date), choix=choixSem?.[cle]; if(!choix||typeof choix!=="object")continue;
-    for(const [jour,idx,format] of [["samedi",5,"simple"],["dimanche",6,"double"]]){
-      if(choix[jour]!==format)continue;
-      const date=validerDateTournoi(choix.dates?.[jour],jour,cle)?choix.dates[jour]:dateTournoiDefaut(cle,jour);
-      const j=semaine.jours?.find(x=>ecrireDate(x.date)===date) || semaine.jours?.[idx]; if(!j)continue;
-      const type=jour==="samedi"?"tournoi_simple":"tournoi_double";
-      const label=format==="simple"?"Tournoi de badminton en simple":"Tournoi de badminton en double";
-      const duree=dureeTournoiMinutes(choix.durees?.[jour]); j.type=type;
-      j.exos=[etape(label,duree*60)]; j.dplus=0; j.tournoi=true; j.dureeTournoi=duree;
-      j.cle=`${ecrireDate(j.date)}|${j.type}`;
-    }
-  }
-  return result;
+  for(const semaine of plan||[])for(const [date,choix] of Object.entries(choixSem||{})){
+    if(!validerDateTournoi(date)||!choix||typeof choix!=="object"||!validerChoixTournoi(choix.type))continue;
+    const j=semaine.jours?.find(x=>ecrireDate(x.date)===date);if(!j||j.seanceVerrouillee)continue;
+    const type=choix.type==="simple"?"tournoi_simple":"tournoi_double",label=choix.type==="simple"?"Tournoi de badminton en simple":"Tournoi de badminton en double",duree=dureeTournoiMinutes(choix.duree);
+    j.type=type;j.exos=[etape(label,duree*60)];j.dplus=0;j.tournoi=true;j.dureeTournoi=duree;j.cle=`${date}|${type}`;
+  }return plan;
 }
-function compterIntensesSur7Jours(plan, dateCible, choixSem={}) {
-  const cible=String(dateCible).slice(0,10), fin=lireDate(cible), debut=ajouterJours(fin,-6);
-  const jours=(plan||[]).flatMap(s=>s.jours||[]);
-  let compte=0;
-  for(let n=0;n<7;n++){const d=ecrireDate(ajouterJours(debut,n));const j=jours.find(x=>ecrireDate(x.date)===d);if(!j)continue;
-    const lundi=ecrireDate(ajouterJours(lireDate(d),-((lireDate(d).getDay()+6)%7))),o=choixSem?.[lundi]||{};
-    const index=(lireDate(d).getDay()+6)%7, jour=index===5?"samedi":index===6?"dimanche":null, format=jour==="samedi"?"simple":"double", tournoi=jour&&o[jour]===format&&validerDateTournoi(o.dates?.[jour]||dateTournoiDefaut(lundi,jour),jour,lundi)?format:null;
-    const type=tournoi? (tournoi==="simple"?"tournoi_simple":"tournoi_double"):j.type;
-    if(INTENSES.includes(type)||["sortie_longue","enchainement","pliometrie","corde"].includes(type))compte++;
-  }
-  return compte;
+function compterIntensesSur7Jours(plan,dateCible,choixSem={}){
+ const cible=String(dateCible).slice(0,10),fin=dateLocaleISO(cible);if(!fin)return 0;const debut=ajouterJours(fin,-6),jours=(plan||[]).flatMap(s=>s.jours||[]);let compte=0;
+ for(let n=0;n<7;n++){const d=ecrireDate(ajouterJours(debut,n)),j=jours.find(x=>ecrireDate(x.date)===d);if(!j)continue;const t=choixSem?.[d],type=t&&validerChoixTournoi(t.type)?(t.type==="simple"?"tournoi_simple":"tournoi_double"):j.type;if(INTENSES.includes(type)||["sortie_longue","enchainement","pliometrie","corde"].includes(type))compte++;}return compte;
 }
-function tournoiDepasseLimite(plan,date,choixSem={}) { return compterIntensesSur7Jours(plan,date,choixSem)>2; }
-function autoriserTournoi(plan,date,choixSem,confirmer=()=>false) { return !tournoiDepasseLimite(plan,date,choixSem)||confirmer(); }
+function tournoiDepasseLimite(plan,date,choixSem={}){return compterIntensesSur7Jours(plan,date,choixSem)>2;}
+function autoriserTournoi(plan,date,choixSem,confirmer=()=>false){return !tournoiDepasseLimite(plan,date,choixSem)||confirmer();}
 
 // ===== GÉNÉRATION DU PLAN =====
 // Les enregistrements sont conservés au format historique {date, zone, intensite, note}.

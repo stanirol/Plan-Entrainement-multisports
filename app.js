@@ -15,7 +15,7 @@ const $ = id => document.getElementById(id);
 let cfg = null;      // réglages du plan affiché
 let journal = {};    // séances faites/manquées, ressenti, saisies, remplacements
 let badSem = {};     // badminton par semaine { "2026-11-30": "deux" }
-let tournoisSem = {}; // choix simple/double/forfait et durée personnalisée, stockés localement
+let tournoisSem = {}; // tournois indexés par leur date réelle, conservés localement
 const retoursDatesTournois = new Set();
 const datesTournoisBrouillon = {};
 const choixTournoisBrouillon = {};
@@ -406,10 +406,12 @@ function bilan(s) {
 
 // Réévaluation hebdomadaire du badminton et de la natation
 function htmlBadminton(s) {
-  const cle=ecrireDate(s.date),actuel=s.badminton,o=tournoisSem[cle]||{};
+  const lundi=ecrireDate(s.date),fin=ecrireDate(s.jours?.[6]?.date || s.date),entree=Object.entries(tournoisSem).find(([date])=>date>=lundi&&date<=fin),dateEnregistree=entree?.[0]||"",tournoi=entree?.[1]||{};
   const opt=(v,t,sel)=>`<option value="${v}" ${sel===v?"selected":""}>${t}</option>`;
-  const jour=(nom,label,format)=>{const choix=choixTournoisBrouillon[cle]?.[nom]??(o[nom]==="forfait"?"forfait":o[nom]===format?format:"forfait");const date=datesTournoisBrouillon[cle]?.[nom]??(validerDateTournoi(o.dates?.[nom],nom,cle)?o.dates[nom]:dateTournoiDefaut(cle,nom));return `<div class="tournoi-jour"><label>${label}<select class="tournoi-choix" data-lundi="${cle}" data-jour="${nom}">${opt(format,format==="simple"?"Simple":"Double",choix)}${opt("forfait","Forfait",choix)}</select></label><label>Date réelle<input class="tournoi-date" data-lundi="${cle}" data-jour="${nom}" type="date" value="${date}" aria-label="Date réelle du tournoi ${label.toLowerCase()}"></label><label>Durée du tournoi (min)<input class="tournoi-duree" data-lundi="${cle}" data-jour="${nom}" type="number" min="15" max="600" step="5" value="${Number.isInteger(Number(o.durees?.[nom]))?o.durees[nom]:150}" aria-label="Durée du tournoi ${label.toLowerCase()} en minutes"></label></div>`;};
-  return `<label class="bad-semaine-wrap">🏸 Badminton cette semaine<select class="bad-semaine" data-lundi="${cle}">${opt("aucun","Aucun",actuel)}${opt("mardi","Mardi",actuel)}${opt("jeudi","Jeudi",actuel)}${opt("deux","Mardi et jeudi",actuel)}</select></label><fieldset class="tournois-weekend"><legend>Tournois de badminton — remplace la séance prévue</legend>${jour("samedi","Samedi", "simple")}${jour("dimanche","Dimanche", "double")}<small>Choisis la date et l’option pour chaque jour. Samedi : simple ou forfait; dimanche : double ou forfait. Forfait : le tournoi est retiré et la séance prévue reprend. Durée par défaut : 150 min, modifiable.</small><button type="button" class="petit enregistrer-tournois" data-lundi="${cle}">Enregistrer</button><small class="tournoi-date-retour" role="status" aria-live="polite">${retoursDatesTournois.has(cle)?"Choix des tournois enregistrés.":""}</small></fieldset>`;
+  const date=datesTournoisBrouillon[lundi]??dateEnregistree;
+  const type=choixTournoisBrouillon[lundi]??(tournoi.type||"");
+  const duree=Number.isInteger(Number(tournoi.duree))?tournoi.duree:150;
+  return `<label class="bad-semaine-wrap">🏸 Badminton cette semaine<select class="bad-semaine" data-lundi="${lundi}">${opt("aucun","Aucun",s.badminton)}${opt("mardi","Mardi",s.badminton)}${opt("jeudi","Jeudi",s.badminton)}${opt("deux","Mardi et jeudi",s.badminton)}</select></label><fieldset class="tournois-weekend"><legend>Tournoi de badminton — date libre</legend><label>Type<select class="tournoi-type" data-lundi="${lundi}">${opt("","Aucun tournoi",type)}${opt("simple","Simple",type)}${opt("double","Double",type)}</select></label><label>Date réelle<input class="tournoi-date" data-lundi="${lundi}" type="date" value="${date}" aria-label="Date réelle du tournoi"></label><label>Durée du tournoi (min)<input class="tournoi-duree" data-lundi="${lundi}" type="number" min="15" max="600" step="5" value="${duree}" aria-label="Durée du tournoi en minutes"></label><small>Choisis librement la date et le type Simple ou Double. Durée par défaut : 150 min, modifiable.</small><button type="button" class="petit enregistrer-tournois" data-lundi="${lundi}">Enregistrer</button><small class="tournoi-date-retour" role="status" aria-live="polite">${retoursDatesTournois.has(lundi)?"Tournoi enregistré.":""}</small></fieldset>`;
 }
 
 function htmlNatation(s) {
@@ -493,12 +495,10 @@ function afficher() {
   afficherAujourdhui();
 }
 
-function annulerTournoi(cle, jour) {
-  tournoisSem[cle] = sansTournoi(tournoisSem[cle] || {}, jour);
-  if (datesTournoisBrouillon[cle]) delete datesTournoisBrouillon[cle][jour];
-  if (choixTournoisBrouillon[cle]) delete choixTournoisBrouillon[cle][jour];
-  retoursDatesTournois.delete(cle);
-  ecrire(CLE_TOURNOIS, tournoisSem);
+function annulerTournoi(date) {
+  delete tournoisSem[date];
+  for(const [lundi,brouillon] of Object.entries(datesTournoisBrouillon)) if(brouillon===date)delete datesTournoisBrouillon[lundi];
+  ecrire(CLE_TOURNOIS,tournoisSem);
 }
 
 function afficherAujourdhui() {
@@ -515,10 +515,7 @@ function afficherAujourdhui() {
   contenu.innerHTML = `${avertissementDouleurHTML(date, jour.douleurAdapter || jour.douleurRepetee)}${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-",jour.type === "tournoi_simple" || jour.type === "tournoi_double")}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? '<small class="aide-sport">Le kilométrage n’est pas suivi pour un tournoi.</small>' : ""}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? `<button type="button" class="petit" id="auj-annuler-tournoi">Annuler ce tournoi</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
   $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
   $("auj-annuler-tournoi")?.addEventListener("click",()=>{
-    const dateTournoi=lireDate(date), index=(dateTournoi.getDay()+6)%7;
-    const cleSemaine=ecrireDate(ajouterJours(dateTournoi,-index)), jourTournoi=index===5?"samedi":index===6?"dimanche":null;
-    if(!jourTournoi)return;
-    annulerTournoi(cleSemaine,jourTournoi);
+    annulerTournoi(date);
     afficher();
   });
   contenu.querySelectorAll(".choix-forme").forEach(b=>b.addEventListener("click",()=>{applyFormeJour(date,b.dataset.forme,jour);afficherAujourdhui();}));
@@ -648,7 +645,7 @@ function generer() {
     console.error("Erreur lors de la génération du plan.");
     const code = "GEN-99";
     const message = $("message");
-    if (message) { message.textContent = `Erreur ${code} · v104 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+    if (message) { message.textContent = `Erreur ${code} · v105 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
   } finally {
     boutonGenerer?.removeAttribute("aria-busy");
   }
@@ -818,6 +815,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   badSem = objetSain(lire(CLE_BAD, {}));
   tournoisSem = objetSain(lire(CLE_TOURNOIS, {}));
+  if(Object.keys(tournoisSem).some(k=>/^\d{4}-\d{2}-\d{2}$/.test(k)===false)){
+    const migre={};
+    for(const [lundi,ancien] of Object.entries(tournoisSem)) for(const [jour,format,offset] of [["samedi","simple",5],["dimanche","double",6]]){
+      if(ancien?.[jour]!==format)continue;
+      const date=ancien.dates?.[jour]||ecrireDate(ajouterJours(lireDate(lundi),offset));
+      if(validerDateTournoi(date))migre[date]={type:format,duree:Number(ancien.durees?.[jour])||150};
+    }
+    tournoisSem=migre;ecrire(CLE_TOURNOIS,tournoisSem);
+  }
   natSem = objetSain(lire(CLE_NAT, {}));
   natJoursSem = objetSain(lire(CLE_NAT_JOURS, {})); hiitSem=objetSain(lire(CLE_HIIT,{}));hiitJoursSem=objetSain(lire(CLE_HIIT_JOURS,{}));
   journalEtirements = objetSain(lire(CLE_ETIREMENTS, {}));
@@ -1029,24 +1035,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("plan").addEventListener("click", e => {
     const bouton=e.target.closest(".enregistrer-tournois"); if(!bouton)return;
-    const cle=bouton.dataset.lundi,fieldset=bouton.closest(".tournois-weekend"); if(!cle||!fieldset)return;
-    const ancien=tournoisSem[cle]||{},propose= { ...ancien, dates:{...(ancien.dates||{})} };
-    for(const jour of ["samedi","dimanche"]){
-      const format=jour==="samedi"?"simple":"double", select=fieldset.querySelector(`.tournoi-choix[data-jour="${jour}"]`), input=fieldset.querySelector(`.tournoi-date[data-jour="${jour}"]`),choix=select?.value,date=input?.value||"";
-      if(!validerChoixTournoi(jour,choix)){select?.setCustomValidity(`Le ${jour} accepte uniquement ${format} ou forfait.`);select?.reportValidity();return;}
-      select?.setCustomValidity("");
-      if(choix===format&&!validerDateTournoi(date,jour,cle)){
-        input?.setCustomValidity(`La date choisie doit être un ${jour} compris dans la semaine sélectionnée.`); input?.reportValidity();
-        const retour=fieldset.querySelector(".tournoi-date-retour");if(retour)retour.textContent="Date invalide : choisis le jour correct dans la semaine affichée.";
-        return;
-      }
-      input?.setCustomValidity("");
-      if(choix==="forfait"){
-        const sans=sansTournoi(propose,jour);propose[jour]=sans[jour];propose.dates=sans.dates;
-      } else {propose[jour]=format;propose.dates[jour]=date;}
+    const lundi=bouton.dataset.lundi,fieldset=bouton.closest(".tournois-weekend");if(!lundi||!fieldset)return;
+    const type=fieldset.querySelector(".tournoi-type")?.value||"",date=fieldset.querySelector(".tournoi-date")?.value||"",retour=fieldset.querySelector(".tournoi-date-retour");
+    const ancienne=Object.entries(tournoisSem).find(([d])=>d>=lundi&&d<=ecrireDate(ajouterJours(lireDate(lundi),6)));
+    if(type&&!validerChoixTournoi(type)){retour&&(retour.textContent="Choisis Simple ou Double.");return;}
+    if(type&&!validerDateTournoi(date)){fieldset.querySelector(".tournoi-date")?.setCustomValidity("Choisis une date réelle valide.");fieldset.querySelector(".tournoi-date")?.reportValidity();retour&&(retour.textContent="Date invalide.");return;}
+    fieldset.querySelector(".tournoi-date")?.setCustomValidity("");
+    const propose={...tournoisSem};if(ancienne)delete propose[ancienne[0]];
+    if(type){const duree=Number(fieldset.querySelector(".tournoi-duree")?.value);if(!Number.isInteger(duree)||duree<15||duree>600){fieldset.querySelector(".tournoi-duree")?.setCustomValidity("Saisis une durée entière entre 15 et 600 minutes.");fieldset.querySelector(".tournoi-duree")?.reportValidity();return;}
+      const entree={type,duree};propose[date]=entree;
+      if(!autoriserTournoi(plan,date,propose,()=>window.confirm("Cette semaine glissante dépasserait deux séances très intenses (tournois inclus). Veux-tu quand même ajouter ce tournoi ?")))return;
     }
-    for(const jour of ["samedi","dimanche"]){const format=jour==="samedi"?"simple":"double";if(propose[jour]===format&&ancien[jour]!==format){const aTester={...tournoisSem,[cle]:propose};if(!autoriserTournoi(plan,dateTournoiDefaut(cle,jour),aTester,()=>window.confirm("Cette semaine glissante dépasserait deux séances très intenses (tournois inclus). Veux-tu quand même ajouter ce tournoi ?")))return;}}
-    tournoisSem[cle]=propose;delete datesTournoisBrouillon[cle];delete choixTournoisBrouillon[cle];ecrire(CLE_TOURNOIS,tournoisSem);retoursDatesTournois.add(cle);afficher();
+    tournoisSem=propose;delete datesTournoisBrouillon[lundi];delete choixTournoisBrouillon[lundi];ecrire(CLE_TOURNOIS,tournoisSem);retoursDatesTournois.add(lundi);afficher();
   });
 
   $("plan").addEventListener("input", e => {
@@ -1088,11 +1088,10 @@ document.addEventListener("DOMContentLoaded", () => {
       cfg.echanges = [...(cfg.echanges || []), [ecrireDate(j.date), e.target.value]];
       ecrire(CLE_REGLAGES, cfg); afficher();
     }
-    if (e.target.matches(".tournoi-choix")) {const cle=e.target.dataset.lundi,jour=e.target.dataset.jour;((choixTournoisBrouillon[cle]??={})[jour]=e.target.value);retoursDatesTournois.delete(cle);return;}
-    if(e.target.matches(".tournoi-date")){const cle=e.target.dataset.lundi,jour=e.target.dataset.jour;((datesTournoisBrouillon[cle]??={})[jour]=e.target.value);retoursDatesTournois.delete(cle);return;}
+    if (e.target.matches(".tournoi-type")) {const cle=e.target.dataset.lundi;choixTournoisBrouillon[cle]=e.target.value;retoursDatesTournois.delete(cle);return;}
+    if(e.target.matches(".tournoi-date")){const cle=e.target.dataset.lundi;datesTournoisBrouillon[cle]=e.target.value;retoursDatesTournois.delete(cle);return;}
     if (e.target.matches(".tournoi-duree")) {
-      const cle=e.target.dataset.lundi,jour=e.target.dataset.jour,n=Number(e.target.value);
-      if(Number.isInteger(n)&&n>=15&&n<=600){const o=tournoisSem[cle]||{};tournoisSem[cle]={...o,durees:{...(o.durees||{}),[jour]:n}};ecrire(CLE_TOURNOIS,tournoisSem);afficher();}
+      const n=Number(e.target.value);if(Number.isInteger(n)&&n>=15&&n<=600)e.target.setCustomValidity("");
     }
     if (e.target.matches(".bad-semaine")) {
       badSem[e.target.dataset.lundi] = e.target.value;
@@ -1267,12 +1266,12 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("error", event => {
     const out = $("message");
-    if (out && !out.textContent.includes("GEN-99")) { out.textContent = `Erreur APP-99 · v104 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    if (out && !out.textContent.includes("GEN-99")) { out.textContent = `Erreur APP-99 · v105 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
     console.error("APP-99");
   });
   window.addEventListener("unhandledrejection", event => {
     const out = $("message");
-    if (out) { out.textContent = `Erreur ASYNC-99 · v104 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    if (out) { out.textContent = `Erreur ASYNC-99 · v105 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
     console.error("ASYNC-99");
   });
   document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));
