@@ -1043,3 +1043,6 @@ main { scroll-padding-bottom:100px; }
 @media(max-width:560px){.dialog-recalcul{width:calc(100vw - 16px);padding:14px}.recalcul-table{font-size:.75rem}.recalcul-table th,.recalcul-table td{padding:6px 3px}}
 
 .recalcul-table-wrap{overflow:auto}
+
+/* Annulation de tournoi : cible tactile explicite, adaptée au mobile. */
+.annuler-tournoi { min-height:44px; min-width:44px; padding:10px 14px; font-weight:700; }
