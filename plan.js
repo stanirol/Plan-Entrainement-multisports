@@ -332,7 +332,8 @@ function dateLocaleISO(valeur) {
   const d=new Date(annee,mois-1,jour,12,0,0,0);
   return d.getFullYear()===annee&&d.getMonth()===mois-1&&d.getDate()===jour?d:null;
 }
-// Dates de tournoi : date réelle valide, dans la semaine lundi-dimanche et le bon jour.
+// Dates et options de tournoi : date réelle valide, dans la semaine lundi-dimanche et le bon jour.
+function validerChoixTournoi(jour, choix) { return ["samedi","dimanche"].includes(jour) && [jour==="samedi"?"simple":"double","forfait"].includes(choix); }
 function validerDateTournoi(valeur, jour, lundi) {
   if(!["samedi","dimanche"].includes(jour))return false;
   const d=dateLocaleISO(valeur),debut=dateLocaleISO(String(lundi||"").slice(0,10));
@@ -357,11 +358,11 @@ function sansTournoi(choix={}, jour) {
   if (!choix || typeof choix !== "object" || !["samedi", "dimanche"].includes(jour)) return choix;
   const dates = { ...(choix.dates || {}) };
   delete dates[jour];
-  return { ...choix, [jour]: "aucun", dates };
+  return { ...choix, [jour]: "forfait", dates };
 }
 
 // Tournois : remplacement explicite des séances prévues, durée par défaut éditable.
-function dureeTournoiMinutes(valeur) { const n=Number(valeur); return Number.isInteger(n)&&n>=15&&n<=600?n:90; }
+function dureeTournoiMinutes(valeur) { const n=Number(valeur); return Number.isInteger(n)&&n>=15&&n<=600?n:150; }
 function appliquerTournois(plan, choixSem={}) {
   const result=plan;
   for(const semaine of result||[]){
@@ -717,11 +718,11 @@ function dernierePerf(journal, idExo, avant) {
   return null;
 }
 
-if (typeof globalThis !== "undefined") Object.assign(globalThis, { validerDateTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, sansTournoi, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi });
+if (typeof globalThis !== "undefined") Object.assign(globalThis, { validerDateTournoi, validerChoixTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, sansTournoi, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi });
 
 if (typeof module !== "undefined") module.exports = {
   TYPES, INTENSES, OBJECTIFS, NIVEAUX, TYPES_COURSE, objectifPour, hebdoRecentKm, progressionTrail,
   ajusterFrequenceCourse, calendrier, genererPlan, hiitJoursEligibles, planSemaine,
   ajustement, dernierePerf, ecrireDate, lireDate, ecartJours, snapshotLegacyPaces,
-  ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive, validerDateTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, sansTournoi, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi
+  ajouterJours, exercices, douleurSignaleePourJour, douleurConsecutive, validerDateTournoi, validerChoixTournoi, dateTournoiDefaut, validerFCMax, zonesFCMax, appliquerTournois, sansTournoi, dureeTournoiMinutes, compterIntensesSur7Jours, tournoiDepasseLimite, autoriserTournoi
 };
