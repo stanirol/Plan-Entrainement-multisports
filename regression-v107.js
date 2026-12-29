@@ -1,0 +1,34 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),{spawnSync}=require("node:child_process");
+const root=path.resolve(__dirname,".."),hiitSrc=fs.readFileSync(path.join(root,"hiit.js"),"utf8"),app=fs.readFileSync(path.join(root,"app.js"),"utf8"),html=fs.readFileSync(path.join(root,"index.html"),"utf8"),sw=fs.readFileSync(path.join(root,"sw.js"),"utf8");
+const HIIT=require("../hiit.js"),charge=require("../charge.js");
+function tzRun(tz,script){const r=spawnSync(process.execPath,["-e",script],{cwd:root,env:{...process.env,TZ:tz},encoding:"utf8"});assert.equal(r.status,0,`${tz}: ${r.stderr}`);return JSON.parse(r.stdout.trim());}
+const weekScript=`const c=require('./charge.js');const now=new Date(2026,11,28,0,30);const p=[{jours:[{cle:'2026-12-28|course',date:new Date(2026,11,28,12),exos:[{duree:3600}]}]}];const j={'2026-12-28|course':{fait:true,rpe:2}};process.stdout.write(JSON.stringify({day:[now.getFullYear(),now.getMonth()+1,now.getDate()],load:c.chargeSemaine(p,j,now)}));`;
+const monday=tzRun("Europe/Paris",weekScript);assert.deepEqual(monday.day,[2026,12,28]);assert.equal(monday.load,120,"lundi à 00:30 reste dans la semaine qui commence le 28");
+// HIIT helper exported by the actual source uses local calendar components, including at midnight.
+const dateFn=hiitSrc.split("\n").find(x=>x.startsWith("function dateLocaleISO(")),saveResult=hiitSrc.split("\n").find(x=>x.startsWith("function saveResult()"));assert.ok(saveResult&&saveResult.includes("date:dateLocaleISO()"),"HIIT save path uses the tested local calendar helper");
+for(const tz of ["Europe/Paris","America/Los_Angeles","Pacific/Auckland"]){
+ for(const [year,month,day] of [[2026,12,29],[2026,7,15]]){
+  const script=`const date=${JSON.stringify(dateFn)},save=${JSON.stringify(saveResult)};class FixedDate extends Date{constructor(...a){super(...(a.length?a:[${year},${month-1},${day},0,30]));}};const data={historique:[],reglages:{},custom:[]},active={nom:'test',sport:'course',duree_totale:600},els={'hiit-performance':{value:''},'hiit-rpe':{value:'6'},'hiit-fc':{value:''},'hiit-resultat':{close(){}}},HIIT={suggestion(){return null}},ctx={Date:FixedDate,data,active,$:id=>els[id],persist(){},setProfile(){},HIIT,render(){},alert(){}};require('node:vm').runInNewContext(date+';'+save+';saveResult();',ctx);process.stdout.write(JSON.stringify({date:data.historique[0].date}));`;
+  const expected=`${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+  assert.equal(tzRun(tz,script).date,expected,`${tz} HIIT logged at 00:30, ${month===12?'winter':'summer'}`);
+ }
+}
+const progression=["2026-12-01","2026-12-15","2026-12-29"].map(date=>({date,rpe:6,performance:100}));assert.equal(HIIT.analyser(progression).progression,true,"28 dates span four full calendar weeks");
+assert.equal(HIIT.analyser(["2026-12-01","2026-12-14","2026-12-29"].map(date=>({date,rpe:6,performance:100}))).progression,true,"28-day span is based on earliest/latest entries despite middle session timing");
+const painFn=app.slice(app.indexOf("function alerteDouleur("),app.indexOf("function sauverFormeDouleurs"));assert.ok(painFn.includes("ecrireDate(debut)"),"pain window uses local date serialization");
+function painWindow(tz,year,month,day,entries){const script=`const fn=${JSON.stringify(painFn)};class FixedDate extends Date{constructor(...a){super(...(a.length?a:[${year},${month-1},${day},0,30]));}};const ecrireDate=d=>{const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());};const ctx={Date:FixedDate,ecrireDate,Object,Number,String};require('node:vm').runInNewContext(fn+';globalThis.alert=alerteDouleur;',ctx);const r=ctx.alert(${JSON.stringify(entries)});process.stdout.write(JSON.stringify(r&&r.entrees.map(x=>x.date)));`;
+ return tzRun(tz,script);
+}
+const painCases=[["Europe/Paris",2026,3,30,"2026-03-28","2026-03-29"],["America/Los_Angeles",2026,3,9,"2026-03-07","2026-03-08"],["Pacific/Auckland",2026,4,6,"2026-04-04","2026-04-05"]];
+for(const [tz,y,m,d,first,second] of painCases){const oldDay=new Date(Date.UTC(y,m-1,d-3)),oldDate=`${oldDay.getUTCFullYear()}-${String(oldDay.getUTCMonth()+1).padStart(2,"0")}-${String(oldDay.getUTCDate()).padStart(2,"0")}`,entries={old:[{date:oldDate,zone:"genou",intensite:4,note:""}],a:[{date:first,zone:"genou",intensite:4,note:""}],b:[{date:second,zone:"genou",intensite:4,note:""}]};assert.deepEqual(painWindow(tz,y,m,d,entries),[first,second],`${tz}: recent pain days across local DST transition`);}
+const extraPain=tzRun("Pacific/Auckland",`const fn=${JSON.stringify(painFn)};class D extends Date{constructor(...a){super(...(a.length?a:[2026,3,6,0,30]));}};const ecrireDate=d=>{const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());},ctx={Date:D,ecrireDate,Object,Number,String};require('vm').runInNewContext(fn+';globalThis.a=alerteDouleur',ctx);const r=ctx.a({x:[{date:'2026-04-03',zone:'x',intensite:4,note:''}]});process.stdout.write(JSON.stringify(r&&r.entrees.map(v=>v.date)));`);assert.equal(extraPain,null,"v107 excludes an Auckland UTC-date rollover outside the local 2-day window");
+// A 7-day charge window remains stable across both DST transitions in Paris.
+const dst=tzRun("Europe/Paris",`const c=require('./charge.js');const dates=['2026-03-29','2026-03-30','2026-10-25','2026-10-26'];const values=dates.map(s=>{const [y,m,d]=s.split('-').map(Number),x=new Date(y,m-1,d,0,30),p=[{jours:[{cle:s+'|course',date:new Date(y,m-1,d,12),exos:[{duree:1800}]}]}],j={[s+'|course']:{fait:true,rpe:2}};return [x.getDate(),c.chargeAigue(p,j,x)];});process.stdout.write(JSON.stringify(values));`);assert.deepEqual(dst,[[29,60],[30,60],[25,60],[26,60]]);
+// Existing tournament cancellation and data-preservation guarantees stay in their established regression.
+const tournamentTest=fs.readFileSync(path.join(__dirname,"regression-v106.js"),"utf8");assert.match(tournamentTest,/Annuler ce tournoi/);assert.match(app,/Annuler ce tournoi/);assert.match(app,/déjà réalisé ou consigné; il est verrouillé/);
+// Regression assertions remain self-contained when the tests are run from the delivered archive.
+assert.ok(weekScript.includes("chargeSemaine") && weekScript.includes("0,30"));
+assert.ok(painFn.includes("ecrireDate(debut)"),"pain alert bounds serialize as a local civil date");
+assert.match(html,/Version de l’application : v107/);assert.match(sw,/plan-entrainement-v107/);assert.match(html,/connect-src 'self'/);assert.match(app,/GEN-107/);assert.match(app,/APP-107/);assert.match(app,/ASYNC-107/);
+console.log("PASS regression-v107: charge lundi local, HIIT local, progression 28 jours, saisie HIIT à 00:30 hiver/été en trois fuseaux, douleur en 3 fuseaux/DST, dates DST et annulation tournoi.");

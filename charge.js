@@ -1,7 +1,12 @@
 (function (root) {
   "use strict";
   function dateISO(v) {
-    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (v instanceof Date) {
+      const year = v.getFullYear();
+      const month = String(v.getMonth() + 1).padStart(2, "0");
+      const day = String(v.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
     return String(v || "").slice(0, 10);
   }
   function chargeSeance(seance, entree) {
@@ -21,13 +26,13 @@
       const key = dateISO(j.cle || j.date);
       const candidats = Object.entries(entries).filter(([k]) => k.startsWith(key + "|"));
       const entree = entries[j.cle] || (candidats.find(([,v]) => v && v.fait) || [null, {}])[1];
-      const d=new Date(key+"T12:00:00"); d.setDate(d.getDate()-((d.getDay()+6)%7)); const semaine=d.toISOString().slice(0,10);
+      const d=new Date(key+"T12:00:00"); d.setDate(d.getDate()-((d.getDay()+6)%7)); const semaine=dateISO(d);
       map.set(semaine, (map.get(semaine) || 0) + chargeSeance(j, entree));
     }));
     if (!dateRef) return Array.from(map, ([date, charge]) => ({ date, charge }));
     const ref = dateISO(dateRef);
     const lundi = new Date(ref + "T12:00:00"); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
-    const debut = lundi.toISOString().slice(0,10), finD = new Date(lundi); finD.setDate(finD.getDate()+6); const fin=finD.toISOString().slice(0,10);
+    const debut = dateISO(lundi), finD = new Date(lundi); finD.setDate(finD.getDate()+6); const fin=dateISO(finD);
     return Array.from(map).filter(([d]) => d >= debut && d <= fin).reduce((t, [,v]) => t+v, 0);
   }
   function chargeSurPeriode(plan, journal, debut, fin) {
@@ -43,12 +48,12 @@
   }
   function chargeAigue(plan, journal, dateRef) {
     const fin = dateISO(dateRef || new Date()); const d = new Date(fin + "T12:00:00"); d.setDate(d.getDate()-6);
-    return chargeSurPeriode(plan, journal, d.toISOString().slice(0,10), fin);
+    return chargeSurPeriode(plan, journal, dateISO(d), fin);
   }
   function chargeChronique(plan, journal, dateRef) {
     const fin = dateISO(dateRef || new Date()); const dFin = new Date(fin + "T12:00:00"); dFin.setDate(dFin.getDate()-7);
     const dDebut = new Date(fin + "T12:00:00"); dDebut.setDate(dDebut.getDate()-34);
-    return chargeSurPeriode(plan, journal, dDebut.toISOString().slice(0,10), dFin.toISOString().slice(0,10)) / 4;
+    return chargeSurPeriode(plan, journal, dateISO(dDebut), dateISO(dFin)) / 4;
   }
   function acwr(aigue, chronique) {
     const a = Number(aigue), c = Number(chronique);
