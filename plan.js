@@ -485,7 +485,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
   const verrouillees = new Map();
   Object.entries(seancesPreservees || {}).forEach(([date, seance]) => {
     const journalDate = Object.entries(journal || {}).filter(([k]) => k.startsWith(`${date}|`)).map(([, v]) => v);
-    const conservee = journalDate.some(v => v && (v.fait === true || Object.keys(v).some(k => !["fait", "manquee"].includes(k) && v[k] != null && v[k] !== "" && v[k] !== false)));
+    const conservee = journalDate.some(v => v && (v.fait === true || Object.keys(v).some(k => !["fait", "manquee", "raison"].includes(k) && v[k] != null && v[k] !== "" && v[k] !== false)));
     if (/^\d{4}-\d{2}-\d{2}$/.test(date) && seance && typesValides.has(seance.type) && conservee) verrouillees.set(date, seance);
   });
   // Récupère le type de séance d’origine depuis les entrées de journal (date|type),
@@ -493,7 +493,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
   Object.entries(journal || {}).forEach(([cle, data]) => {
     const [date, type] = cle.split("|");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !typesValides.has(type) || !data || typeof data !== "object") return;
-    const aDesSaisies = Object.keys(data).some(k => !["fait", "manquee"].includes(k) && data[k] != null && data[k] !== "" && data[k] !== false);
+    const aDesSaisies = Object.keys(data).some(k => !["fait", "manquee", "raison"].includes(k) && data[k] != null && data[k] !== "" && data[k] !== false);
     if (data.fait === true || aDesSaisies) {
       if (!verrouillees.has(date)) verrouillees.set(date, { type, cle, exos: null, dplus: 0 });
     }
@@ -535,7 +535,7 @@ function genererPlan(cfg, journal = {}, aujourdhui = new Date(), badSem = {}, na
     const natation = cfg.natationActive === false ? 0 : Number.isInteger(Number(natSem[ecrireDate(lundi)])) ? Math.max(0, Math.min(6, Number(natSem[ecrireDate(lundi)]))) : Math.max(0, Math.min(6, Number(cfg.natation) || 0));
     const semaineKey = ecrireDate(lundi);
     const fixesSemaine = {};
-    for (let i = 0; i < 7; i++) { const date = ecrireDate(ajouterJours(lundi, i)), seance = verrouillees.get(date); if (seance && (journal[seance.cle || `${date}|${seance.type}`]?.fait === true || Object.entries(journal || {}).some(([k,v]) => k.startsWith(`${date}|`) && v && Object.keys(v).some(x => !["fait", "manquee"].includes(x) && v[x] != null && v[x] !== "" && v[x] !== false)))) fixesSemaine[i] = seance.type; }
+    for (let i = 0; i < 7; i++) { const date = ecrireDate(ajouterJours(lundi, i)), seance = verrouillees.get(date); if (seance && (journal[seance.cle || `${date}|${seance.type}`]?.fait === true || Object.entries(journal || {}).some(([k,v]) => k.startsWith(`${date}|`) && v && Object.keys(v).some(x => !["fait", "manquee", "raison"].includes(x) && v[x] != null && v[x] !== "" && v[x] !== false)))) fixesSemaine[i] = seance.type; }
     const typesBase = planSemaine({ ...cfg, badminton: badmintonChoisi }, s, allege, affutage, natation, fixesSemaine);
     const types = ajusterFrequenceCourse(typesBase, cfg.frequenceCourse || "auto", Number(cfg.repos), fixesSemaine);
     const kmJournal = hebdoRecentKm(journal, lundi);
