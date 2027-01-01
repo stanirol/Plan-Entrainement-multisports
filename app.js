@@ -10,6 +10,7 @@ const CLE_HIIT = "planEntrainementHIIT"; const CLE_HIIT_JOURS = "planEntrainemen
 const CLE_ETIREMENTS = "planEntrainementEtirementsV1";
 const CLE_FORME = "planEntrainementFormeJour";
 const CLE_DOULEURS = "planEntrainementDouleurs";
+const CLE_BILAN_MATIN = "planEntrainementCheckinMatinV1";
 const $ = id => document.getElementById(id);
 
 let cfg = null;      // réglages du plan affiché
@@ -24,6 +25,7 @@ let natJoursSem = {}; // jours explicites par semaine, [] = aucun, absent = plac
 let hiitSem = {}, hiitJoursSem = {};
 let journalEtirements = {}; // suivi isolé des étirements (jamais inclus au journal sportif)
 let formeJour = {};
+let bilanMatin = {};
 let douleurs = {};
 let calendarPrefs = { time: "09:00", alarm: "at", period: "full" };
 let plan = [];
@@ -35,7 +37,7 @@ const ouverts = new Set();
 const TYPES_COURSE_A_PIED = new Set(["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"]);
 window.planApp = {
   toast, ouvrirPrompt, ouvrirConfirm, flush,
-  snapshot() { return { hiitData: JSON.parse(JSON.stringify(hiitData)), cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), planHistorique: JSON.parse(JSON.stringify(planHistorique)), badSem: JSON.parse(JSON.stringify(badSem)), tournoisSem: JSON.parse(JSON.stringify(tournoisSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), hiitSem: JSON.parse(JSON.stringify(hiitSem)), hiitJoursSem: JSON.parse(JSON.stringify(hiitJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
+  snapshot() { return { hiitData: JSON.parse(JSON.stringify(hiitData)), cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), planHistorique: JSON.parse(JSON.stringify(planHistorique)), badSem: JSON.parse(JSON.stringify(badSem)), tournoisSem: JSON.parse(JSON.stringify(tournoisSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), hiitSem: JSON.parse(JSON.stringify(hiitSem)), hiitJoursSem: JSON.parse(JSON.stringify(hiitJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), bilanMatin: JSON.parse(JSON.stringify(bilanMatin)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
   applyFormeJour, alerteDouleur,
   setHiitData(v) { hiitData = v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {reglages:{},historique:[],custom:[]}; window.dispatchEvent(new Event("hiit-profile-updated")); window.dispatchEvent(new Event("plan-data-changed")); },
   load(data) {
@@ -56,6 +58,7 @@ window.planApp = {
     natJoursSem = objetSain(d.natJoursSem); hiitSem=objetSain(d.hiitSem); hiitJoursSem=objetSain(d.hiitJoursSem);
     journalEtirements = objetSain(d.etirements);
     formeJour = nettoyerFormeJour(objetSain(d.formeJour));
+    bilanMatin = nettoyerBilanMatin(objetSain(d.bilanMatin));
     douleurs = nettoyerDouleurs(objetSain(d.douleurs));
     planHistorique = {};
     const pref = objetSain(d.calendarPrefs);
@@ -96,6 +99,36 @@ function nettoyerFormeJour(source) {
   });
   return resultat;
 }
+function nettoyerBilanMatin(source) {
+  const out = {};
+  for (const [date,v] of Object.entries(source||{})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !v || typeof v!=="object" || Array.isArray(v)) continue;
+    if (!["fatigue","normal","forme"].includes(v.forme) || !["bonne","mauvaise"].includes(v.sommeil) || typeof v.douleur!=="boolean") continue;
+    out[date]={forme:v.forme,sommeil:v.sommeil,douleur:v.douleur,alleger:v.alleger===true};
+  }
+  return out;
+}
+function raisonsBilanMatin(b) {
+  if (!b) return [];
+  const reasons=[];
+  if (b.forme==="fatigue") reasons.push("fatigue");
+  if (b.sommeil==="mauvaise") reasons.push("mauvaise nuit");
+  if (b.douleur) reasons.push("douleur signalée");
+  return reasons;
+}
+function seanceVerrouilleePourMatin(jour,data) {
+  if (data?.fait===true || data?.manquee===true || jour?.seanceVerrouillee) return true;
+  const date=ecrireDate(jour.date);
+  return Object.entries(journal).some(([k,v])=>k.startsWith(date+"|") && v && typeof v==="object" && Object.keys(v).some(key=>!['fait','manquee'].includes(key)&&v[key]!=null&&v[key]!==''&&v[key]!==false));
+}
+function appliquerAllegementMatin(jour,bilan) {
+  if (!jour || !bilan?.alleger) return jour;
+  if (["tournoi_simple","tournoi_double"].includes(jour.type)) return {...jour,type:"repos",exos:[],dplus:0,adaptationMatin:true};
+  const copie=applyFormeJour(ecrireDate(jour.date),"fatigue",jour,false);
+  return copie ? {...copie,adaptationMatin:true}:jour;
+}
+function sauverBilanMatin() { bilanMatin=nettoyerBilanMatin(bilanMatin); ecrire(CLE_BILAN_MATIN,bilanMatin); window.dispatchEvent(new Event("plan-data-changed")); }
+
 function nettoyerDouleurs(source) {
   const out={};
   Object.entries(source).forEach(([cle, liste]) => {
@@ -114,7 +147,7 @@ function applyFormeJour(date, forme, seance, enregistrer=true) {
   return copie;
 }
 function alerteDouleur(source= douleurs, aujourdhui=ecrireDate(new Date())) {
-  const debut=new Date(aujourdhui+"T12:00:00"); debut.setDate(debut.getDate()-2); const min=ecrireDate(debut);
+  const debut=new Date(aujourdhui+"T12:00:00"); debut.setDate(debut.getDate()-2); const min=debut.toISOString().slice(0,10);
   const rec=[]; Object.entries(source||{}).forEach(([cle,liste])=>(Array.isArray(liste)?liste:[]).forEach(x=>{if(x.date>=min&&x.date<=aujourdhui)rec.push({...x,cle});}));
   const zones={}; rec.forEach(x=>{const z=x.zone.toLocaleLowerCase("fr-FR"); (zones[z]??=[]).push(x);});
   const forte=Object.values(zones).some(a=>a.filter(x=>x.intensite>=5).length>=2);
@@ -368,7 +401,7 @@ function htmlJour(j, semaine) {
   d += `<div class="douleurs-seance"><button type="button" class="petit signaler-douleur" data-cle="${esc(j.cle)}" data-date="${date}">Signaler une douleur</button>${douleursJour.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit supprimer-douleur" data-cle="${esc(j.cle)}" data-index="${i}">Supprimer</button></p>`).join("")}</div>`;
   const etirementsFaits = journalEtirements[date]?.fait === true;
   return `<details class="jour type-${j.type}${data.fait ? " faite" : ""}${data.manquee ? " manquee" : ""}${etirementsFaits ? " etirements-faits" : ""}${aujourdhui ? " aujourdhui" : ""}" data-date="${date}" ${ouverts.has(date) ? "open" : ""}>
-    <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}${etirementsFaits ? ' <span class="indicateur-etirements" title="Étirements faits">🧘✓</span>' : ""}</summary><div class="detail">${d}</div></details>`;
+    <summary><strong>${j.jour} ${formatDate(j.date)}</strong> : ${info.nom}${etirementsFaits ? ' <span class="indicateur-etirements" title="Étirements faits">🧘✓</span>' : ""}</summary><div class="detail">${j.adaptationMatin?`<p class="matin-allegement"><strong>Allègement confirmé.</strong> ${esc(j.raisonMatin||"Séance adaptée aujourd’hui.")}</p>`:""}${d}</div></details>`;
 }
 
 // Alerte dès deux jours intenses consécutifs
@@ -474,7 +507,7 @@ function afficher() {
   const maintenant = new Date();
   const aujourdHui = ecrireDate(maintenant);
   const preservations = {};
-  const aDesDonnees = v => !!v && typeof v === "object" && Object.keys(v).some(k => !["fait", "manquee", "raison"].includes(k) && v[k] != null && v[k] !== "" && v[k] !== false);
+  const aDesDonnees = v => !!v && typeof v === "object" && Object.keys(v).some(k => !["fait", "manquee"].includes(k) && v[k] != null && v[k] !== "" && v[k] !== false);
   // Garder en mémoire uniquement les séances faites ou avec des saisies réelles.
   // Les simples instantanés prévisionnels ne verrouillent jamais les futures séances.
   plan.flatMap(semaine => semaine.jours || []).forEach(j => {
@@ -489,7 +522,9 @@ function afficher() {
   if (!plan.length) { $("export-calendrier").hidden = true; return; }
   $("export-calendrier").hidden = false;
   semaineVue = Math.min(Math.max(0, semaineVue), plan.length - 1);
-  $("plan").innerHTML = htmlSemaine(plan[semaineVue], semaineVue);
+  const semaineVueAffichee=JSON.parse(JSON.stringify(plan[semaineVue]));
+  semaineVueAffichee.jours=semaineVueAffichee.jours.map(j=>{const date=ecrireDate(j.date),b=bilanMatin[date];if(b?.alleger&&!seanceVerrouilleePourMatin(j,statutJour(j))){const out=appliquerAllegementMatin(j,b);out.raisonMatin=b.raison||`Séance adaptée après ${raisonsBilanMatin(b).join(", ")}.`;return out;}return j;});
+  $("plan").innerHTML = htmlSemaine(semaineVueAffichee, semaineVue);
   ["zone-progression", "navigation"].forEach(id => $(id).classList.remove("cache"));
   $("prec").disabled = semaineVue === 0;
   $("suiv").disabled = semaineVue === plan.length - 1;
@@ -501,7 +536,7 @@ function annulerTournoi(date) {
   const jour = plan.flatMap(semaine => semaine.jours || []).find(j => ecrireDate(j.date) === date);
   if (!jour || !["tournoi_simple", "tournoi_double"].includes(jour.type) || !Object.hasOwn(tournoisSem, date)) return false;
   const data = statutJour(jour);
-  const consigne = Object.entries(journal).some(([cle, valeur]) => cle.startsWith(`${date}|`) && valeur && typeof valeur === "object" && Object.keys(valeur).some(k => !["fait", "manquee", "raison"].includes(k) && valeur[k] != null && valeur[k] !== "" && valeur[k] !== false));
+  const consigne = Object.entries(journal).some(([cle, valeur]) => cle.startsWith(`${date}|`) && valeur && typeof valeur === "object" && Object.keys(valeur).some(k => !["fait", "manquee"].includes(k) && valeur[k] != null && valeur[k] !== "" && valeur[k] !== false));
   if (jour.seanceVerrouillee || data.fait === true || consigne) {
     toast("Ce tournoi est déjà réalisé ou consigné; il est verrouillé et ne peut pas être annulé. Le journal est conservé.", "info");
     return false;
@@ -519,12 +554,44 @@ function afficherAujourdhui() {
   if (!jour) { titre.textContent = "Pas de séance aujourd'hui"; contenu.innerHTML = `<p class="gris">Repose-toi, la prochaine séance arrive bientôt.</p>`; return; }
   const info = TYPES[jour.type], data = statutJour(jour);
   titre.innerHTML = `${esc(info.nom)} <span class="gris">· ${esc(jour.jour)} ${esc(formatDate(jour.date))}</span>`;
+  const objectif=$("mon-objectif");
+  if (objectif) {
+    const courseObjectif=plan.flatMap(s=>s.jours||[]).find(j=>j.type==="course");
+    if (courseObjectif) {
+      const d=ecrireDate(courseObjectif.date), reste=ecartJours(lireDate(ecrireDate(new Date())),lireDate(d));
+      const km=Number(cfg.goalDistanceKm)||0, nom=km===5?"5 km":km===10?"10 km":km===21.1?"Semi-marathon":km===42.195?"Marathon":km>0?`${km} km${cfg.raceType==="trail"?" trail":""}`:"Forme générale";
+      objectif.hidden=false; objectif.textContent=`🎯 ${nom} · ${formatDate(courseObjectif.date)} · J-${Math.max(0,reste)}`;
+    } else { objectif.hidden=true; objectif.textContent=""; }
+  }
+  const bilan=bilanMatin[date]||{forme:formeJour[date]||"normal",sommeil:"bonne",douleur:false,alleger:false};
+  const raisons=raisonsBilanMatin(bilan), adaptationPossible=jour.type!=="repos"&&jour.type!=="course"&&!seanceVerrouilleePourMatin(jour,data);
+  const allegementActif=bilan.alleger&&!seanceVerrouilleePourMatin(jour,data);
+  const jourAffiche=allegementActif?appliquerAllegementMatin(jour,bilan):jour;
+  const infoAffiche=TYPES[jourAffiche.type]||info;
+  titre.innerHTML = `${esc(infoAffiche.nom)} <span class="gris">· ${esc(jour.jour)} ${esc(formatDate(jour.date))}</span>`;
+  const detailAllegement=allegementActif?`<p class="matin-allegement" role="status"><strong>Allègement confirmé.</strong> ${esc(bilan.raison||`Proposition liée à ${raisons.join(", ")}.`)} <button type="button" class="petit" id="matin-annuler-allegement">Annuler l’allègement</button></p>`:bilan.alleger?'<p class="matin-allegement" role="status">Séance déjà réalisée, consignée ou verrouillée : l’adaptation ne s’applique plus.</p>':"";
+  const checkinHtml=`<section class="forme-jour checkin-matin" aria-labelledby="titre-checkin"><div><strong id="titre-checkin">Comment te sens-tu ce matin ?</strong><small>Quelques repères, sans score ni diagnostic.</small></div><div class="checkin-groupe" role="group" aria-label="État général"><button type="button" class="petit choix-forme ${bilan.forme==="forme"?"actif":""}" data-matin-forme="forme" aria-pressed="${bilan.forme==="forme"}">En forme</button><button type="button" class="petit choix-forme ${bilan.forme==="normal"?"actif":""}" data-matin-forme="normal" aria-pressed="${bilan.forme==="normal"}">Ça va</button><button type="button" class="petit choix-forme ${bilan.forme==="fatigue"?"actif":""}" data-matin-forme="fatigue" aria-pressed="${bilan.forme==="fatigue"}">Fatigué·e</button></div><div class="checkin-groupe" role="group" aria-label="Sommeil"><span>Sommeil</span><button type="button" class="petit ${bilan.sommeil==="bonne"?"actif":""}" data-matin-sommeil="bonne" aria-pressed="${bilan.sommeil==="bonne"}">Correct</button><button type="button" class="petit ${bilan.sommeil==="mauvaise"?"actif":""}" data-matin-sommeil="mauvaise" aria-pressed="${bilan.sommeil==="mauvaise"}">Mauvaise nuit</button></div><div class="checkin-groupe" role="group" aria-label="Douleur"><span>Douleur</span><button type="button" class="petit ${!bilan.douleur?"actif":""}" data-matin-douleur="false" aria-pressed="${!bilan.douleur}">Non</button><button type="button" class="petit ${bilan.douleur?"actif":""}" data-matin-douleur="true" aria-pressed="${bilan.douleur}">Oui</button></div><small class="checkin-conseil">Adapte l’effort. Pour une douleur persistante ou qui s’aggrave, ou des signes inhabituels, demande conseil à un professionnel qualifié.</small>${raisons.length?`<p class="checkin-proposition">${adaptationPossible?`Un allègement peut être proposé aujourd’hui (${esc(raisons.join(", "))}).`:`Aucun changement proposé : la séance du jour est déjà consignée, verrouillée ou non modifiable.`}</p>`:""}${raisons.length&&adaptationPossible&&!bilan.alleger?'<button type="button" class="petit" id="matin-proposer">Proposer une séance plus légère</button>':""}</section>`;
+  contenu.innerHTML = `${checkinHtml}${detailAllegement}${avertissementDouleurHTML(date, jour.douleurAdapter || jour.douleurRepetee)}${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Séance du jour">${allegementActif?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${infoAffiche.desc}</p>${infoAffiche.effort ? `<p class="gris">Effort : ${infoAffiche.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jourAffiche.type) && Number.isInteger(Number(jourAffiche.dplus)) && Number(jourAffiche.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jourAffiche.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jourAffiche.exos.length ? `<p><strong>${jourAffiche.exos.length} étapes · durée estimée ${formatDuree(jourAffiche.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-",jourAffiche.type === "tournoi_simple" || jourAffiche.type === "tournoi_double")}${jourAffiche.type === "tournoi_simple" || jourAffiche.type === "tournoi_double" ? '<small class="aide-sport">Le kilométrage n’est pas suivi pour un tournoi.</small>' : ""}` : (jourAffiche.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jourAffiche.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jourAffiche)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jourAffiche.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? (allegementActif?"":`<button type="button" class="petit annuler-tournoi" id="auj-annuler-tournoi" aria-label="Annuler le tournoi du ${date}">Annuler ce tournoi</button>`) : ""}${jourAffiche.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
   const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
   const hiitsAuj=Object.entries(journal).filter(([k,v])=>v?.sportLibre==="hiit"&&k.split("|")[1]===date);
   const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
   const douleursAuj=douleurs[jour.cle]||[];
   contenu.innerHTML = `${avertissementDouleurHTML(date, jour.douleurAdapter || jour.douleurRepetee)}${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-",jour.type === "tournoi_simple" || jour.type === "tournoi_double")}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? '<small class="aide-sport">Le kilométrage n’est pas suivi pour un tournoi.</small>' : ""}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? `<button type="button" class="petit annuler-tournoi" id="auj-annuler-tournoi" aria-label="Annuler le tournoi du ${date}">Annuler ce tournoi</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
-  $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
+  $("auj-lancer")?.addEventListener("click",()=>ouvrir(jourAffiche.exos,jour));
+  contenu.querySelectorAll("[data-matin-forme]").forEach(b=>b.addEventListener("click",()=>{const x={...(bilanMatin[date]||bilan),forme:b.dataset.matinForme};bilanMatin[date]=x;sauverBilanMatin();afficherAujourdhui();}));
+  contenu.querySelectorAll("[data-matin-sommeil]").forEach(b=>b.addEventListener("click",()=>{bilanMatin[date]={...(bilanMatin[date]||bilan),sommeil:b.dataset.matinSommeil};sauverBilanMatin();afficherAujourdhui();}));
+  contenu.querySelectorAll("[data-matin-douleur]").forEach(b=>b.addEventListener("click",()=>{bilanMatin[date]={...(bilanMatin[date]||bilan),douleur:b.dataset.matinDouleur==="true"};sauverBilanMatin();afficherAujourdhui();}));
+  $("matin-proposer")?.addEventListener("click",async()=>{
+    const current=bilanMatin[date]||bilan, why=raisonsBilanMatin(current).join(", ");
+    if(seanceVerrouilleePourMatin(jour,statutJour(jour))) {toast("Séance déjà réalisée, consignée ou verrouillée : aucun changement appliqué.","info");afficher();return;}
+    const tournament=["tournoi_simple","tournoi_double"].includes(jour.type);
+    const description=tournament?"Le tournoi prévu aujourd’hui serait remplacé par du repos; aucun autre jour ne change.":"La séance d’aujourd’hui serait allégée (durées réduites d’environ 20 %); le reste du plan ne change pas.";
+    const ok=await ouvrirConfirm({titre:"Proposition pour aujourd’hui",message:`Tu as indiqué ${why}. ${description} Rien ne change sans confirmation. Tu pourras annuler l’allègement.`});
+    if(!ok)return;
+    if(seanceVerrouilleePourMatin(jour,statutJour(jour))) {toast("La séance a été consignée entre-temps; proposition annulée.","info");return;}
+    bilanMatin[date]={...current,alleger:true,raison:`Séance adaptée après ${why}.`};sauverBilanMatin();afficher();toast("Allègement appliqué à la séance d’aujourd’hui.","ok");
+  });
+  $("matin-annuler-allegement")?.addEventListener("click",()=>{if(seanceVerrouilleePourMatin(jour,statutJour(jour))){toast("Séance consignée : l’adaptation reste verrouillée.","info");return;}bilanMatin[date]={...(bilanMatin[date]||bilan),alleger:false};delete bilanMatin[date].raison;sauverBilanMatin();afficher();toast("Allègement annulé; la séance initiale est rétablie.","ok");});
   $("auj-annuler-tournoi")?.addEventListener("click",()=>{
     if(annulerTournoi(date)){afficher();toast("Tournoi annulé; la séance prévue est rétablie.","ok");}
   });
@@ -607,8 +674,7 @@ function dureeSemaine(s){return(s?.jours||[]).filter(j=>TYPES_COURSE_A_PIED.has(
 function dureeLongue(s){const j=(s?.jours||[]).find(x=>x.type==="sortie_longue");return(j?.exos||[]).reduce((a,e)=>a+(Number(e.duree)||0),0)}
 function dplusSemaine(s){return(s?.jours||[]).filter(j=>TYPES_COURSE_A_PIED.has(j.type)).reduce((a,j)=>a+(Number(j.dplus)||0),0)}
 function tempsTxt(sec){let m=Math.round((Number(sec)||0)/60);return m?`${Math.floor(m/60)} h ${String(m%60).padStart(2,"0")}`:"—"}
-function jourCivilUTC(date){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date||""));return m?Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3]))/86400000:NaN;}
-function avertissementLongueTrail(planPropose){const longs=Object.entries(journal||{}).filter(([k,v])=>k.split("|")[1]==="sortie_longue"&&Number(v?.distanceReelleKm)>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(v.date||k.slice(0,10)).slice(0,10))&&(jourCivilUTC(ecrireDate(new Date()))-jourCivilUTC(String(v.date||k.slice(0,10)).slice(0,10))>=0&&jourCivilUTC(ecrireDate(new Date()))-jourCivilUTC(String(v.date||k.slice(0,10)).slice(0,10))<=30)).map(([,v])=>Number(v.distanceReelleKm));const recent=longs.length?Math.max(...longs):0;const first=planPropose?.flatMap(w=>w.jours||[]).find(j=>j.type==="sortie_longue"&&!j.seanceVerrouillee);if(!recent||!first)return "";const mins=(first.exos||[]).reduce((a,e)=>a+(Number(e.duree)||0),0)/60;const allRuns=Object.entries(journal||{}).filter(([k,v])=>k.split("|")[1]==="sortie_longue"&&Number(v?.distanceReelleKm)>0&&Number(v?.dureeReelleMinutes)>0&&(jourCivilUTC(ecrireDate(new Date()))-jourCivilUTC(String(v.date||k.slice(0,10)).slice(0,10))>=0&&jourCivilUTC(ecrireDate(new Date()))-jourCivilUTC(String(v.date||k.slice(0,10)).slice(0,10))<=30));const pace=allRuns.length?allRuns.reduce((a,[,v])=>a+Number(v.distanceReelleKm)/Number(v.dureeReelleMinutes),0)/allRuns.length:0;const projected=mins*pace;if(projected>recent*1.1)return `Alerte de départ : longue proposée estimée à ${projected.toFixed(1)} km contre ${recent.toFixed(1)} km, soit plus de 10 % au-dessus du plus long journalisé sur 30 jours. Vérifie l’ajustement avant d’accepter; rien n’est appliqué sans ton accord.`;return ""}
+function avertissementLongueTrail(planPropose){const longs=Object.entries(journal||{}).filter(([k,v])=>k.split("|")[1]==="sortie_longue"&&Number(v?.distanceReelleKm)>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(v.date||k.slice(0,10)).slice(0,10))&&((new Date().getTime()-new Date(String(v.date||k.slice(0,10)).slice(0,10)+"T12:00:00").getTime())/86400000)<=30).map(([,v])=>Number(v.distanceReelleKm));const recent=longs.length?Math.max(...longs):0;const first=planPropose?.flatMap(w=>w.jours||[]).find(j=>j.type==="sortie_longue"&&!j.seanceVerrouillee);if(!recent||!first)return "";const mins=(first.exos||[]).reduce((a,e)=>a+(Number(e.duree)||0),0)/60;const allRuns=Object.entries(journal||{}).filter(([k,v])=>k.split("|")[1]==="sortie_longue"&&Number(v?.distanceReelleKm)>0&&Number(v?.dureeReelleMinutes)>0&&((new Date().getTime()-new Date(String(v.date||k.slice(0,10)).slice(0,10)+"T12:00:00").getTime())/86400000)<=30);const pace=allRuns.length?allRuns.reduce((a,[,v])=>a+Number(v.distanceReelleKm)/Number(v.dureeReelleMinutes),0)/allRuns.length:0;const projected=mins*pace;if(projected>recent*1.1)return `Alerte de départ : longue proposée estimée à ${projected.toFixed(1)} km contre ${recent.toFixed(1)} km, soit plus de 10 % au-dessus du plus long journalisé sur 30 jours. Vérifie l’ajustement avant d’accepter; rien n’est appliqué sans ton accord.`;return ""}
 function afficherApercuRecalcul(){const c=recalculEnAttente;if(!c)return;const next=genererPlan(c.cfg,journal,new Date(),badSem,natSem,natJoursSem,hiitSem,hiitJoursSem,hiitData.historique,true,planHistorique,douleurs,tournoisSem);c.plan=next;const hausseLongue=avertissementLongueTrail(next);const recovery=c.cfg.trailRecovery&&c.cfg.trailRecovery!=="normal"?"Signal de récupération sélectionné : la proposition de semaine allégée est un repère logiciel, pas un avis médical.":"";$("recalcul-raison").textContent=c.reason+" "+c.avis.join(" ")+(recovery?" "+recovery:"")+(hausseLongue?" "+hausseLongue:"");$("recalcul-diff").innerHTML=`<p>Avant → proposé · minutes course / longue / D+ hebdomadaire</p><div class="recalcul-table-wrap"><table class="recalcul-table"><thead><tr><th>Semaine</th><th>Course</th><th>Longue</th><th>D+</th></tr></thead><tbody>${next.map((n,i)=>`<tr><td>${esc(formatDate(n.date))}</td><td>${plan[i]?tempsTxt(dureeSemaine(plan[i])):"—"} → ${tempsTxt(dureeSemaine(n))}</td><td>${plan[i]?tempsTxt(dureeLongue(plan[i])):"—"} → ${tempsTxt(dureeLongue(n))}</td><td>${plan[i]?dplusSemaine(plan[i]):"—"} → ${dplusSemaine(n)} m</td></tr>`).join("")}</tbody></table></div><p>Les séances consignées sont préservées. Refuser conserve l’ancien plan.</p>`;$("dialog-recalcul").showModal()}
 function accepterRecalcul(){if(!recalculEnAttente)return;cfg=recalculEnAttente.cfg;ecrire(CLE_REGLAGES,cfg);flush();appliquerReglages(cfg);$("dialog-recalcul").close();recalculEnAttente=null;raisonRecalcul="";allerAujourdhui();afficher();$("message").textContent="Plan accepté; séances consignées conservées.";$("reglages").open=false;requestAnimationFrame(()=>$("plan").scrollIntoView?.({behavior:"smooth",block:"start"}))}
 function refuserRecalcul(){if($("dialog-recalcul").open)$("dialog-recalcul").close();recalculEnAttente=null;raisonRecalcul="";if(cfg)appliquerReglages(cfg);$("message").textContent="Recalcul refusé : ancien plan conservé."}
@@ -654,9 +720,9 @@ function generer() {
   recalculEnAttente={cfg:proposedCfg,avis,reason:raisonRecalcul||(cfg?"Réglages modifiés : vérifie avant remplacement.":"Premier plan : vérifie séances et repères.")}; afficherApercuRecalcul();
   } catch (err) {
     console.error("Erreur lors de la génération du plan.");
-    const code = "GEN-108";
+    const code = "GEN-99";
     const message = $("message");
-    if (message) { message.textContent = `Erreur ${code} · v108 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+    if (message) { message.textContent = `Erreur ${code} · v106 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
   } finally {
     boutonGenerer?.removeAttribute("aria-busy");
   }
@@ -819,6 +885,8 @@ document.addEventListener("DOMContentLoaded", () => {
   planHistorique = objetSain(lire(CLE_PLAN_HISTORIQUE, {}));
   formeJour=nettoyerFormeJour(objetSain(lire(CLE_FORME,{})));
   ecrire(CLE_FORME,formeJour);
+  bilanMatin=nettoyerBilanMatin(objetSain(lire(CLE_BILAN_MATIN,{})));
+  ecrire(CLE_BILAN_MATIN,bilanMatin);
   douleurs=nettoyerDouleurs(objetSain(lire(CLE_DOULEURS,{})));
   if (!Object.keys(journal).length) { // reprend les séances cochées de l'ancienne version
     const anciennes = lire("planEntrainementFaites", []);
@@ -968,7 +1036,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const { j } = contexte(b);
     if (!j) return;
-    if (b.matches(".lancer")) ouvrir(j.exos, j);
+    if (b.matches(".lancer")) { const d=ecrireDate(j.date),bilan=bilanMatin[d]; const session=bilan?.alleger&&!seanceVerrouilleePourMatin(j,statutJour(j))?appliquerAllegementMatin(j,bilan):j; ouvrir(session.exos,session); }
     if (b.matches(".partager")) partager(j);
     if (b.matches(".note")) { entreeJour(j).ressenti = b.dataset.note; sauverJournal(); afficher(); }
     if (b.matches(".changer")) {
@@ -1098,16 +1166,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.matches(".echanger") && e.target.value) {
       const { j } = contexte(e.target);
       if (!j) return;
-      const dateSource = ecrireDate(j.date), dateCible = e.target.value;
-      const estVerrouillee = date => Object.entries(journal).some(([cle, valeur]) =>
-        cle.startsWith(`${date}|`) && valeur && typeof valeur === "object" &&
-        (valeur.fait === true || Object.keys(valeur).some(k => !["fait", "manquee", "raison"].includes(k) && valeur[k] != null && valeur[k] !== "" && valeur[k] !== false)));
-      if (estVerrouillee(dateSource) || estVerrouillee(dateCible)) {
-        toast("Échange refusé : une séance est faite ou consignée et reste verrouillée. Le journal est conservé.", "info");
-        e.target.value = "";
-        return;
-      }
-      cfg.echanges = [...(cfg.echanges || []), [dateSource, dateCible]];
+      cfg.echanges = [...(cfg.echanges || []), [ecrireDate(j.date), e.target.value]];
       ecrire(CLE_REGLAGES, cfg); afficher();
     }
     if (e.target.matches(".tournoi-type")) {const cle=e.target.dataset.lundi;choixTournoisBrouillon[cle]=e.target.value;retoursDatesTournois.delete(cle);return;}
@@ -1288,13 +1347,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("error", event => {
     const out = $("message");
-    if (out && !out.textContent.includes("GEN-108")) { out.textContent = `Erreur APP-108 · v108 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("APP-108");
+    if (out && !out.textContent.includes("GEN-99")) { out.textContent = `Erreur APP-99 · v106 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("APP-99");
   });
   window.addEventListener("unhandledrejection", event => {
     const out = $("message");
-    if (out) { out.textContent = `Erreur ASYNC-108 · v108 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("ASYNC-108");
+    if (out) { out.textContent = `Erreur ASYNC-99 · v106 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("ASYNC-99");
   });
   document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));
   $("fcMax")?.addEventListener("change",()=>{const v=$("fcMax").value===""?null:validerFCMax(Number($("fcMax").value));if($("fcMax").value!==""&&v===null){$("message").textContent="Saisis une FC max entière comprise entre 80 et 240 bpm, ou laisse le champ vide.";$("fcMax").focus();return;}if(cfg){cfg={...cfg,fcMax:v};ecrire(CLE_REGLAGES,cfg);flush();afficher();}window.dispatchEvent(new Event("plan-data-changed"));});
