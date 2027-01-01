@@ -1326,3 +1326,22 @@ document.addEventListener("DOMContentLoaded", () => {
     }).catch(() => console.warn("Échec de mise à jour du service worker."));
   }
 });
+// Bilan du matin : masquer le champ « Douleur »
+(function () {
+  function masquerDouleur() {
+    document.querySelectorAll('select').forEach(function (champ) {
+      var libelle = champ.labels && champ.labels[0];
+      if (!libelle || !libelle.textContent.trim().startsWith('Douleur')) return;
+      var aucune = Array.from(champ.options).find(function (o) {
+        return o.textContent.trim() === 'Aucune';
+      });
+      if (!aucune) return;
+      champ.value = aucune.value;
+      champ.style.display = 'none';
+      libelle.style.display = 'none';
+    });
+  }
+  new MutationObserver(masquerDouleur)
+    .observe(document.body, { childList: true, subtree: true });
+  masquerDouleur();
+})();
