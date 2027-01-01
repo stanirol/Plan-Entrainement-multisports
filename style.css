@@ -1047,5 +1047,5 @@ main { scroll-padding-bottom:100px; }
 /* Annulation de tournoi : cible tactile explicite, adaptée au mobile. */
 .annuler-tournoi { min-height:44px; min-width:44px; padding:10px 14px; font-weight:700; }
 
-/* Bilan du matin v113 : local, discret, lisible. */
+/* Bilan du matin v116 : local, discret, lisible. */
 .bilan-v113{margin:1rem 0;padding:1rem;border:1px solid #b9c8c2;border-left:4px solid #18725e;border-radius:12px;background:#f5f8f5;color:#18332c}.bilan-v113 h3{margin:.1rem 0 .45rem}.bilan-v113-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.7rem}.bilan-v113-grid label{display:grid;gap:.3rem;font-weight:600}.bilan-v113-health{font-size:.92em;color:#3f514b}.bilan-v113-actions{display:flex;flex-wrap:wrap;gap:.55rem}.bilan-v113-message{min-height:1.4em;margin:.55rem 0 0;color:#174d3f}

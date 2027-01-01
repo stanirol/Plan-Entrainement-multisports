@@ -26,7 +26,6 @@ let journalEtirements = {}; // suivi isolé des étirements (jamais inclus au jo
 let formeJour = {};
 let douleurs = {};
 let calendarPrefs = { time: "09:00", alarm: "at", period: "full" };
-let bilanData = { checkins:{}, adjusted:{} };
 let plan = [];
 let planHistorique = {};
 let hiitData = { reglages:{}, historique:[], custom:[] };
@@ -36,10 +35,8 @@ const ouverts = new Set();
 const TYPES_COURSE_A_PIED = new Set(["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course"]);
 window.planApp = {
   toast, ouvrirPrompt, ouvrirConfirm, flush,
-  snapshot() { return { hiitData: JSON.parse(JSON.stringify(hiitData)), cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), planHistorique: JSON.parse(JSON.stringify(planHistorique)), badSem: JSON.parse(JSON.stringify(badSem)), tournoisSem: JSON.parse(JSON.stringify(tournoisSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), hiitSem: JSON.parse(JSON.stringify(hiitSem)), hiitJoursSem: JSON.parse(JSON.stringify(hiitJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, bilanData: JSON.parse(JSON.stringify(bilanData)), plan: JSON.parse(JSON.stringify(plan)) }; },
+  snapshot() { return { hiitData: JSON.parse(JSON.stringify(hiitData)), cfg: cfg ? JSON.parse(JSON.stringify(cfg)) : null, journal: JSON.parse(JSON.stringify(journal)), planHistorique: JSON.parse(JSON.stringify(planHistorique)), badSem: JSON.parse(JSON.stringify(badSem)), tournoisSem: JSON.parse(JSON.stringify(tournoisSem)), natSem: JSON.parse(JSON.stringify(natSem)), natJoursSem: JSON.parse(JSON.stringify(natJoursSem)), hiitSem: JSON.parse(JSON.stringify(hiitSem)), hiitJoursSem: JSON.parse(JSON.stringify(hiitJoursSem)), etirements: JSON.parse(JSON.stringify(journalEtirements)), formeJour: JSON.parse(JSON.stringify(formeJour)), douleurs: JSON.parse(JSON.stringify(douleurs)), calendarPrefs: { ...calendarPrefs }, plan: JSON.parse(JSON.stringify(plan)) }; },
   applyFormeJour, alerteDouleur,
-  v113Get() { return JSON.parse(JSON.stringify(bilanData)); },
-  v113Set(value) { bilanData = nettoyerBilan113(value); ecrire("planEntrainementBilanV113", bilanData); window.dispatchEvent(new Event("plan-data-changed")); },
   setHiitData(v) { hiitData = v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {reglages:{},historique:[],custom:[]}; window.dispatchEvent(new Event("hiit-profile-updated")); window.dispatchEvent(new Event("plan-data-changed")); },
   load(data) {
     const d = copieSaine(data || {});
@@ -52,7 +49,6 @@ window.planApp = {
       cfg.paceArchiveDone = true;
     }
     journal = lireJournalDepuis(d.journal);
-    bilanData = nettoyerBilan113(d.bilanData ?? lire("planEntrainementBilanV113", {}));
     window.dispatchEvent(new Event("dashboard-data-changed"));
     badSem = objetSain(d.badSem);
     tournoisSem = objetSain(d.tournoisSem);
@@ -100,12 +96,6 @@ function nettoyerFormeJour(source) {
   });
   return resultat;
 }
-function nettoyerBilan113(source) {
-  const out={checkins:{},adjusted:{}}; if(!source||typeof source!=="object"||Array.isArray(source))return out;
-  const allowed={sleep:["","bon","moyen","mauvais"],fatigue:["","faible","moyenne","forte"],pain:["","aucune","legere","marquee"]};
-  for(const [d,row] of Object.entries(source.checkins&&typeof source.checkins==="object"&&!Array.isArray(source.checkins)?source.checkins:{})){if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!row||typeof row!=="object"||Array.isArray(row))continue;const clean={};for(const k of Object.keys(allowed))if(allowed[k].includes(row[k]))clean[k]=row[k];if(Object.keys(clean).length)out.checkins[d]=clean;}
-  for(const [d,v] of Object.entries(source.adjusted&&typeof source.adjusted==="object"&&!Array.isArray(source.adjusted)?source.adjusted:{})){if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&v&&typeof v==="object"&&!Array.isArray(v)&&v.applied===true&&v.original&&typeof v.original==="object"&&!Array.isArray(v.original))out.adjusted[d]={applied:true,original:v.original};} return out;
-}
 function nettoyerDouleurs(source) {
   const out={};
   Object.entries(source).forEach(([cle, liste]) => {
@@ -120,8 +110,7 @@ function applyFormeJour(date, forme, seance, enregistrer=true) {
   const original=seance || plan.flatMap(s=>s.jours).find(j=>ecrireDate(j.date)===date);
   if(!original) return null;
   const copie=JSON.parse(JSON.stringify(original));
-  const bilanActif=bilanData?.adjusted?.[date]?.applied===true;
-  if(forme==="fatigue" || bilanActif) copie.exos=copie.exos.map(e=>({...e,duree:Math.max(0,Math.round((Number(e.duree)||0)*0.8/60)*60)}));
+  if(forme==="fatigue") copie.exos=copie.exos.map(e=>({...e,duree:Math.max(0,Math.round((Number(e.duree)||0)*0.8/60)*60)}));
   return copie;
 }
 function alerteDouleur(source= douleurs, aujourdhui=ecrireDate(new Date())) {
@@ -535,7 +524,7 @@ function afficherAujourdhui() {
   const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
   const douleursAuj=douleurs[jour.cle]||[];
   contenu.innerHTML = `${avertissementDouleurHTML(date, jour.douleurAdapter || jour.douleurRepetee)}${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-",jour.type === "tournoi_simple" || jour.type === "tournoi_double")}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? '<small class="aide-sport">Le kilométrage n’est pas suivi pour un tournoi.</small>' : ""}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? `<button type="button" class="petit annuler-tournoi" id="auj-annuler-tournoi" aria-label="Annuler le tournoi du ${date}">Annuler ce tournoi</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
-  $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"||bilanData?.adjusted?.[date]?.applied===true?jourForme:jour).exos,jour));
+  $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
   $("auj-annuler-tournoi")?.addEventListener("click",()=>{
     if(annulerTournoi(date)){afficher();toast("Tournoi annulé; la séance prévue est rétablie.","ok");}
   });
@@ -665,9 +654,9 @@ function generer() {
   recalculEnAttente={cfg:proposedCfg,avis,reason:raisonRecalcul||(cfg?"Réglages modifiés : vérifie avant remplacement.":"Premier plan : vérifie séances et repères.")}; afficherApercuRecalcul();
   } catch (err) {
     console.error("Erreur lors de la génération du plan.");
-    const code = "GEN-113";
+    const code = "GEN-116";
     const message = $("message");
-    if (message) { message.textContent = `Erreur ${code} · v113 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+    if (message) { message.textContent = `Erreur ${code} · v116 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
   } finally {
     boutonGenerer?.removeAttribute("aria-busy");
   }
@@ -827,7 +816,6 @@ document.addEventListener("DOMContentLoaded", () => {
   initialiserVueSimplifiee($("vue-toggle"));
 
   journal = lireJournal();
-  bilanData = nettoyerBilan113(lire("planEntrainementBilanV113", {}));
   planHistorique = objetSain(lire(CLE_PLAN_HISTORIQUE, {}));
   formeJour=nettoyerFormeJour(objetSain(lire(CLE_FORME,{})));
   ecrire(CLE_FORME,formeJour);
@@ -1300,13 +1288,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("error", event => {
     const out = $("message");
-    if (out && !out.textContent.includes("GEN-113")) { out.textContent = `Erreur APP-113 · v108 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("APP-113");
+    if (out && !out.textContent.includes("GEN-116")) { out.textContent = `Erreur APP-116 · v116 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("APP-116");
   });
   window.addEventListener("unhandledrejection", event => {
     const out = $("message");
-    if (out) { out.textContent = `Erreur ASYNC-113 · v108 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("ASYNC-113");
+    if (out) { out.textContent = `Erreur ASYNC-116 · v116 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("ASYNC-116");
   });
   document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));
   $("fcMax")?.addEventListener("change",()=>{const v=$("fcMax").value===""?null:validerFCMax(Number($("fcMax").value));if($("fcMax").value!==""&&v===null){$("message").textContent="Saisis une FC max entière comprise entre 80 et 240 bpm, ou laisse le champ vide.";$("fcMax").focus();return;}if(cfg){cfg={...cfg,fcMax:v};ecrire(CLE_REGLAGES,cfg);flush();afficher();}window.dispatchEvent(new Event("plan-data-changed"));});
@@ -1326,40 +1314,3 @@ document.addEventListener("DOMContentLoaded", () => {
     }).catch(() => console.warn("Échec de mise à jour du service worker."));
   }
 });
-// Bilan du matin : garder uniquement « Fatigue » et corriger les couleurs
-(function () {
-  function ajusterBilan() {
-    document.querySelectorAll('select').forEach(function (champ) {
-      var libelle = champ.labels && champ.labels[0];
-      if (!libelle) return;
-      var nom = libelle.textContent.trim();
-
-      if (nom.startsWith('Sommeil') || nom.startsWith('Douleur')) {
-        if (nom.startsWith('Douleur')) {
-          var aucune = Array.from(champ.options).find(function (o) {
-            return o.textContent.trim() === 'Aucune';
-          });
-          if (aucune) champ.value = aucune.value;
-        }
-        champ.style.display = 'none';
-        libelle.style.display = 'none';
-        return;
-      }
-
-      if (!nom.startsWith('Fatigue')) return;
-      var bloc = champ.parentElement;
-      while (bloc && bloc !== document.body &&
-             bloc.textContent.indexOf('Bilan du matin') === -1) {
-        bloc = bloc.parentElement;
-      }
-      if (!bloc || bloc === document.body) return;
-      bloc.style.background = '#1d2b26';
-      bloc.style.color = '#e8f0ec';
-      bloc.querySelectorAll('h1, h2, h3, h4, p, label, small, legend')
-        .forEach(function (texte) { texte.style.color = '#e8f0ec'; });
-    });
-  }
-  new MutationObserver(ajusterBilan)
-    .observe(document.body, { childList: true, subtree: true });
-  ajusterBilan();
-})();
