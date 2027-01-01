@@ -1326,22 +1326,40 @@ document.addEventListener("DOMContentLoaded", () => {
     }).catch(() => console.warn("Échec de mise à jour du service worker."));
   }
 });
-// Bilan du matin : masquer le champ « Douleur »
+// Bilan du matin : garder uniquement « Fatigue » et corriger les couleurs
 (function () {
-  function masquerDouleur() {
+  function ajusterBilan() {
     document.querySelectorAll('select').forEach(function (champ) {
       var libelle = champ.labels && champ.labels[0];
-      if (!libelle || !libelle.textContent.trim().startsWith('Douleur')) return;
-      var aucune = Array.from(champ.options).find(function (o) {
-        return o.textContent.trim() === 'Aucune';
-      });
-      if (!aucune) return;
-      champ.value = aucune.value;
-      champ.style.display = 'none';
-      libelle.style.display = 'none';
+      if (!libelle) return;
+      var nom = libelle.textContent.trim();
+
+      if (nom.startsWith('Sommeil') || nom.startsWith('Douleur')) {
+        if (nom.startsWith('Douleur')) {
+          var aucune = Array.from(champ.options).find(function (o) {
+            return o.textContent.trim() === 'Aucune';
+          });
+          if (aucune) champ.value = aucune.value;
+        }
+        champ.style.display = 'none';
+        libelle.style.display = 'none';
+        return;
+      }
+
+      if (!nom.startsWith('Fatigue')) return;
+      var bloc = champ.parentElement;
+      while (bloc && bloc !== document.body &&
+             bloc.textContent.indexOf('Bilan du matin') === -1) {
+        bloc = bloc.parentElement;
+      }
+      if (!bloc || bloc === document.body) return;
+      bloc.style.background = '#1d2b26';
+      bloc.style.color = '#e8f0ec';
+      bloc.querySelectorAll('h1, h2, h3, h4, p, label, small, legend')
+        .forEach(function (texte) { texte.style.color = '#e8f0ec'; });
     });
   }
-  new MutationObserver(masquerDouleur)
+  new MutationObserver(ajusterBilan)
     .observe(document.body, { childList: true, subtree: true });
-  masquerDouleur();
+  ajusterBilan();
 })();
