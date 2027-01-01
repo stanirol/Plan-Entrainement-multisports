@@ -474,7 +474,7 @@ function afficher() {
   const maintenant = new Date();
   const aujourdHui = ecrireDate(maintenant);
   const preservations = {};
-  const aDesDonnees = v => !!v && typeof v === "object" && Object.keys(v).some(k => !["fait", "manquee"].includes(k) && v[k] != null && v[k] !== "" && v[k] !== false);
+  const aDesDonnees = v => !!v && typeof v === "object" && Object.keys(v).some(k => !["fait", "manquee", "raison"].includes(k) && v[k] != null && v[k] !== "" && v[k] !== false);
   // Garder en mémoire uniquement les séances faites ou avec des saisies réelles.
   // Les simples instantanés prévisionnels ne verrouillent jamais les futures séances.
   plan.flatMap(semaine => semaine.jours || []).forEach(j => {
@@ -501,7 +501,7 @@ function annulerTournoi(date) {
   const jour = plan.flatMap(semaine => semaine.jours || []).find(j => ecrireDate(j.date) === date);
   if (!jour || !["tournoi_simple", "tournoi_double"].includes(jour.type) || !Object.hasOwn(tournoisSem, date)) return false;
   const data = statutJour(jour);
-  const consigne = Object.entries(journal).some(([cle, valeur]) => cle.startsWith(`${date}|`) && valeur && typeof valeur === "object" && Object.keys(valeur).some(k => !["fait", "manquee"].includes(k) && valeur[k] != null && valeur[k] !== "" && valeur[k] !== false));
+  const consigne = Object.entries(journal).some(([cle, valeur]) => cle.startsWith(`${date}|`) && valeur && typeof valeur === "object" && Object.keys(valeur).some(k => !["fait", "manquee", "raison"].includes(k) && valeur[k] != null && valeur[k] !== "" && valeur[k] !== false));
   if (jour.seanceVerrouillee || data.fait === true || consigne) {
     toast("Ce tournoi est déjà réalisé ou consigné; il est verrouillé et ne peut pas être annulé. Le journal est conservé.", "info");
     return false;
@@ -654,9 +654,9 @@ function generer() {
   recalculEnAttente={cfg:proposedCfg,avis,reason:raisonRecalcul||(cfg?"Réglages modifiés : vérifie avant remplacement.":"Premier plan : vérifie séances et repères.")}; afficherApercuRecalcul();
   } catch (err) {
     console.error("Erreur lors de la génération du plan.");
-    const code = "GEN-107";
+    const code = "GEN-108";
     const message = $("message");
-    if (message) { message.textContent = `Erreur ${code} · v107 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+    if (message) { message.textContent = `Erreur ${code} · v108 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
   } finally {
     boutonGenerer?.removeAttribute("aria-busy");
   }
@@ -1098,7 +1098,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.matches(".echanger") && e.target.value) {
       const { j } = contexte(e.target);
       if (!j) return;
-      cfg.echanges = [...(cfg.echanges || []), [ecrireDate(j.date), e.target.value]];
+      const dateSource = ecrireDate(j.date), dateCible = e.target.value;
+      const estVerrouillee = date => Object.entries(journal).some(([cle, valeur]) =>
+        cle.startsWith(`${date}|`) && valeur && typeof valeur === "object" &&
+        (valeur.fait === true || Object.keys(valeur).some(k => !["fait", "manquee", "raison"].includes(k) && valeur[k] != null && valeur[k] !== "" && valeur[k] !== false)));
+      if (estVerrouillee(dateSource) || estVerrouillee(dateCible)) {
+        toast("Échange refusé : une séance est faite ou consignée et reste verrouillée. Le journal est conservé.", "info");
+        e.target.value = "";
+        return;
+      }
+      cfg.echanges = [...(cfg.echanges || []), [dateSource, dateCible]];
       ecrire(CLE_REGLAGES, cfg); afficher();
     }
     if (e.target.matches(".tournoi-type")) {const cle=e.target.dataset.lundi;choixTournoisBrouillon[cle]=e.target.value;retoursDatesTournois.delete(cle);return;}
@@ -1279,13 +1288,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("error", event => {
     const out = $("message");
-    if (out && !out.textContent.includes("GEN-107")) { out.textContent = `Erreur APP-107 · v107 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("APP-107");
+    if (out && !out.textContent.includes("GEN-108")) { out.textContent = `Erreur APP-108 · v108 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("APP-108");
   });
   window.addEventListener("unhandledrejection", event => {
     const out = $("message");
-    if (out) { out.textContent = `Erreur ASYNC-107 · v107 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("ASYNC-107");
+    if (out) { out.textContent = `Erreur ASYNC-108 · v108 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("ASYNC-108");
   });
   document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));
   $("fcMax")?.addEventListener("change",()=>{const v=$("fcMax").value===""?null:validerFCMax(Number($("fcMax").value));if($("fcMax").value!==""&&v===null){$("message").textContent="Saisis une FC max entière comprise entre 80 et 240 bpm, ou laisse le champ vide.";$("fcMax").focus();return;}if(cfg){cfg={...cfg,fcMax:v};ecrire(CLE_REGLAGES,cfg);flush();afficher();}window.dispatchEvent(new Event("plan-data-changed"));});
