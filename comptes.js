@@ -292,7 +292,7 @@
     "planEntrainement", "planEntrainementJournal", "planEntrainementBad",
     "planEntrainementNatation", "planEntrainementNatationJours",
     "planEntrainementHIIT", "planEntrainementHIITJours",
-    "planEntrainementEtirementsV1", "planEntrainementFormeJour", "planEntrainementDouleurs",
+    "planEntrainementEtirementsV1", "planEntrainementFormeJour", "planEntrainementDouleurs", "planEntrainementBilanV113",
     "hiitV1", "hiitPropositionsRefuseesV1", "multisportOnboardingDone",
     "multisportCalendrierReplie", "multisportBackupEverV1", "planEntrainementHistoriqueSeancesV1", "planEntrainementFaites", "multisportVueSimpleV1", "multisportVueSimplifieeV1"
   ]);
@@ -326,7 +326,7 @@
         try { JSON.parse(value); } catch { throw new Error(`La donnée « ${key} » n’est pas un JSON valide. Aucune donnée n’a été modifiée.`); }
       }
     }
-    for (const key of ["multisportProfilsV1", "planEntrainementJournal", "planEntrainementBad", "planEntrainementNatation", "planEntrainementNatationJours", "planEntrainementHIIT", "planEntrainementHIITJours", "planEntrainementEtirementsV1", "planEntrainementFormeJour", "planEntrainementDouleurs", "hiitPropositionsRefuseesV1"]) {
+    for (const key of ["multisportProfilsV1", "planEntrainementJournal", "planEntrainementBad", "planEntrainementNatation", "planEntrainementNatationJours", "planEntrainementHIIT", "planEntrainementHIITJours", "planEntrainementEtirementsV1", "planEntrainementFormeJour", "planEntrainementDouleurs", "planEntrainementBilanV113", "hiitPropositionsRefuseesV1"]) {
       if (payload.storage[key] !== undefined) {
         const value = JSON.parse(payload.storage[key]);
         if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`La structure de « ${key} » est invalide. Aucune donnée n’a été modifiée.`);
@@ -403,7 +403,7 @@
       if(!window.confirm("Effacer définitivement toutes les données locales de cette application sur cet appareil ? Les données de santé, douleurs et performances seront supprimées. Cette action est irréversible."))return;
       if(window.confirm("Souhaites-tu télécharger une sauvegarde JSON avant la suppression ? Elle sera en clair et inclura les données présentes."))$("backup-export").click();
       if(!window.confirm("Dernière confirmation : effacer maintenant toutes les données locales ? Après l’effacement, l’application sera fermée dans cet onglet."))return;
-      try { if(window.localVaultPurge) await window.localVaultPurge(); else { const keys=["multisportProfilsV1","multisportProfilActifV1","multisportCoffreChiffreV1","multisportOnboardingDone","multisportCalendrierReplie","multisportBackupEverV1","multisportVueSimpleV1", "multisportVueSimplifieeV1","planEntrainement","planEntrainementJournal","planEntrainementHistoriqueSeancesV1","planEntrainementBad","planEntrainementNatation","planEntrainementNatationJours","planEntrainementHIIT","planEntrainementHIITJours","planEntrainementEtirementsV1","planEntrainementFormeJour","planEntrainementDouleurs","planEntrainementFaites","hiitV1","hiitPropositionsRefuseesV1"]; for(const k of keys)localStorage.removeItem(k); const dynamic=["hiitEntryCardOpenV1:","hiitSectionsReplieesV2:","hiitPanelOuvertV1:"];for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(dynamic.some(prefix=>k?.startsWith(prefix)))localStorage.removeItem(k);} } window.planApp?.load?.(EMPTY()); document.body.textContent="Toutes les données locales de Multisport ont été effacées. Tu peux fermer cet onglet."; window.location.replace("about:blank"); }
+      try { if(window.localVaultPurge) await window.localVaultPurge(); else { const keys=["multisportProfilsV1","multisportProfilActifV1","multisportCoffreChiffreV1","multisportOnboardingDone","multisportCalendrierReplie","multisportBackupEverV1","multisportVueSimpleV1", "multisportVueSimplifieeV1","planEntrainement","planEntrainementJournal","planEntrainementHistoriqueSeancesV1","planEntrainementBad","planEntrainementNatation","planEntrainementNatationJours","planEntrainementHIIT","planEntrainementHIITJours","planEntrainementEtirementsV1","planEntrainementFormeJour","planEntrainementDouleurs","planEntrainementBilanV113","planEntrainementFaites","hiitV1","hiitPropositionsRefuseesV1"]; for(const k of keys)localStorage.removeItem(k); const dynamic=["hiitEntryCardOpenV1:","hiitSectionsReplieesV2:","hiitPanelOuvertV1:"];for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(dynamic.some(prefix=>k?.startsWith(prefix)))localStorage.removeItem(k);} } window.planApp?.load?.(EMPTY()); document.body.textContent="Toutes les données locales de Multisport ont été effacées. Tu peux fermer cet onglet."; window.location.replace("about:blank"); }
       catch(err) { note("Effacement impossible : le stockage local est inaccessible.",true); }
     });
     $("backup-import").addEventListener("click",()=>$("backup-file").click());
