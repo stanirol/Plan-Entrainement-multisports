@@ -521,15 +521,16 @@ function ligneObjectifAujourdhui() {
   if (dateValidee.getUTCFullYear() !== annee || dateValidee.getUTCMonth() !== mois - 1 || dateValidee.getUTCDate() !== jour) return "";
   const joursRestants = jourCivilUTC(dateCourse) - jourCivilUTC(ecrireDate(new Date()));
   if (!Number.isFinite(joursRestants) || joursRestants < 0) return "";
-  if (joursRestants === 0) return `<p class="perf">Objectif atteint</p>`;
+  if (joursRestants === 0) return `<p class="perf ligne-objectif-auj">Objectif atteint</p>`;
   const km = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(distance);
   const typeCourse = cfg.raceType === "trail" ? "trail" : "route";
   const dateAffichee = dateValidee.toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" });
-  return `<p class="perf">🎯 ${km} km ${typeCourse} · ${dateAffichee} · J-${joursRestants}</p>`;
+  return `<p class="perf ligne-objectif-auj">🎯 ${km} km ${typeCourse} · ${dateAffichee} · J-${joursRestants}</p>`;
 }
 
 function afficherAujourdhui() {
   const contenu = $("auj-contenu"), titre = $("titre-auj"); if (!contenu || !titre) return;
+  document.querySelectorAll(".ligne-objectif-auj").forEach(element => element.remove());
   const ligneObjectif = ligneObjectifAujourdhui();
   if (!cfg || !plan.length) { titre.textContent = "Aucun plan en cours"; contenu.innerHTML = `${ligneObjectif}<p class="gris">Choisis un objectif et génère un plan pour commencer.</p>`; return; }
   const date = ecrireDate(new Date()), jour = plan.flatMap(s => s.jours).find(j => ecrireDate(j.date) === date);
