@@ -512,11 +512,28 @@ function annulerTournoi(date) {
   return true;
 }
 
+function ligneObjectifAujourdhui() {
+  if (!cfg) return "";
+  const distance = Number(cfg.goalDistanceKm), dateCourse = String(cfg.course || "");
+  if (!Number.isFinite(distance) || distance <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(dateCourse)) return "";
+  const [annee, mois, jour] = dateCourse.split("-").map(Number);
+  const dateValidee = new Date(Date.UTC(annee, mois - 1, jour));
+  if (dateValidee.getUTCFullYear() !== annee || dateValidee.getUTCMonth() !== mois - 1 || dateValidee.getUTCDate() !== jour) return "";
+  const joursRestants = jourCivilUTC(dateCourse) - jourCivilUTC(ecrireDate(new Date()));
+  if (!Number.isFinite(joursRestants) || joursRestants < 0) return "";
+  if (joursRestants === 0) return `<p class="perf">Objectif atteint</p>`;
+  const km = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(distance);
+  const typeCourse = cfg.raceType === "trail" ? "trail" : "route";
+  const dateAffichee = dateValidee.toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" });
+  return `<p class="perf">🎯 ${km} km ${typeCourse} · ${dateAffichee} · J-${joursRestants}</p>`;
+}
+
 function afficherAujourdhui() {
   const contenu = $("auj-contenu"), titre = $("titre-auj"); if (!contenu || !titre) return;
-  if (!cfg || !plan.length) { titre.textContent = "Aucun plan en cours"; contenu.innerHTML = `<p class="gris">Choisis un objectif et génère un plan pour commencer.</p>`; return; }
+  const ligneObjectif = ligneObjectifAujourdhui();
+  if (!cfg || !plan.length) { titre.textContent = "Aucun plan en cours"; contenu.innerHTML = `${ligneObjectif}<p class="gris">Choisis un objectif et génère un plan pour commencer.</p>`; return; }
   const date = ecrireDate(new Date()), jour = plan.flatMap(s => s.jours).find(j => ecrireDate(j.date) === date);
-  if (!jour) { titre.textContent = "Pas de séance aujourd'hui"; contenu.innerHTML = `<p class="gris">Repose-toi, la prochaine séance arrive bientôt.</p>`; return; }
+  if (!jour) { titre.textContent = "Pas de séance aujourd'hui"; contenu.innerHTML = `${ligneObjectif}<p class="gris">Repose-toi, la prochaine séance arrive bientôt.</p>`; return; }
   const info = TYPES[jour.type], data = statutJour(jour);
   titre.innerHTML = `${esc(info.nom)} <span class="gris">· ${esc(jour.jour)} ${esc(formatDate(jour.date))}</span>`;
   const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
@@ -524,6 +541,7 @@ function afficherAujourdhui() {
   const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
   const douleursAuj=douleurs[jour.cle]||[];
   contenu.innerHTML = `${avertissementDouleurHTML(date, jour.douleurAdapter || jour.douleurRepetee)}${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-",jour.type === "tournoi_simple" || jour.type === "tournoi_double")}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? '<small class="aide-sport">Le kilométrage n’est pas suivi pour un tournoi.</small>' : ""}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? `<button type="button" class="petit annuler-tournoi" id="auj-annuler-tournoi" aria-label="Annuler le tournoi du ${date}">Annuler ce tournoi</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
+  contenu.insertAdjacentHTML("afterbegin", ligneObjectif);
   $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
   $("auj-annuler-tournoi")?.addEventListener("click",()=>{
     if(annulerTournoi(date)){afficher();toast("Tournoi annulé; la séance prévue est rétablie.","ok");}
