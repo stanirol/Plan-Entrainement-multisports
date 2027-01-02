@@ -37,6 +37,7 @@
       return { ...e, duree };
     });
   }
+  function peutProposer(typeSource, meteo) { return meteo === "mauvais" && TYPES_COURSE.has(typeSource); }
   function candidats({ seance, typeSource, types, cfg, catalogue }) {
     if (!seance || !TYPES_COURSE.has(typeSource) || !cfg || !Array.isArray(cfg.materiel)) return [];
     const totalMinutes = (Array.isArray(seance.exos) ? seance.exos : []).reduce((s, e) => s + Math.max(0, Number(e?.duree) || 0), 0) / 60;
@@ -77,7 +78,7 @@
     if (confirmationExplicite !== true || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !etat || typeof etat !== "object") return etat;
     const copie = { ...etat }; delete copie[date]; return copie;
   }
-  const api = { TOLERANCE, TYPES_COURSE, plageRPE, chargeEstimee, ajusterDuree, candidats, confirmer, annuler };
+  const api = { TOLERANCE, TYPES_COURSE, plageRPE, chargeEstimee, ajusterDuree, peutProposer, candidats, confirmer, annuler };
   if (root) root.RemplacementMeteo = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

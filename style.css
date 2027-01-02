@@ -1068,3 +1068,9 @@ main { scroll-padding-bottom:100px; }
 @media (max-width: 600px) {
   .remplacement-meteo-candidat { align-items: stretch; flex-direction: column; }
 }
+
+/* Détails natifs des estimations météo */
+.remplacement-meteo-candidat { display: block; padding: 10px 0; border-top: 1px solid #d5dfe8; }
+.remplacement-meteo-candidat summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.remplacement-meteo-candidat p { margin: 8px 0; }
+@media(prefers-color-scheme:dark){.remplacement-meteo-candidat{border-color:#3c5366}}
