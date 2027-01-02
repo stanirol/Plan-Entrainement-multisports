@@ -194,6 +194,8 @@ label.fait,label.manquee,label.etirement-fait { min-height:44px; display:flex; a
 .aujourdhui-carte { margin: 0 0 16px; border: 1px solid #dce8dc; padding: 16px; }
 .aujourdhui-entete { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .aujourdhui-entete h2 { margin: 2px 0 0; font: 700 1.25em Georgia, serif; color: #163a30; }
+.objectif-auj { margin: 4px 0 8px; padding: 0; color: #38564a; font-size: .92em; line-height: 1.35; }
+.objectif-auj[hidden] { display: none; }
 .aujourdhui-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .aujourdhui-actions button { margin: 0; }
 .aujourdhui-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -273,6 +275,7 @@ body { padding-bottom: 76px; }
   :root { --encre: #e6efe9; --foret: #2f9d76; --menthe: #1f3a31; --papier: #14201b; }
   body { background: #14201b; color: #e6efe9; }
   .carte, .semaine, .compte-carte, .aujourdhui-carte, .kpi-carte, .kpi-semaine { background: #1c2b25; border-color: #2a3d34; color: #e6efe9; }
+  .objectif-auj { color: #c8ddd2; }
   .tabs { background: #1c2b25; border-color: #2a3d34; }
   .tabs button { color: #9fc3b2; }
   .tabs button.actif { background: #2f9d76; color: white; }
@@ -1047,11 +1050,12 @@ main { scroll-padding-bottom:100px; }
 /* Annulation de tournoi : cible tactile explicite, adaptée au mobile. */
 .annuler-tournoi { min-height:44px; min-width:44px; padding:10px 14px; font-weight:700; }
 
-/* Bilan du matin v116 : local, discret, lisible. */
-.bilan-v113{margin:1rem 0;padding:1rem;border:1px solid #b9c8c2;border-left:4px solid #18725e;border-radius:12px;background:#f5f8f5;color:#18332c}.bilan-v113 h3{margin:.1rem 0 .45rem}.bilan-v113-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.7rem}.bilan-v113-grid label{display:grid;gap:.3rem;font-weight:600}.bilan-v113-health{font-size:.92em;color:#3f514b}.bilan-v113-actions{display:flex;flex-wrap:wrap;gap:.55rem}.bilan-v113-message{min-height:1.4em;margin:.55rem 0 0;color:#174d3f}
-
-/* Options de remplacement météo : choix manuel, local et temporaire. */
-.remplacement-meteo{margin:12px 0;padding:12px;border:1px solid #b9c9da;border-radius:12px;background:#f3f7fb}
-.remplacement-meteo-candidat{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #d5dfe8}
-@media(prefers-color-scheme:dark){.remplacement-meteo{background:#1c2b36;border-color:#3c5366}.remplacement-meteo-candidat{border-color:#3c5366}}
-@media(max-width:600px){.remplacement-meteo-candidat{align-items:flex-start;flex-direction:column}}
+/* v125 · météo manuelle / adaptation intérieure facultative */
+.meteo-manuel-v125 { margin: 12px 0; padding: 12px; border: 1px solid #c7d9d0; border-radius: 10px; background: #f7faf8; display: grid; gap: 8px; }
+.meteo-manuel-v125 label, .proposition-meteo-v125 label { font-weight: 650; }
+.meteo-manuel-v125 select, .proposition-meteo-v125 select { width: 100%; max-width: 100%; padding: 8px; }
+.meteo-manuel-v125 small { color: #52635c; line-height: 1.45; }
+.proposition-meteo-v125, .remplacement-meteo-v125 { margin-top: 8px; padding: 10px; border-left: 3px solid #b47b24; background: #fffaf0; }
+.remplacement-meteo-v125 { border-color: #2d805f; background: #f1f7f2; }
+.alerte-meteo-v125 { padding: 9px; border-left: 3px solid #b47b24; }
+@media (prefers-color-scheme: dark) { .meteo-manuel-v125 { background: #18241f; border-color: #395348; } .meteo-manuel-v125 small { color: #c2d0ca; } .proposition-meteo-v125, .alerte-meteo-v125 { background: #2b251a; } .remplacement-meteo-v125 { background: #1c2b25; } }
