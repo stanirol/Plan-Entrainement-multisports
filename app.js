@@ -10,6 +10,7 @@ const CLE_HIIT = "planEntrainementHIIT"; const CLE_HIIT_JOURS = "planEntrainemen
 const CLE_ETIREMENTS = "planEntrainementEtirementsV1";
 const CLE_FORME = "planEntrainementFormeJour";
 const CLE_DOULEURS = "planEntrainementDouleurs";
+const CLE_METEO = "planEntrainementMeteoJourV1";
 const $ = id => document.getElementById(id);
 
 let cfg = null;      // réglages du plan affiché
@@ -25,6 +26,9 @@ let hiitSem = {}, hiitJoursSem = {};
 let journalEtirements = {}; // suivi isolé des étirements (jamais inclus au journal sportif)
 let formeJour = {};
 let douleurs = {};
+let meteoJour = {};
+let remplacementMeteoActif = null; // Proposition temporaire en mémoire uniquement; ne touche ni plan ni journal.
+let candidatsMeteoAuj = [];
 let calendarPrefs = { time: "09:00", alarm: "at", period: "full" };
 let plan = [];
 let planHistorique = {};
@@ -57,6 +61,7 @@ window.planApp = {
     journalEtirements = objetSain(d.etirements);
     formeJour = nettoyerFormeJour(objetSain(d.formeJour));
     douleurs = nettoyerDouleurs(objetSain(d.douleurs));
+    meteoJour = nettoyerMeteoJour(objetSain(lire(CLE_METEO, {})));
     planHistorique = {};
     const pref = objetSain(d.calendarPrefs);
     calendarPrefs = { time: /^([01]\d|2[0-3]):[0-5]\d$/.test(pref.time || "") ? pref.time : "09:00", alarm: ["at", "30m", "1h", "veille20"].includes(pref.alarm) ? pref.alarm : "at", period: ["full", "current", "current-next"].includes(pref.period) ? pref.period : "full" };
@@ -96,6 +101,27 @@ function nettoyerFormeJour(source) {
   });
   return resultat;
 }
+function nettoyerMeteoJour(source) {
+  const maintenant = new Date(); maintenant.setHours(23,59,59,999);
+  const limite = new Date(maintenant); limite.setDate(limite.getDate()-7);
+  const valeurs = new Set(["beau", "pluie", "vent", "chaleur", "froid"]), resultat = {};
+  Object.entries(source).forEach(([date, valeur]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !valeurs.has(valeur)) return;
+    const d = new Date(date+"T12:00:00"); if (d >= limite && d <= maintenant) resultat[date]=valeur;
+  });
+  return resultat;
+}
+function appliquerMeteoJour(seance, meteo) {
+  // La météo donne un conseil; seule une alternative explicitement confirmée est lancée.
+  return seance;
+}
+const CONSEILS_METEO = {
+  beau: { libelle: "Beau", effort: "Garde l’effort prévu, en restant à l’écoute de tes sensations." },
+  pluie: { libelle: "Pluie", effort: "Option météo : séance plus courte (environ −15 %) et effort facile; privilégie un parcours sûr ou une option intérieure." },
+  vent: { libelle: "Vent fort", effort: "Option météo : séance plus courte (environ −20 %) et effort facile; privilégie un trajet abrité ou une option intérieure." },
+  chaleur: { libelle: "Chaleur", effort: "Option météo : séance nettement plus courte (environ −30 %) et effort très facile; cherche la fraîcheur, hydrate-toi et arrête si tu te sens mal." },
+  froid: { libelle: "Froid", effort: "Option météo : séance plus courte (environ −15 %) et effort facile; adapte les vêtements et privilégie une option intérieure si les conditions sont inconfortables." }
+};
 function nettoyerDouleurs(source) {
   const out={};
   Object.entries(source).forEach(([cle, liste]) => {
@@ -512,137 +538,61 @@ function annulerTournoi(date) {
   return true;
 }
 
-function actualiserObjectifAujourdhui() {
-  try {
-    const ligne = $("objectif-auj");
-    if (!ligne) return;
-    const distanceCle = String(cfg?.distance || "");
-    const kmConnu = { "5": 5, "10": 10, "21.1": 21.1, "42.195": 42.195, trail60: 60, trail80: 80, trail100: 100, trail130: 130 }[distanceCle];
-    const kmBrut = Number(cfg?.goalDistanceKm) > 0 ? Number(cfg.goalDistanceKm) : kmConnu;
-    const aObjectif = Number.isFinite(kmBrut) && kmBrut > 0 || (!!distanceCle && distanceCle !== "general");
-    if (!aObjectif) { ligne.hidden = true; ligne.textContent = ""; return; }
-    const objectif = Number.isFinite(kmBrut) && kmBrut > 0
-      ? `${cfg?.raceType === "trail" || distanceCle.startsWith("trail") ? "Trail" : "Course"} ${kmBrut.toLocaleString("fr-FR", { maximumFractionDigits: 3 })} km`
-      : "Objectif sportif";
-    const parties = [`🎯 ${objectif}`];
-    const dateStr = typeof cfg?.course === "string" ? cfg.course : "";
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      const [annee, mois, jour] = dateStr.split("-").map(Number);
-      const date = lireDate(dateStr);
-      if (Number.isFinite(date.getTime()) && date.getFullYear() === annee && date.getMonth() === mois - 1 && date.getDate() === jour) {
-        const jours = ecartJours(lireDate(ecrireDate(new Date())), date);
-        const compte = jours === 0 ? "Aujourd’hui" : jours > 0 ? `J-${jours}` : "Passé";
-        parties.push(date.toLocaleDateString("fr-FR", { day: "numeric", month: "long" }), compte);
-      }
-    }
-    ligne.textContent = parties.join(" · ");
-    ligne.hidden = false;
-  } catch {
-    try { const ligne = $("objectif-auj"); if (ligne) { ligne.hidden = true; ligne.textContent = ""; } } catch { /* échec silencieux de l’affichage optionnel */ }
-  }
-}
-
-let meteoMemoireV125 = "";
-let remplacementMeteoV125 = null;
-const CLE_METEO_V125 = "planEntrainementMeteoManuelleV125";
-function lireMeteoV125() {
-  try {
-    const v = localStorage.getItem(CLE_METEO_V125);
-    if (["favorable", "pluie", "vent", "froid", "chaleur"].includes(v)) { meteoMemoireV125 = v; return v; }
-  } catch { /* préférence disponible seulement en mémoire */ }
-  return meteoMemoireV125 || "favorable";
-}
-function ecrireMeteoV125(v) {
-  try { meteoMemoireV125 = v; localStorage.setItem(CLE_METEO_V125, v); } catch { meteoMemoireV125 = v; }
-}
-function seanceExterieureV125(jour) {
-  try { return !!jour && ["endurance", "fractionne", "seuil", "sortie_longue", "cotes", "enchainement", "course", "velo_exterieur", "velo_route", "cyclisme"].includes(jour.type); } catch { return false; }
-}
-function optionsMeteoV125(jour) {
-  try {
-    if (!jour || !Array.isArray(jour.exos) || typeof BIBLIOTHEQUE === "undefined" || !Array.isArray(BIBLIOTHEQUE) || !cfg || !Array.isArray(cfg.materiel)) return [];
-    const dureeSec = jour.exos.reduce((t, e) => t + Math.max(0, Number(e?.duree) || 0), 0);
-    const effortTexte = String((typeof TYPES !== "undefined" && TYPES[jour.type]?.effort) || "");
-    const nombres = [...effortTexte.matchAll(/(\d+(?:[.,]\d+)?)/g)].map(x => Number(x[1].replace(",", "."))).filter(x => x >= 1 && x <= 10);
-    const rpeCible = nombres.length ? nombres.reduce((a,b)=>a+b,0)/nombres.length : 5;
-    const entree = { fait: true, rpe: rpeCible };
-    const charge = seance => {
-      try {
-        if (typeof chargeEntrainement !== "undefined" && typeof chargeEntrainement.chargeSeance === "function") return chargeEntrainement.chargeSeance(seance, entree);
-      } catch { /* calcul local de secours */ }
-      return ((seance?.exos || []).reduce((t,e)=>t+Math.max(0,Number(e?.duree)||0),0)/60)*rpeCible;
-    };
-    const cible = charge(jour);
-    if (!(cible > 0)) return [];
-    const proposees = [];
-    const ajouter = (id, nom, rpe, besoin) => {
-      if (!cfg.materiel.includes(besoin)) return;
-      const lib = BIBLIOTHEQUE.find(e => e.id === id);
-      if (id !== "velo" && (!lib || !Array.isArray(lib.materiel) || !lib.materiel.every(m => cfg.materiel.includes(m)))) return;
-      const dureeMinutes = cible / rpe;
-      if (!Number.isFinite(dureeMinutes) || dureeMinutes < 5 || dureeMinutes > 600) return;
-      const sec = Math.round(dureeMinutes * 60);
-      const essai = { exos: [{ duree: sec }] };
-      const estimee = (sec / 60) * rpe;
-      const ecart = Math.abs(estimee - cible) / cible;
-      if (ecart > 0.20) return;
-      const famille = n => n <= 4 ? "facile" : n <= 6 ? "modérée" : "soutenue";
-      const nomAffiche = id === "velo" ? nom : (lib?.nom || nom);
-      proposees.push({ id, nom: nomAffiche, rpe, dureeMinutes: Math.round(dureeMinutes), charge: estimee, famille: famille(rpe), exos: [{ nom: `${nomAffiche} · effort continu estimé`, duree: sec }] });
-    };
-    ajouter("velo", "Vélo d’appartement", 4, "velo");
-    ajouter("rameur_leger", "Rameur", 5, "rameur");
-    ajouter("corde", "Corde à sauter", 6, "corde");
-    const familleCible = rpeCible <= 4 ? "facile" : rpeCible <= 6 ? "modérée" : "soutenue";
-    return proposees.sort((a,b)=>(a.famille===familleCible?0:1)-(b.famille===familleCible?0:1) || Math.abs(a.rpe-rpeCible)-Math.abs(b.rpe-rpeCible)).slice(0,3);
-  } catch { return []; }
-}
-function htmlMeteoAujourdhuiV125(jour, date) {
-  try {
-    if (!jour || jour.type === "repos") return "";
-    const selection = lireMeteoV125();
-    const options = optionsMeteoV125(jour);
-    const actif = remplacementMeteoV125 && remplacementMeteoV125.date === date ? remplacementMeteoV125 : null;
-    let suggestion = "";
-    if (selection !== "favorable" && seanceExterieureV125(jour)) {
-      if (!options.length) suggestion = `<p class="alerte-meteo-v125" role="status">Aucune alternative intérieure adaptée aux équipements sélectionnés n’est disponible. La séance prévue reste inchangée.</p>`;
-      else if (actif) suggestion = `<div class="remplacement-meteo-v125" role="status"><strong>Option intérieure confirmée pour aujourd’hui : ${esc(actif.option.nom)}</strong><p>${actif.option.dureeMinutes} min environ · charge estimée ${actif.option.charge.toFixed(0)} (durée × RPE indicatif). Cette correspondance est une estimation : l’effort réel peut différer. Le plan et le journal restent inchangés; ce minuteur n’enregistre pas la séance.</p><ul>${actif.option.exos.map(e=>`<li>${esc(e.nom)} · ${Math.round(e.duree/60)} min</li>`).join("")}</ul><button type="button" class="petit" id="meteo-lancer-v125">▶ Lancer le minuteur (sans journal)</button> <button type="button" class="petit" id="meteo-annuler-v125">Annuler l’option · garder la séance prévue</button></div>`;
-      else suggestion = `<div class="proposition-meteo-v125"><p>Alternative(s) intérieure(s) avec le matériel sélectionné. La correspondance de charge est une estimation; l’effort réel peut différer. La séance d’origine reste prévue tant que tu ne confirmes pas.</p><label for="meteo-option-v125">Option estimée</label><select id="meteo-option-v125">${options.map((o,i)=>`<option value="${i}">${esc(o.nom)} · ~${o.dureeMinutes} min · effort ${o.famille} (RPE indicatif ${o.rpe})</option>`).join("")}</select><button type="button" class="petit" id="meteo-confirmer-v125">Confirmer pour aujourd’hui</button></div>`;
-    }
-    return `<section class="meteo-manuel-v125" aria-label="Météo manuelle et options intérieures"><label for="meteo-choix-v125">Météo (choix manuel)</label><select id="meteo-choix-v125"><option value="favorable" ${selection === "favorable" ? "selected" : ""}>Favorable / aucune gêne</option><option value="pluie" ${selection === "pluie" ? "selected" : ""}>Pluie</option><option value="vent" ${selection === "vent" ? "selected" : ""}>Vent</option><option value="froid" ${selection === "froid" ? "selected" : ""}>Froid</option><option value="chaleur" ${selection === "chaleur" ? "selected" : ""}>Chaleur</option></select>${selection !== "favorable" && !seanceExterieureV125(jour) ? `<p class="gris">Cette séance est intérieure ou non identifiée comme extérieure : elle reste inchangée.</p>` : ""}${suggestion}<small>Choix météo local, sans réseau. Adapte l’effort; douleur persistante/aggravée ou signes inhabituels : demande conseil à un professionnel qualifié. Ceci n’est pas un avis médical.</small></section>`;
-  } catch { return ""; }
-}
-function lierMeteoAujourdhuiV125(contenu, jour, date) {
-  try {
-    const choix = contenu?.querySelector?.("#meteo-choix-v125");
-    if (choix) choix.addEventListener("change", () => { try { const v=choix.value; if (["favorable","pluie","vent","froid","chaleur"].includes(v)) { ecrireMeteoV125(v); remplacementMeteoV125=null; afficherAujourdhui(); } } catch { /* option facultative */ } });
-    const confirmer = contenu?.querySelector?.("#meteo-confirmer-v125");
-    if (confirmer) confirmer.addEventListener("click", () => { try { const liste=optionsMeteoV125(jour); const index=Number(contenu.querySelector("#meteo-option-v125")?.value); const option=liste[index]; if (!option) return; if (!window.confirm(`Confirmer ${option.nom} pour aujourd’hui ? La séance prévue n’est pas modifiée et ce minuteur ne sera pas ajouté au journal.`)) return; remplacementMeteoV125={date,option}; afficherAujourdhui(); } catch { /* échec silencieux de l’option */ } });
-    const lancer = contenu?.querySelector?.("#meteo-lancer-v125");
-    if (lancer) lancer.addEventListener("click", () => { try { const option=remplacementMeteoV125?.date===date?remplacementMeteoV125.option:null; if (option && typeof ouvrir === "function" && option.exos?.length) ouvrir(option.exos, null); } catch { /* minuteur optionnel */ } });
-    const annuler = contenu?.querySelector?.("#meteo-annuler-v125");
-    if (annuler) annuler.addEventListener("click", () => { try { remplacementMeteoV125=null; afficherAujourdhui(); } catch { /* option facultative */ } });
-  } catch { /* toute intégration optionnelle reste sans effet en cas d’erreur */ }
+function ligneObjectifAujourdhui() {
+  if (!cfg) return "";
+  const distance = Number(cfg.goalDistanceKm), dateCourse = String(cfg.course || "");
+  if (!Number.isFinite(distance) || distance <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(dateCourse)) return "";
+  const [annee, mois, jour] = dateCourse.split("-").map(Number);
+  const dateValidee = new Date(Date.UTC(annee, mois - 1, jour));
+  if (dateValidee.getUTCFullYear() !== annee || dateValidee.getUTCMonth() !== mois - 1 || dateValidee.getUTCDate() !== jour) return "";
+  const joursRestants = jourCivilUTC(dateCourse) - jourCivilUTC(ecrireDate(new Date()));
+  if (!Number.isFinite(joursRestants) || joursRestants < 0) return "";
+  if (joursRestants === 0) return `<p class="perf ligne-objectif-auj">Objectif atteint</p>`;
+  const km = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(distance);
+  const typeCourse = cfg.raceType === "trail" ? "trail" : "route";
+  const dateAffichee = dateValidee.toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" });
+  return `<p class="perf ligne-objectif-auj">🎯 ${km} km ${typeCourse} · ${dateAffichee} · J-${joursRestants}</p>`;
 }
 
 function afficherAujourdhui() {
-  actualiserObjectifAujourdhui();
   const contenu = $("auj-contenu"), titre = $("titre-auj"); if (!contenu || !titre) return;
-  if (!cfg || !plan.length) { titre.textContent = "Aucun plan en cours"; contenu.innerHTML = `<p class="gris">Choisis un objectif et génère un plan pour commencer.</p>`; return; }
+  document.querySelectorAll(".ligne-objectif-auj").forEach(element => element?.remove?.());
+  const ligneObjectif = ligneObjectifAujourdhui();
+  if (!cfg || !plan.length) { titre.textContent = "Aucun plan en cours"; contenu.innerHTML = `${ligneObjectif}<p class="gris">Choisis un objectif et génère un plan pour commencer.</p>`; return; }
   const date = ecrireDate(new Date()), jour = plan.flatMap(s => s.jours).find(j => ecrireDate(j.date) === date);
-  if (!jour) { titre.textContent = "Pas de séance aujourd'hui"; contenu.innerHTML = `<p class="gris">Repose-toi, la prochaine séance arrive bientôt.</p>`; return; }
+  if (!jour) { titre.textContent = "Pas de séance aujourd'hui"; contenu.innerHTML = `${ligneObjectif}<p class="gris">Repose-toi, la prochaine séance arrive bientôt.</p>`; return; }
   const info = TYPES[jour.type], data = statutJour(jour);
   titre.innerHTML = `${esc(info.nom)} <span class="gris">· ${esc(jour.jour)} ${esc(formatDate(jour.date))}</span>`;
   const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
   const hiitsAuj=Object.entries(journal).filter(([k,v])=>v?.sportLibre==="hiit"&&k.split("|")[1]===date);
-  const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
+  const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); let meteo="aucun"; try { meteo=meteoJour?.[date]||"aucun"; } catch { meteo="aucun"; } const jourMeteo=forme==="fatigue"?jourForme:jour; const douleursAlert=alerteDouleur();
   const douleursAuj=douleurs[jour.cle]||[];
-  contenu.innerHTML = `${avertissementDouleurHTML(date, jour.douleurAdapter || jour.douleurRepetee)}${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-",jour.type === "tournoi_simple" || jour.type === "tournoi_double")}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? '<small class="aide-sport">Le kilométrage n’est pas suivi pour un tournoi.</small>' : ""}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}${htmlMeteoAujourdhuiV125(jour,date)}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? `<button type="button" class="petit annuler-tournoi" id="auj-annuler-tournoi" aria-label="Annuler le tournoi du ${date}">Annuler ce tournoi</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
-  $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
+  const seanceAffichee = remplacementMeteoActif && remplacementMeteoActif.date === date ? { ...jour, type: remplacementMeteoActif.type, exos: remplacementMeteoActif.exos } : jourMeteo;
+  const conseilMeteo=CONSEILS_METEO[meteo]||{effort:"Choisis la météo manuellement pour afficher une alternative; sans choix, la séance reste inchangée."};
+  if (remplacementMeteoActif && (remplacementMeteoActif.date !== date || remplacementMeteoActif.typeSource !== jour.type)) remplacementMeteoActif = null;
+  candidatsMeteoAuj = meteo !== "aucun" && meteo !== "beau" && !data.fait && !data.manquee && window.RemplacementMeteo && typeof exercices === "function"
+    ? window.RemplacementMeteo.candidats({ seance: jourMeteo, typeSource: jour.type, types: TYPES, cfg, catalogue: BIBLIOTHEQUE }) : [];
+  const meteoRemplacementHtml = !TYPES_COURSE_A_PIED.has(jour.type) || meteo === "aucun" || meteo === "beau" ? "" : remplacementMeteoActif
+    ? `<section class="remplacement-meteo" aria-label="Remplacement météo actif"><strong>Proposition météo temporaire acceptée · ${esc(remplacementMeteoActif.nom)}</strong><p>Alternative estimée : ${remplacementMeteoActif.dureeMinutes || Math.round(remplacementMeteoActif.exos.reduce((t,e)=>t+e.duree,0)/60)} min · effort ${esc(remplacementMeteoActif.effort || "indicatif")}. ${esc(remplacementMeteoActif.note || "Estimation indicative, sans équivalence physiologique garantie.")} Le plan d’origine et le journal ne sont pas modifiés; le minuteur de remplacement ne consigne pas la séance comme faite.</p><button type="button" class="petit" id="auj-meteo-annuler">Garder la séance initiale</button></section>`
+    : `<section class="remplacement-meteo" aria-label="Options météo"><strong>Option intérieure (météo choisie manuellement)</strong><p>Les alternatives sont des estimations en minutes et effort indicatif; rameur, vélo, gainage, renforcement, HIIT et mobilité n’ont pas la même charge ni le même contenu qu’une course. Aucune équivalence physiologique ou évaluation de sécurité météo n’est garantie. Le choix météo n’altère pas la séance.</p>${candidatsMeteoAuj.length ? candidatsMeteoAuj.map((c,i)=>`<div class="remplacement-meteo-candidat"><span><strong>${esc(c.nom)}</strong> · environ ${c.dureeMinutes} min · effort indicatif ${esc(c.effort)} · estimation ${c.chargeEstimee} (cible ${c.chargeCible})${c.note?` · ${esc(c.note)}`:""}</span><button type="button" class="petit choisir-remplacement-meteo" data-remplacement-meteo="${i}">Choisir puis confirmer</button></div>`).join("") : `<p class="gris">Aucune alternative disponible. La séance prévue reste inchangée; adapte l’effort ou reporte-la selon les conditions.</p>`}<button type="button" class="petit" id="auj-meteo-garder">Garder la séance initiale</button></section>`;
+  contenu.innerHTML = `${avertissementDouleurHTML(date, jour.douleurAdapter || jour.douleurRepetee)}${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><div class="forme-jour" role="group" aria-label="Météo choisie manuellement"> <strong>Météo du jour</strong>${Object.entries(CONSEILS_METEO).map(([v,c])=>`<button type="button" class="petit choix-meteo ${meteo===v?"actif":""}" data-meteo="${v}" aria-pressed="${meteo===v}">${c.libelle}</button>`).join("")}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort prévu : ${info.effort}</p>` : ""}<p class="aide-sport" role="status" aria-live="polite">${esc(conseilMeteo.effort)} Adapte l’effort; si une douleur persiste ou s’aggrave, demande conseil à un professionnel qualifié.</p>${meteoRemplacementHtml}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${seanceAffichee.exos.length} étapes · durée estimée ${formatDuree(seanceAffichee.exos.reduce((t,e)=>t+e.duree,0))}${remplacementMeteoActif?" · proposition temporaire non journalisée":dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${remplacementMeteoActif?"":htmlDureeReelle(jourMeteo,data,"auj-",jour.type === "tournoi_simple" || jour.type === "tournoi_double")}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? '<small class="aide-sport">Le kilométrage n’est pas suivi pour un tournoi.</small>' : ""}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ ${remplacementMeteoActif?"Lancer l’option temporaire":"Lancer la séance"}</button>` : ""}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? `<button type="button" class="petit annuler-tournoi" id="auj-annuler-tournoi" aria-label="Annuler le tournoi du ${date}">Annuler ce tournoi</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
+  titre?.insertAdjacentHTML?.("afterend", ligneObjectif);
+  $("auj-lancer")?.addEventListener("click",()=>remplacementMeteoActif && remplacementMeteoActif.date === date
+    ? ouvrir(remplacementMeteoActif.exos, null) : ouvrir(jourMeteo.exos,jour));
+  contenu.querySelectorAll(".choisir-remplacement-meteo").forEach(b=>b.addEventListener("click",()=>{
+    try {
+      const candidate=candidatsMeteoAuj[Number(b.dataset.remplacementMeteo)];
+      if(!candidate || !window.confirm(`Confirmer ${candidate.nom} aujourd’hui ? Alternative estimée : ${candidate.dureeMinutes} min à effort indicatif ${candidate.effort}. La séance prévue et le journal restent inchangés; le minuteur ne crée pas de saisie.`)) return;
+      remplacementMeteoActif={...candidate,date,typeSource:jour.type}; afficherAujourdhui();
+    } catch { /* la séance d’origine reste disponible si l’option échoue */ }
+  }));
+  $("auj-meteo-garder")?.addEventListener("click",()=>{try {remplacementMeteoActif=null;afficherAujourdhui();} catch { /* annulation sans effet sur le plan */ }});
+  $("auj-meteo-annuler")?.addEventListener("click",()=>{try {remplacementMeteoActif=null;afficherAujourdhui();} catch { /* annulation sans effet sur le plan */ }});
+  contenu.querySelectorAll(".choix-meteo").forEach(b=>b.addEventListener("click",()=>{try {if(!Object.prototype.hasOwnProperty.call(CONSEILS_METEO,b.dataset.meteo))return;remplacementMeteoActif=null;meteoJour[date]=b.dataset.meteo;ecrire(CLE_METEO,meteoJour);afficherAujourdhui();} catch { /* choix météo local facultatif */ }}));
   $("auj-annuler-tournoi")?.addEventListener("click",()=>{
     if(annulerTournoi(date)){afficher();toast("Tournoi annulé; la séance prévue est rétablie.","ok");}
   });
-  contenu.querySelectorAll(".choix-forme").forEach(b=>b.addEventListener("click",()=>{applyFormeJour(date,b.dataset.forme,jour);afficherAujourdhui();}));
+  contenu.querySelectorAll(".choix-forme").forEach(b=>b.addEventListener("click",()=>{remplacementMeteoActif=null;applyFormeJour(date,b.dataset.forme,jour);afficherAujourdhui();}));
   $("forme-reset")?.addEventListener("click",()=>{delete formeJour[date];sauverFormeDouleurs();afficherAujourdhui();});
   contenu.querySelectorAll(".supprimer-douleur").forEach(b=>b.addEventListener("click",()=>supprimerDouleur(b.dataset.cle,Number(b.dataset.index))));
   $("auj-fait")?.addEventListener("click",()=>{const e=entreeJour(jour); e.fait=true; e.manquee=false; sauverJournal(); toast("Séance marquée comme faite ✓","ok"); afficher();});
@@ -653,7 +603,6 @@ function afficherAujourdhui() {
   $("auj-hiit")?.addEventListener("click",()=>ouvrirHiitForm(date));
   $("auj-douleur")?.addEventListener("click",()=>ouvrirDialogDouleur(jour.cle,date));
   contenu.querySelectorAll("[data-auj-douleur-supprimer]").forEach(b=>b.addEventListener("click",()=>supprimerDouleur(jour.cle,Number(b.dataset.aujDouleurSupprimer))));
-  try { lierMeteoAujourdhuiV125(contenu, jour, date); } catch { /* rendu principal conservé si l’option météo échoue */ }
 }
 function ouvrirDialogDouleur(cle,date){const dlg=$("dialog-douleur"); if(!dlg?.showModal)return; $("douleur-cle").value=cle; $("douleur-date").value=date; $("douleur-note").value=""; dlg.showModal();}
 function supprimerDouleur(cle,index){if(!Array.isArray(douleurs[cle]))return; douleurs[cle].splice(index,1); if(!douleurs[cle].length)delete douleurs[cle]; sauverFormeDouleurs(); afficher();}
@@ -769,9 +718,9 @@ function generer() {
   recalculEnAttente={cfg:proposedCfg,avis,reason:raisonRecalcul||(cfg?"Réglages modifiés : vérifie avant remplacement.":"Premier plan : vérifie séances et repères.")}; afficherApercuRecalcul();
   } catch (err) {
     console.error("Erreur lors de la génération du plan.");
-    const code = "GEN-108";
+    const code = "GEN-116";
     const message = $("message");
-    if (message) { message.textContent = `Erreur ${code} · v108 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
+    if (message) { message.textContent = `Erreur ${code} · v116 — Génération impossible. Vérifie les réglages et réessaie; tes séances enregistrées sont conservées.`; message.setAttribute("role", "alert"); message.tabIndex = -1; try { message.focus({preventScroll:true}); } catch {} }
   } finally {
     boutonGenerer?.removeAttribute("aria-busy");
   }
@@ -934,6 +883,8 @@ document.addEventListener("DOMContentLoaded", () => {
   planHistorique = objetSain(lire(CLE_PLAN_HISTORIQUE, {}));
   formeJour=nettoyerFormeJour(objetSain(lire(CLE_FORME,{})));
   ecrire(CLE_FORME,formeJour);
+  meteoJour=nettoyerMeteoJour(objetSain(lire(CLE_METEO,{})));
+  ecrire(CLE_METEO,meteoJour);
   douleurs=nettoyerDouleurs(objetSain(lire(CLE_DOULEURS,{})));
   if (!Object.keys(journal).length) { // reprend les séances cochées de l'ancienne version
     const anciennes = lire("planEntrainementFaites", []);
@@ -1015,8 +966,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("dialog-douleur-form").addEventListener("submit",e=>{e.preventDefault();const dlg=$("dialog-douleur"),cle=$("douleur-cle").value,date=$("douleur-date").value,zone=$("douleur-zone").value,intensite=Number($("douleur-intensite").value),note=$("douleur-note").value.trim();if(!zone||!Number.isInteger(intensite)||intensite<1||intensite>10||note.length>200)return; (douleurs[cle]??=[]).push({date,zone,intensite,note});sauverFormeDouleurs();dlg.close();raisonRecalcul="Douleur déclarée : adaptations proposées à valider.";if(cfg)generer();else{afficher();afficherAujourdhui();}});
   [$("plan"),$("auj-contenu")].filter(Boolean).forEach(zone=>zone.addEventListener("change",e=>{if(!e.target.matches(".saisie-rpe"))return;const j=plan.flatMap(s=>s.jours).find(x=>ecrireDate(x.date)===e.target.dataset.date);if(!j)return;const n=Number(e.target.value);if(e.target.value==="")delete entreeJour(j).rpe;else if(Number.isInteger(n)&&n>=1&&n<=10)entreeJour(j).rpe=n;sauverJournal();window.dispatchEvent(new Event("plan-data-changed"));}));
   configTabs(); configEtirementsNavigation(); afficherAujourdhui(); document.querySelectorAll('[data-hiit-enable]').forEach(b=>b.hidden=cfg?.hiitActive===true);
-  window.addEventListener("pageshow", actualiserObjectifAujourdhui);
-  window.addEventListener("focus", actualiserObjectifAujourdhui);
   window.addEventListener("plan-data-changed",()=>{clearTimeout(window.__aujT);window.__aujT=setTimeout(afficherAujourdhui,200);});
   [$("comptes"), $("reglages"), $("espace-etirements"), $("hiit-catalogue-compte"), $("dashboard")].forEach(section => {
     const titre = section?.querySelector(":scope > summary");
@@ -1162,9 +1111,11 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   $("plan").addEventListener("click", e => {
-    const annulation=e.target.closest("[data-annuler-tournoi]");
+    try {
+    const cible=e?.target; if (!cible || typeof cible.closest !== "function") return;
+    const annulation=cible.closest("[data-annuler-tournoi]");
     if(annulation){const date=annulation.dataset.annulerTournoi;if(annulerTournoi(date)){afficher();toast("Tournoi annulé; la séance prévue est rétablie.","ok");}return;}
-    const bouton=e.target.closest(".enregistrer-tournois"); if(!bouton)return;
+    const bouton=cible.closest(".enregistrer-tournois"); if(!bouton)return;
     const lundi=bouton.dataset.lundi,fieldset=bouton.closest(".tournois-weekend");if(!lundi||!fieldset)return;
     const type=fieldset.querySelector(".tournoi-type")?.value||"",date=fieldset.querySelector(".tournoi-date")?.value||"",retour=fieldset.querySelector(".tournoi-date-retour");
     const ancienne=Object.entries(tournoisSem).find(([d])=>d>=lundi&&d<=ecrireDate(ajouterJours(lireDate(lundi),6)));
@@ -1177,6 +1128,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if(!autoriserTournoi(plan,date,propose,()=>window.confirm("Cette semaine glissante dépasserait deux séances très intenses (tournois inclus). Veux-tu quand même ajouter ce tournoi ?")))return;
     }
     tournoisSem=propose;delete datesTournoisBrouillon[lundi];delete choixTournoisBrouillon[lundi];ecrire(CLE_TOURNOIS,tournoisSem);retoursDatesTournois.add(lundi);afficher();
+    } catch { /* gestion locale défensive du bloc tournoi */ }
   });
 
   $("plan").addEventListener("input", e => {
@@ -1405,13 +1357,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   window.addEventListener("error", event => {
     const out = $("message");
-    if (out && !out.textContent.includes("GEN-108")) { out.textContent = `Erreur APP-108 · v108 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("APP-108");
+    if (out && !out.textContent.includes("GEN-116")) { out.textContent = `Erreur APP-116 · v116 — Une erreur inattendue est survenue. Recharge l’application; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("APP-116");
   });
   window.addEventListener("unhandledrejection", event => {
     const out = $("message");
-    if (out) { out.textContent = `Erreur ASYNC-108 · v108 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
-    console.error("ASYNC-108");
+    if (out) { out.textContent = `Erreur ASYNC-116 · v116 — Une opération a échoué. Réessaie; les données déjà enregistrées restent locales.`; out.setAttribute("role", "alert"); }
+    console.error("ASYNC-116");
   });
   document.querySelectorAll("#niveau,#goalDistanceKm,#raceType,#course,#semaines,#frequenceCourse,#badminton,#repos,#denivele,#trailMaxLongMinutes,#trailWeekdayCapMinutes,#trailRecovery").forEach(field=>field.addEventListener("change",()=>{if(cfg){raisonRecalcul="Réglage modifié.";generer()}}));
   $("fcMax")?.addEventListener("change",()=>{const v=$("fcMax").value===""?null:validerFCMax(Number($("fcMax").value));if($("fcMax").value!==""&&v===null){$("message").textContent="Saisis une FC max entière comprise entre 80 et 240 bpm, ou laisse le champ vide.";$("fcMax").focus();return;}if(cfg){cfg={...cfg,fcMax:v};ecrire(CLE_REGLAGES,cfg);flush();afficher();}window.dispatchEvent(new Event("plan-data-changed"));});

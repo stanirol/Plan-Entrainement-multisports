@@ -7,7 +7,7 @@
   const EXACT = new Set(["multisportOnboardingDone", "multisportCalendrierReplie"]);
   const sensitive = key => typeof key === "string" && (EXACT.has(key) || PREFIXES.some(prefix => key === prefix || key.startsWith(prefix)));
   const native = window.localStorage;
-  const scripts = ["erreurs.js","hiit-collapse.js","hiit-builder.js","hiit.js","exercices.js","etirements.js","plan.js","calendar-export.js","charge.js","dashboard-week.js","app.js","dashboard.js","comptes.js"];
+  const scripts = ["erreurs.js","hiit-collapse.js","hiit-builder.js","hiit.js","exercices.js","etirements.js","plan.js","calendar-export.js","charge.js","dashboard-week.js","meteo-remplacement.js","app.js","dashboard.js","comptes.js"];
   let memory = null, keyMemo = null, currentEnvelope = null, queued = Promise.resolve(), purging = false;
   const panel = document.getElementById("coffre-ecran");
   const message = document.getElementById("coffre-message");

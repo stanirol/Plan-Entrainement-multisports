@@ -1,10 +1,17 @@
-/* Remplacements météo prudents : estimation du score de charge, jamais une équivalence physiologique. */
+/* Suggestions météo locales et manuelles : estimations indicatives, jamais une équivalence physiologique. */
 (function(root) {
   "use strict";
   const TOLERANCE = 0.20;
-  const TYPES_FACILES = new Set(["endurance", "sortie_longue", "enchainement"]);
-  const TYPES_CANDIDATS = new Set(["velo", "rameur", "corde", "gainage"]);
-
+  const TYPES_COURSE = new Set(["endurance", "sortie_longue", "enchainement", "fractionne", "seuil", "cotes"]);
+  const RPE_SOURCE = { endurance: 3.5, sortie_longue: 3.5, enchainement: 3, fractionne: 7, seuil: 7, cotes: 7.5 };
+  const OPTIONS = [
+    { type: "velo", nom: "Vélo d’appartement", rpe: 5, materiel: "velo", min: 8, max: 75, exo: "Pédalage adapté" },
+    { type: "rameur", nom: "Rameur", rpe: 5.5, materiel: "rameur", min: 8, max: 60, exo: "Rameur adapté" },
+    { type: "gainage", nom: "Gainage et stabilité", rpe: 4, min: 8, max: 25, exo: "Circuit de gainage et stabilité" },
+    { type: "renfo", nom: "Renforcement contrôlé", rpe: 6, min: 10, max: 40, exo: "Circuit de renforcement adapté" },
+    { type: "hiit", nom: "HIIT avec récupération", rpe: 7, min: 8, max: 30, exo: "Intervalles adaptés avec récupération" },
+    { type: "etirements", nom: "Étirements et mobilité", rpe: 1.5, min: 8, max: 20, exo: "Mobilité douce (récupération, pas un équivalent)" }
+  ];
   function plageRPE(typeInfo) {
     const text = typeof typeInfo?.effort === "string" ? typeInfo.effort : "";
     const m = text.match(/\b(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\/10\b/);
@@ -24,35 +31,44 @@
     const origin = exos.reduce((s, e) => s + Math.max(0, Number(e?.duree) || 0), 0);
     if (!origin) return null;
     let restant = Math.round(dureeCibleSecondes);
-    const resultat = exos.map((e, i) => {
+    return exos.map((e, i) => {
       const duree = i === exos.length - 1 ? restant : Math.max(0, Math.round((Number(e.duree) || 0) * dureeCibleSecondes / origin));
       restant -= duree;
       return { ...e, duree };
     });
-    return resultat;
   }
   function candidats({ seance, typeSource, types, cfg, catalogue }) {
-    if (!seance || !TYPES_FACILES.has(typeSource) || !cfg || !Array.isArray(cfg.materiel) || !Array.isArray(catalogue)) return [];
-    const cibleRPE = plageRPE(types?.[typeSource]);
-    const cibleCharge = chargeEstimee(seance, cibleRPE);
-    if (!cibleRPE || cibleCharge == null) return [];
-    const associations = { rameur_leger: "rameur", corde: "corde" };
-    return catalogue.filter(item => item && associations[item.id] && TYPES_CANDIDATS.has(associations[item.id])).map(item => {
-      const type = associations[item.id], info = types?.[type], plage = plageRPE(info);
-      if (!plage || Math.abs((plage[0] + plage[1]) / 2 - (cibleRPE[0] + cibleRPE[1]) / 2) > 1.5) return null;
-      if (!Array.isArray(item.materiel) || !item.materiel.every(m => cfg.materiel.includes(m))) return null;
-      const chargeParMinute = (plage[0] + plage[1]) / 2;
-      const dureeCibleSecondes = cibleCharge / chargeParMinute * 60;
-      const exos = [{ nom: item.nom, id: item.id, base: item.id, tour: 1, objectif: `${Math.max(1, Math.round(dureeCibleSecondes / 60))} min`, duree: Math.max(1, Math.round(dureeCibleSecondes)), manuel: false }];
-      const charge = chargeEstimee({ exos }, plage);
-      if (charge == null) return null;
-      const ecart = Math.abs(charge - cibleCharge) / cibleCharge;
-      if (ecart > TOLERANCE) return null;
-      return { type, nom: item.nom, plageRPE: plage, chargeCible: Math.round(cibleCharge), chargeEstimee: Math.round(charge), tolerance: TOLERANCE, ecart, exos };
-    }).filter(Boolean).sort((a, b) => a.ecart - b.ecart || a.nom.localeCompare(b.nom)).slice(0, 3);
+    if (!seance || !TYPES_COURSE.has(typeSource) || !cfg || !Array.isArray(cfg.materiel)) return [];
+    const totalMinutes = (Array.isArray(seance.exos) ? seance.exos : []).reduce((s, e) => s + Math.max(0, Number(e?.duree) || 0), 0) / 60;
+    const rpeSource = RPE_SOURCE[typeSource];
+    if (!(totalMinutes > 0) || !rpeSource) return [];
+    const out = [];
+    for (const option of OPTIONS) {
+      if (option.materiel && !cfg.materiel.includes(option.materiel)) continue;
+      if (option.type === "rameur" && Array.isArray(catalogue) && !catalogue.some(x => x?.id === "rameur_leger")) continue;
+      const dureeCalculee = totalMinutes * rpeSource / option.rpe;
+      const dureeMinutes = Math.max(option.min, Math.min(option.max, Math.round(dureeCalculee)));
+      const plafonnee = dureeCalculee > option.max;
+      const estimation = {
+        type: option.type, nom: option.nom, effort: `${option.rpe}/10`, rpe: option.rpe,
+        dureeMinutes, dureeCalculee: Math.round(dureeCalculee), plafonnee,
+        chargeCible: Math.round(totalMinutes * rpeSource),
+        chargeEstimee: Math.round(dureeMinutes * option.rpe),
+        tolerance: TOLERANCE,
+        ecart: Math.abs(dureeMinutes * option.rpe - totalMinutes * rpeSource) / (totalMinutes * rpeSource),
+        note: option.type === "etirements"
+          ? "Option de récupération uniquement; ne remplace pas la séance prévue."
+          : `Durée estimée selon un effort indicatif de ${option.rpe}/10; adaptez selon les sensations. Ce n’est pas une équivalence physiologique.`
+      };
+      if (plafonnee) estimation.note += ` Estimation plafonnée à ${option.max} min pour cette alternative.`;
+      estimation.exos = [{ nom: `${option.exo} · effort indicatif ${option.rpe}/10`, id: option.type, base: option.type, tour: 1, objectif: `${dureeMinutes} min`, duree: dureeMinutes * 60, manuel: false }];
+      out.push(estimation);
+    }
+    return out.sort((a, b) => (a.type === "etirements" ? 1 : 0) - (b.type === "etirements" ? 1 : 0) || Math.abs(a.dureeMinutes - totalMinutes) - Math.abs(b.dureeMinutes - totalMinutes) || a.nom.localeCompare(b.nom));
   }
   function confirmer(etat, date, typeSource, candidate, confirmationExplicite) {
-    if (confirmationExplicite !== true || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !TYPES_CANDIDATS.has(candidate?.type) || !Array.isArray(candidate?.exos) || !candidate.exos.length) return etat;
+    const typesValides = new Set(OPTIONS.map(option => option.type));
+    if (confirmationExplicite !== true || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !TYPES_COURSE.has(typeSource) || !typesValides.has(candidate?.type) || !Array.isArray(candidate?.exos) || !candidate.exos.length) return etat;
     const copie = etat && typeof etat === "object" && !Array.isArray(etat) ? { ...etat } : {};
     copie[date] = { date, typeSource, type: candidate.type, nom: String(candidate.nom || "").slice(0, 100), chargeCible: Number(candidate.chargeCible), chargeEstimee: Number(candidate.chargeEstimee), exos: candidate.exos.map(e => ({ nom: String(e.nom || "").slice(0, 200), duree: Math.max(0, Math.min(7200, Math.round(Number(e.duree) || 0))), ...(e.id ? { id: String(e.id).slice(0, 80) } : {}) })) };
     return copie;
@@ -61,7 +77,7 @@
     if (confirmationExplicite !== true || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !etat || typeof etat !== "object") return etat;
     const copie = { ...etat }; delete copie[date]; return copie;
   }
-  const api = { TOLERANCE, plageRPE, chargeEstimee, ajusterDuree, candidats, confirmer, annuler };
+  const api = { TOLERANCE, TYPES_COURSE, plageRPE, chargeEstimee, ajusterDuree, candidats, confirmer, annuler };
   if (root) root.RemplacementMeteo = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
