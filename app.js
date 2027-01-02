@@ -10,6 +10,7 @@ const CLE_HIIT = "planEntrainementHIIT"; const CLE_HIIT_JOURS = "planEntrainemen
 const CLE_ETIREMENTS = "planEntrainementEtirementsV1";
 const CLE_FORME = "planEntrainementFormeJour";
 const CLE_DOULEURS = "planEntrainementDouleurs";
+const CLE_METEO = "planEntrainementMeteoJourV1";
 const $ = id => document.getElementById(id);
 
 let cfg = null;      // réglages du plan affiché
@@ -25,6 +26,7 @@ let hiitSem = {}, hiitJoursSem = {};
 let journalEtirements = {}; // suivi isolé des étirements (jamais inclus au journal sportif)
 let formeJour = {};
 let douleurs = {};
+let meteoJour = {};
 let calendarPrefs = { time: "09:00", alarm: "at", period: "full" };
 let plan = [];
 let planHistorique = {};
@@ -57,6 +59,7 @@ window.planApp = {
     journalEtirements = objetSain(d.etirements);
     formeJour = nettoyerFormeJour(objetSain(d.formeJour));
     douleurs = nettoyerDouleurs(objetSain(d.douleurs));
+    meteoJour = nettoyerMeteoJour(objetSain(lire(CLE_METEO, {})));
     planHistorique = {};
     const pref = objetSain(d.calendarPrefs);
     calendarPrefs = { time: /^([01]\d|2[0-3]):[0-5]\d$/.test(pref.time || "") ? pref.time : "09:00", alarm: ["at", "30m", "1h", "veille20"].includes(pref.alarm) ? pref.alarm : "at", period: ["full", "current", "current-next"].includes(pref.period) ? pref.period : "full" };
@@ -96,6 +99,30 @@ function nettoyerFormeJour(source) {
   });
   return resultat;
 }
+function nettoyerMeteoJour(source) {
+  const maintenant = new Date(); maintenant.setHours(23,59,59,999);
+  const limite = new Date(maintenant); limite.setDate(limite.getDate()-7);
+  const valeurs = new Set(["beau", "pluie", "vent", "chaleur", "froid"]), resultat = {};
+  Object.entries(source).forEach(([date, valeur]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !valeurs.has(valeur)) return;
+    const d = new Date(date+"T12:00:00"); if (d >= limite && d <= maintenant) resultat[date]=valeur;
+  });
+  return resultat;
+}
+function appliquerMeteoJour(seance, meteo) {
+  const facteurs = { beau: 1, pluie: 0.85, vent: 0.8, chaleur: 0.7, froid: 0.85 };
+  const facteur = facteurs[meteo] || 1;
+  const copie = JSON.parse(JSON.stringify(seance));
+  if (facteur !== 1) copie.exos = copie.exos.map(e => ({...e, duree: (Number(e.duree)||0) > 0 ? Math.max(1, Math.round((Number(e.duree)||0)*facteur)) : 0}));
+  return copie;
+}
+const CONSEILS_METEO = {
+  beau: { libelle: "Beau", effort: "Garde l’effort prévu, en restant à l’écoute de tes sensations." },
+  pluie: { libelle: "Pluie", effort: "Option météo : séance plus courte (environ −15 %) et effort facile; privilégie un parcours sûr ou une option intérieure." },
+  vent: { libelle: "Vent fort", effort: "Option météo : séance plus courte (environ −20 %) et effort facile; privilégie un trajet abrité ou une option intérieure." },
+  chaleur: { libelle: "Chaleur", effort: "Option météo : séance nettement plus courte (environ −30 %) et effort très facile; cherche la fraîcheur, hydrate-toi et arrête si tu te sens mal." },
+  froid: { libelle: "Froid", effort: "Option météo : séance plus courte (environ −15 %) et effort facile; adapte les vêtements et privilégie une option intérieure si les conditions sont inconfortables." }
+};
 function nettoyerDouleurs(source) {
   const out={};
   Object.entries(source).forEach(([cle, liste]) => {
@@ -539,11 +566,13 @@ function afficherAujourdhui() {
   titre.innerHTML = `${esc(info.nom)} <span class="gris">· ${esc(jour.jour)} ${esc(formatDate(jour.date))}</span>`;
   const nages = Object.entries(journal).filter(([k,v]) => v?.sportLibre === "natation" && k.split("|")[1] === date);
   const hiitsAuj=Object.entries(journal).filter(([k,v])=>v?.sportLibre==="hiit"&&k.split("|")[1]===date);
-  const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const douleursAlert=alerteDouleur();
+  const forme=formeJour[date]||"normal"; const jourForme=applyFormeJour(date,forme,jour,false); const meteo=meteoJour[date]||""; const jourMeteo=appliquerMeteoJour(forme==="fatigue"?jourForme:jour,meteo); const douleursAlert=alerteDouleur();
   const douleursAuj=douleurs[jour.cle]||[];
-  contenu.innerHTML = `${avertissementDouleurHTML(date, jour.douleurAdapter || jour.douleurRepetee)}${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort : ${info.effort}</p>` : ""}${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourForme.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jour,data,"auj-",jour.type === "tournoi_simple" || jour.type === "tournoi_double")}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? '<small class="aide-sport">Le kilométrage n’est pas suivi pour un tournoi.</small>' : ""}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? `<button type="button" class="petit annuler-tournoi" id="auj-annuler-tournoi" aria-label="Annuler le tournoi du ${date}">Annuler ce tournoi</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
+  const conseilMeteo=CONSEILS_METEO[meteo]||{effort:"Choisis la météo manuellement pour afficher une alternative; sans choix, la séance reste inchangée."};
+  contenu.innerHTML = `${avertissementDouleurHTML(date, jour.douleurAdapter || jour.douleurRepetee)}${douleursAlert?`<p class="alerte-douleur ${douleursAlert.niveau}" role="status" aria-live="polite">${esc(douleursAlert.message)}</p>`:""}<div class="forme-jour" role="group" aria-label="Forme du jour"><strong>Forme du jour</strong>${[["fatigue","Fatigué"],["normal","Normal"],["forme","En forme"]].map(([v,l])=>`<button type="button" class="petit choix-forme ${forme===v?"actif":""}" data-forme="${v}" aria-pressed="${forme===v}">${l}</button>`).join("")}<button type="button" class="petit" id="forme-reset">Réinitialiser</button>${forme==="fatigue"?'<span class="badge-forme">Séance allégée</span>':""}</div><div class="forme-jour" role="group" aria-label="Météo choisie manuellement"> <strong>Météo du jour</strong>${Object.entries(CONSEILS_METEO).map(([v,c])=>`<button type="button" class="petit choix-meteo ${meteo===v?"actif":""}" data-meteo="${v}" aria-pressed="${meteo===v}">${c.libelle}</button>`).join("")}</div><p>${info.desc}</p>${info.effort ? `<p class="gris">Effort prévu : ${info.effort}</p>` : ""}<p class="aide-sport" role="status" aria-live="polite">${esc(conseilMeteo.effort)} Adapte toujours l’effort; si une douleur persiste, s’aggrave ou si des signes inhabituels apparaissent, arrête et demande conseil à un professionnel qualifié.</p>${TYPES_COURSE_A_PIED.has(jour.type) && Number.isInteger(Number(jour.dplus)) && Number(jour.dplus)>0 ? `<p class="perf">D+ prévu : ${Number(jour.dplus)} m <abbr title="Dénivelé positif cumulé">D+</abbr></p>` : ""}${jour.exos.length ? `<p><strong>${jour.exos.length} étapes · durée estimée ${formatDuree(jourMeteo.exos.reduce((t,e)=>t+e.duree,0))}${dureeReelle(data)==null?"":` · durée réelle ${dureeReelle(data)} min`}</strong></p>${htmlDureeReelle(jourMeteo,data,"auj-",jour.type === "tournoi_simple" || jour.type === "tournoi_double")}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? '<small class="aide-sport">Le kilométrage n’est pas suivi pour un tournoi.</small>' : ""}` : (jour.type !== "repos" ? htmlDureeReelle(jour,data,"auj-") : "")}${jour.type === "hiit" && hiitActif() ? `${window.HIIT?.plannedCardHtml?.(hiitData,jour)||"<p>⚡ Séance HIIT validée aujourd’hui.</p>"}` : ""}<div class="aujourdhui-boutons">${jour.exos.length ? `<button type="button" class="petit" id="auj-lancer">▶ Lancer la séance</button>` : ""}${jour.type === "tournoi_simple" || jour.type === "tournoi_double" ? `<button type="button" class="petit annuler-tournoi" id="auj-annuler-tournoi" aria-label="Annuler le tournoi du ${date}">Annuler ce tournoi</button>` : ""}${jour.type !== "repos" ? `<button type="button" class="petit" id="auj-fait" ${data.fait ? "disabled" : ""}>${data.fait ? "✓ Faite" : "Marquer faite"}</button><button type="button" class="petit" id="auj-manquee" aria-pressed="${data.manquee === true}">${data.manquee ? "Annuler « Séance non réalisée »" : "Séance non réalisée"}</button>` : ""}<button type="button" class="petit" id="auj-etirements">🧘 Étirements${journalEtirements[date]?.fait ? " ✓" : ""}</button><button type="button" class="petit" id="auj-nage">🏊 J'ai nagé</button><button type="button" class="petit" id="auj-hiit">⚡ J'ai fait du HIIT</button><button type="button" class="petit signaler-douleur" id="auj-douleur">Signaler une douleur</button></div>${data.manquee ? `<label class="raison-manquee">Raison<select class="raison-auj" data-date="${date}">${["", "Fatigue", "Manque de temps", "Blessure / douleur", "Météo", "Autre"].map(r => `<option value="${esc(r)}" ${data.raison === r ? "selected" : ""}>${r || "—"}</option>`).join("")}</select></label>` : ""}${data.fait?`<label class="rpe-saisie"><abbr title="Évaluation subjective de l’effort, de 1 à 10">RPE (1–10)</abbr><input type="number" min="1" max="10" step="1" inputmode="numeric" class="saisie-rpe" data-date="${date}" value="${esc(data.rpe)}" aria-label="RPE de la séance, de 1 à 10" aria-describedby="aide-rpe-${date}"><small id="aide-rpe-${date}">Évalue l’effort ressenti de 1 (très facile) à 10 (maximal).</small></label>`:""}${douleursAuj.map((x,i)=>`<p class="douleur-item">${esc(x.zone)} · ${x.intensite}/10${x.note?` · ${esc(x.note)}`:""} <button type="button" class="petit" data-auj-douleur-supprimer="${i}">Supprimer</button></p>`).join("")}${nages.length ? `<p class="nage-faite">🏊 ${nages.length} nage(s) enregistrée(s) aujourd'hui</p>` : ""}${hiitsAuj.map(([k,v])=>`<p class="hiit-fait">⚡ HIIT · ${esc(v.sport)} · ${esc(v.dureeMinutes)} min${v.rpe?` · RPE ${esc(v.rpe)}`:""} <button class="petit" data-supprimer-hiit="${esc(k)}">Supprimer</button></p>`).join("")}`;
   titre.insertAdjacentHTML("afterend", ligneObjectif);
-  $("auj-lancer")?.addEventListener("click",()=>ouvrir((formeJour[date]==="fatigue"?jourForme:jour).exos,jour));
+  $("auj-lancer")?.addEventListener("click",()=>ouvrir(jourMeteo.exos,jour));
+  contenu.querySelectorAll(".choix-meteo").forEach(b=>b.addEventListener("click",()=>{meteoJour[date]=b.dataset.meteo;ecrire(CLE_METEO,meteoJour);afficherAujourdhui();}));
   $("auj-annuler-tournoi")?.addEventListener("click",()=>{
     if(annulerTournoi(date)){afficher();toast("Tournoi annulé; la séance prévue est rétablie.","ok");}
   });
@@ -838,6 +867,8 @@ document.addEventListener("DOMContentLoaded", () => {
   planHistorique = objetSain(lire(CLE_PLAN_HISTORIQUE, {}));
   formeJour=nettoyerFormeJour(objetSain(lire(CLE_FORME,{})));
   ecrire(CLE_FORME,formeJour);
+  meteoJour=nettoyerMeteoJour(objetSain(lire(CLE_METEO,{})));
+  ecrire(CLE_METEO,meteoJour);
   douleurs=nettoyerDouleurs(objetSain(lire(CLE_DOULEURS,{})));
   if (!Object.keys(journal).length) { // reprend les séances cochées de l'ancienne version
     const anciennes = lire("planEntrainementFaites", []);
